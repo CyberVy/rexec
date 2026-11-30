@@ -1,0 +1,236 @@
+"use client"
+
+import { X, ArrowLeft, Plus, Trash2, RefreshCw, MapPin } from "lucide-react"
+import { useController } from "@/components/hooks"
+import { Badge, Button, EmptyState, FullscreenSheet, ListRow, Text } from "@/components"
+import { pty_controller } from "@/core/controllers/pty_controller"
+
+export interface TerminalSessionsModalProps {
+    open: boolean
+    on_close: () => void
+}
+
+export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalProps) {
+    const pty_state = useController(pty_controller, {
+        events: ["change", "ready", "exit"]
+    })
+
+    return (
+        <FullscreenSheet
+            open={open}
+            on_close={on_close}
+            duration={250}
+            className="pt-[max(env(safe-area-inset-top),10px)] pb-[max(env(safe-area-inset-bottom),10px)] pl-[max(env(safe-area-inset-left),10px)] pr-[max(env(safe-area-inset-right),10px)]"
+        >
+            <div className="flex flex-col w-full h-full">
+                <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 pt-2 pb-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                    <div className="flex items-center gap-2.5">
+                        <Text variant="headline" mono>
+                            Terminal Sessions
+                        </Text>
+                        <Badge tone="subtle" shape="pill" mono className="border border-ui-border px-2 text-[11px]">
+                            {pty_state.sessions.length} Available
+                        </Badge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            shape="none"
+                            onClick={() => void pty_controller.refresh_sessions()}
+                            disabled={pty_state.is_listing}
+                            title="Refresh sessions"
+                            className="rounded-lg"
+                        >
+                            <RefreshCw className={`size-4 ${pty_state.is_listing ? "animate-spin" : ""}`} />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            shape="none"
+                            onClick={on_close}
+                            className="rounded-lg"
+                            title="Close"
+                        >
+                            <X className="size-5" />
+                        </Button>
+                    </div>
+                </div>
+
+                {/* List */}
+                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
+                    <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-4 space-y-2.5 font-mono text-xs">
+                        {pty_state.sessions.length === 0 ? (
+                            <EmptyState
+                                title="No active or detached sessions on remote agent."
+                                className="rounded-xl border border-dashed border-ui-border font-mono"
+                            />
+                        ) : (
+                            pty_state.sessions.map((s) => {
+                                const is_current =
+                                    s.session_id === pty_state.session_id && pty_state.status === "connected"
+                                const time_left_min = Math.max(
+                                    0,
+                                    Math.ceil((s.remaining_ttl_ms ?? s.orphan_ttl_ms) / 60000)
+                                )
+                                return (
+                                    <ListRow
+                                        key={s.session_id}
+                                        size="md"
+                                        variant={is_current ? "plain" : "filled"}
+                                        leading={
+                                            <span
+                                                className={`size-2 rounded-full ${
+                                                    s.status === "attached" ? "bg-emerald-500" : "bg-amber-400"
+                                                }`}
+                                            />
+                                        }
+                                        title={
+                                            <span className="inline-flex max-w-full items-center gap-2">
+                                                <Text variant="caption" weight="bold" tone="inherit" mono truncate>
+                                                    {s.command || "shell"}
+                                                </Text>
+                                                <Text variant="footnote" tone="secondary" mono className="shrink-0">
+                                                    ({s.session_id.slice(0, 8)})
+                                                </Text>
+                                                {is_current && (
+                                                    <Badge tone="custom" className="bg-emerald-500/20 text-emerald-400">
+                                                        Active
+                                                    </Badge>
+                                                )}
+                                                {s.persistent && (
+                                                    <Badge tone="subtle" className="border border-ui-border">
+                                                        Persistent
+                                                    </Badge>
+                                                )}
+                                            </span>
+                                        }
+                                        subtitle={
+                                            <Text
+                                                variant="footnote"
+                                                tone="inherit"
+                                                mono
+                                                className="inline-flex items-center gap-2"
+                                            >
+                                                <span className="capitalize">{s.status}</span>
+                                                {s.persistent ? (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span>No TTL</span>
+                                                    </>
+                                                ) : s.status === "detached" ? (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span>~{time_left_min}m TTL left</span>
+                                                    </>
+                                                ) : null}
+                                                {s.buffered_bytes > 0 && (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span>{Math.round(s.buffered_bytes / 1024)} KB buffered</span>
+                                                    </>
+                                                )}
+                                            </Text>
+                                        }
+                                        trailing={
+                                            <div className="flex items-center gap-1.5">
+                                                <Button
+                                                    variant={s.persistent ? "secondary" : "outline"}
+                                                    size="icon"
+                                                    shape="none"
+                                                    onClick={() =>
+                                                        void pty_controller.set_session_persistent(
+                                                            s.session_id,
+                                                            !s.persistent
+                                                        )
+                                                    }
+                                                    title={
+                                                        s.persistent
+                                                            ? "Disable persistence (restore 10m orphan TTL)"
+                                                            : "Enable persistence (keep alive indefinitely)"
+                                                    }
+                                                    className={`size-7 rounded-lg font-mono ${
+                                                        s.persistent
+                                                            ? "border-ui-border-strong bg-ui-fill-active! font-medium"
+                                                            : "text-ui-label-secondary hover:text-ui-label-strong"
+                                                    }`}
+                                                >
+                                                    <MapPin className="size-3" />
+                                                </Button>
+                                                {!is_current && (
+                                                    <Button
+                                                        variant="primary"
+                                                        size="xs"
+                                                        shape="none"
+                                                        onClick={() => {
+                                                            void pty_controller.switch_session(s.session_id)
+                                                            on_close()
+                                                        }}
+                                                        className="rounded-lg font-mono"
+                                                    >
+                                                        Attach
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    variant="outline"
+                                                    size="icon"
+                                                    shape="none"
+                                                    onClick={() => void pty_controller.kill_session(s.session_id)}
+                                                    title="Kill session process"
+                                                    className="size-7 rounded-lg text-ui-label-secondary hover:bg-red-500/10! hover:text-red-400"
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </Button>
+                                            </div>
+                                        }
+                                        className={
+                                            is_current
+                                                ? "border border-emerald-500/40 bg-emerald-500/5 hover:bg-emerald-500/10! dark:bg-emerald-500/10"
+                                                : "border border-ui-border"
+                                        }
+                                    />
+                                )
+                            })
+                        )}
+                    </div>
+                </div>
+
+                {/* Footer Action */}
+                <Text
+                    as="div"
+                    variant="footnote"
+                    tone="secondary"
+                    mono
+                    className="w-full max-w-2xl mx-auto px-2 sm:px-4 pt-2 shrink-0"
+                >
+                    Detached sessions keep running in background.
+                </Text>
+
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0 select-none">
+                    <div />
+                    <div className="inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                        <Button
+                            className="px-4 h-8"
+                            onClick={() => {
+                                void pty_controller.new_session()
+                                on_close()
+                            }}
+                        >
+                            <span className="inline-flex items-center gap-1.5">
+                                <Plus className="size-3.5" />
+                                <Text variant="caption" weight="medium" tone="inherit" mono>
+                                    New
+                                </Text>
+                            </span>
+                        </Button>
+                    </div>
+                    <div className="justify-self-end inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                        <Button className="w-14 h-8" onClick={on_close}>
+                            <ArrowLeft key="back" />
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </FullscreenSheet>
+    )
+}

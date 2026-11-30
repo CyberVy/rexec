@@ -3,18 +3,9 @@
 import { ArrowDown } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import type { CSSProperties } from "react"
-import type { Terminal } from "@xterm/xterm"
 import { Button, EmptyState } from "@/components"
 import { useController } from "@/components/hooks"
 import { pty_controller } from "@/core/controllers/pty_controller"
-import {
-    DARK_TERMINAL_THEME,
-    LIGHT_TERMINAL_THEME,
-    extract_buffer_snapshot,
-    format_paste_payload,
-    format_sgr_wheel_sequence,
-    map_keyboard_event_to_pty
-} from "@/core/terminal_buffer"
 import type { TerminalBufferSnapshot, TerminalStyledRun } from "@/core/terminal_buffer"
 
 const TERMINAL_FONT_SIZE = 13
@@ -37,15 +28,7 @@ const EMPTY_SNAPSHOT: TerminalBufferSnapshot = {
     lines: []
 }
 
-export interface TerminalSurfaceActions {
-    refresh: () => void
-}
-
 export interface TerminalSurfaceProps {
-    get_terminal: () => Terminal | null
-    is_cursor_visible: () => boolean
-    on_resize_terminal: (cols: number, rows: number) => void
-    register_actions?: (actions: TerminalSurfaceActions | null) => void
     padding_className?: string
     empty_title?: string
 }
@@ -97,14 +80,7 @@ function build_run_style(run: TerminalStyledRun): CSSProperties | undefined {
     return has_style ? style : undefined
 }
 
-export function TerminalSurface({
-    get_terminal,
-    is_cursor_visible,
-    on_resize_terminal,
-    register_actions,
-    padding_className = "px-3 py-2.5",
-    empty_title
-}: TerminalSurfaceProps) {
+export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title }: TerminalSurfaceProps = {}) {
     const pty_state = useController(pty_controller, {
         events: ["change", "ready", "exit"]
     })
@@ -153,164 +129,157 @@ export function TerminalSurface({
         }
     }, [])
 
-    const attach_viewport = useCallback(
-        (viewport: HTMLDivElement | null) => {
-            viewport_ref.current = viewport
-            if (!viewport) return
+    const attach_viewport = useCallback((viewport: HTMLDivElement | null) => {
+        viewport_ref.current = viewport
+        if (!viewport) return
 
-            const dark_media = window.matchMedia("(prefers-color-scheme: dark)")
-            is_dark_ref.current = dark_media.matches
+        const dark_media = window.matchMedia("(prefers-color-scheme: dark)")
+        is_dark_ref.current = dark_media.matches
 
-            let sync_timer: ReturnType<typeof setTimeout> | null = null
-            let resize_timer: ReturnType<typeof setTimeout> | null = null
-            let scroll_raf: number | null = null
-            let sync_defers = 0
+        let sync_timer: ReturnType<typeof setTimeout> | null = null
+        let resize_timer: ReturnType<typeof setTimeout> | null = null
+        let scroll_raf: number | null = null
+        let sync_defers = 0
 
-            const run_snapshot = (force = false) => {
-                const term = get_terminal()
-                if (!term) return
-
-                if (!force && has_active_selection_inside(viewport)) {
-                    has_pending_update_ref.current = true
-                    return
-                }
-
-                if (!force && term.modes.synchronizedOutputMode && sync_defers < MAX_SYNC_OUTPUT_DEFERS) {
-                    sync_defers += 1
-                    sync_timer = setTimeout(() => {
-                        sync_timer = null
-                        run_snapshot(false)
-                    }, SYNC_OUTPUT_DEFER_MS)
-                    return
-                }
-
-                sync_defers = 0
-                has_pending_update_ref.current = false
-
-                const is_dark = is_dark_ref.current
-                const next = extract_buffer_snapshot(term, {
-                    theme: is_dark ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME,
-                    is_dark,
-                    unwrap_lines: term.buffer.active.type === "normal",
-                    show_cursor: is_cursor_visible()
-                })
-                set_snapshot(next)
-
-                if (next.buffer_type === "normal") {
-                    if (was_near_bottom_ref.current) {
-                        if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
-                        scroll_raf = requestAnimationFrame(() => {
-                            scroll_raf = null
-                            if (!viewport_ref.current) return
-                            viewport_ref.current.scrollTop = viewport_ref.current.scrollHeight
-                            set_show_jump_to_bottom(false)
-                            set_has_unread_output(false)
-                        })
-                    } else {
-                        set_has_unread_output(true)
-                        set_show_jump_to_bottom(true)
-                    }
-                } else {
-                    set_show_jump_to_bottom(false)
-                    set_has_unread_output(false)
-                }
+        const run_snapshot = (force = false) => {
+            if (!force && has_active_selection_inside(viewport)) {
+                has_pending_update_ref.current = true
+                return
             }
 
-            const schedule_snapshot = () => {
-                if (sync_timer !== null) return
+            if (!force && pty_controller.is_synchronized_output_active() && sync_defers < MAX_SYNC_OUTPUT_DEFERS) {
+                sync_defers += 1
                 sync_timer = setTimeout(() => {
                     sync_timer = null
                     run_snapshot(false)
-                }, LIVE_SYNC_THROTTLE_MS)
+                }, SYNC_OUTPUT_DEFER_MS)
+                return
             }
 
-            const measure_and_resize = () => {
-                const current_viewport = viewport_ref.current
-                const term = get_terminal()
-                if (!current_viewport || !term) return
+            sync_defers = 0
+            has_pending_update_ref.current = false
 
-                const computed = getComputedStyle(current_viewport)
-                const pad_x =
-                    (Number.parseFloat(computed.paddingLeft) || 0) + (Number.parseFloat(computed.paddingRight) || 0)
-                const pad_y =
-                    (Number.parseFloat(computed.paddingTop) || 0) + (Number.parseFloat(computed.paddingBottom) || 0)
-                const inner_width = Math.max(0, current_viewport.clientWidth - pad_x)
-                const inner_height = Math.max(0, current_viewport.clientHeight - pad_y)
-                if (inner_width <= 0 || inner_height <= 0) return
+            const next = pty_controller.get_snapshot(is_dark_ref.current)
+            set_snapshot(next)
 
-                const ruler_rect = ruler_ref.current?.getBoundingClientRect()
-                const char_width = ruler_rect && ruler_rect.width > 0 ? ruler_rect.width / 10 : TERMINAL_FONT_SIZE * 0.6
-                const row_height =
-                    ruler_rect && ruler_rect.height > 0 ? ruler_rect.height : TERMINAL_FONT_SIZE * TERMINAL_LINE_HEIGHT
-
-                const measured_cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.floor(inner_width / char_width)))
-                const measured_rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(inner_height / row_height)))
-
-                on_resize_terminal(measured_cols, measured_rows)
-            }
-
-            const schedule_resize = () => {
-                if (resize_timer !== null) clearTimeout(resize_timer)
-                resize_timer = setTimeout(() => {
-                    resize_timer = null
-                    measure_and_resize()
-                }, RESIZE_DEBOUNCE_MS)
-            }
-
-            register_actions?.({
-                refresh: () => run_snapshot(true)
-            })
-
-            const on_color_scheme_change = (event: MediaQueryListEvent) => {
-                is_dark_ref.current = event.matches
-                run_snapshot(true)
-            }
-            dark_media.addEventListener("change", on_color_scheme_change)
-
-            const on_selection_change = () => {
-                if (!has_active_selection_inside(viewport) && has_pending_update_ref.current) {
-                    run_snapshot(false)
+            if (next.buffer_type === "normal") {
+                if (was_near_bottom_ref.current) {
+                    if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
+                    scroll_raf = requestAnimationFrame(() => {
+                        scroll_raf = null
+                        if (!viewport_ref.current) return
+                        viewport_ref.current.scrollTop = viewport_ref.current.scrollHeight
+                        set_show_jump_to_bottom(false)
+                        set_has_unread_output(false)
+                    })
+                } else {
+                    set_has_unread_output(true)
+                    set_show_jump_to_bottom(true)
                 }
+            } else {
+                set_show_jump_to_bottom(false)
+                set_has_unread_output(false)
             }
-            document.addEventListener("selectionchange", on_selection_change)
+        }
 
-            const term = get_terminal()
-            const write_sub = term?.onWriteParsed(() => {
-                schedule_snapshot()
-            })
-            const buffer_sub = term?.buffer.onBufferChange(() => {
-                was_near_bottom_ref.current = true
-                schedule_snapshot()
-            })
+        const schedule_snapshot = () => {
+            if (sync_timer !== null) return
+            sync_timer = setTimeout(() => {
+                sync_timer = null
+                run_snapshot(false)
+            }, LIVE_SYNC_THROTTLE_MS)
+        }
 
-            const resize_observer = new ResizeObserver(() => {
-                schedule_resize()
-            })
-            resize_observer.observe(viewport)
+        const measure_and_resize = () => {
+            const current_viewport = viewport_ref.current
+            if (!current_viewport) return
 
-            // Initial capture and measurement
-            run_snapshot(true)
-            requestAnimationFrame(() => {
+            const computed = getComputedStyle(current_viewport)
+            const pad_x =
+                (Number.parseFloat(computed.paddingLeft) || 0) + (Number.parseFloat(computed.paddingRight) || 0)
+            const pad_y =
+                (Number.parseFloat(computed.paddingTop) || 0) + (Number.parseFloat(computed.paddingBottom) || 0)
+            const inner_width = Math.max(0, current_viewport.clientWidth - pad_x)
+            const inner_height = Math.max(0, current_viewport.clientHeight - pad_y)
+            if (inner_width <= 0 || inner_height <= 0) return
+
+            const ruler_rect = ruler_ref.current?.getBoundingClientRect()
+            const char_width = ruler_rect && ruler_rect.width > 0 ? ruler_rect.width / 10 : TERMINAL_FONT_SIZE * 0.6
+            const row_height =
+                ruler_rect && ruler_rect.height > 0 ? ruler_rect.height : TERMINAL_FONT_SIZE * TERMINAL_LINE_HEIGHT
+
+            const measured_cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.floor(inner_width / char_width)))
+            const measured_rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(inner_height / row_height)))
+
+            pty_controller.resize(measured_cols, measured_rows)
+        }
+
+        const schedule_resize = () => {
+            if (resize_timer !== null) clearTimeout(resize_timer)
+            resize_timer = setTimeout(() => {
+                resize_timer = null
                 measure_and_resize()
-            })
+            }, RESIZE_DEBOUNCE_MS)
+        }
 
-            return () => {
-                if (sync_timer !== null) clearTimeout(sync_timer)
-                if (resize_timer !== null) clearTimeout(resize_timer)
-                if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
-                dark_media.removeEventListener("change", on_color_scheme_change)
-                document.removeEventListener("selectionchange", on_selection_change)
-                write_sub?.dispose()
-                buffer_sub?.dispose()
-                resize_observer.disconnect()
-                register_actions?.(null)
-                if (viewport_ref.current === viewport) {
-                    viewport_ref.current = null
-                }
+        const on_color_scheme_change = (event: MediaQueryListEvent) => {
+            is_dark_ref.current = event.matches
+            run_snapshot(true)
+        }
+        dark_media.addEventListener("change", on_color_scheme_change)
+
+        const on_selection_change = () => {
+            if (!has_active_selection_inside(viewport) && has_pending_update_ref.current) {
+                run_snapshot(false)
             }
-        },
-        [get_terminal, is_cursor_visible, on_resize_terminal, register_actions]
-    )
+        }
+        document.addEventListener("selectionchange", on_selection_change)
+
+        const on_output = () => {
+            schedule_snapshot()
+        }
+        const on_buffer_switch = () => {
+            was_near_bottom_ref.current = true
+            schedule_snapshot()
+        }
+        const on_reset = () => {
+            if (sync_timer !== null) {
+                clearTimeout(sync_timer)
+                sync_timer = null
+            }
+            was_near_bottom_ref.current = true
+            run_snapshot(true)
+        }
+        pty_controller.addEventListener("output", on_output)
+        pty_controller.addEventListener("buffer_switch", on_buffer_switch)
+        pty_controller.addEventListener("reset", on_reset)
+
+        const resize_observer = new ResizeObserver(() => {
+            schedule_resize()
+        })
+        resize_observer.observe(viewport)
+
+        // Initial capture and measurement
+        run_snapshot(true)
+        requestAnimationFrame(() => {
+            measure_and_resize()
+        })
+
+        return () => {
+            if (sync_timer !== null) clearTimeout(sync_timer)
+            if (resize_timer !== null) clearTimeout(resize_timer)
+            if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
+            dark_media.removeEventListener("change", on_color_scheme_change)
+            document.removeEventListener("selectionchange", on_selection_change)
+            pty_controller.removeEventListener("output", on_output)
+            pty_controller.removeEventListener("buffer_switch", on_buffer_switch)
+            pty_controller.removeEventListener("reset", on_reset)
+            resize_observer.disconnect()
+            if (viewport_ref.current === viewport) {
+                viewport_ref.current = null
+            }
+        }
+    }, [])
 
     const sync_ime_anchor = useCallback(() => {
         const wrapper = wrapper_ref.current
@@ -342,8 +311,7 @@ export function TerminalSurface({
     const handle_ime_key_down = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (!is_connected) return
         if (is_composing_ref.current || event.nativeEvent.isComposing) return
-        const term = get_terminal()
-        const payload = map_keyboard_event_to_pty(
+        const handled = pty_controller.send_key_event(
             {
                 key: event.key,
                 keyCode: event.keyCode,
@@ -353,13 +321,12 @@ export function TerminalSurface({
                 shiftKey: event.shiftKey,
                 isComposing: event.nativeEvent.isComposing
             },
-            Boolean(term?.modes.applicationCursorKeysMode),
             has_active_selection_inside(viewport_ref.current),
             false
         )
-        if (payload === null) return
-        event.preventDefault()
-        pty_controller.send(payload)
+        if (handled) {
+            event.preventDefault()
+        }
     }
 
     const handle_ime_change = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -395,27 +362,20 @@ export function TerminalSurface({
         const text = event.clipboardData.getData("text")
         if (!text) return
         event.preventDefault()
-        const term = get_terminal()
-        pty_controller.send(format_paste_payload(text, Boolean(term?.modes.bracketedPasteMode)))
+        pty_controller.send_paste(text)
     }
 
     const handle_wheel = (event: React.WheelEvent<HTMLDivElement>) => {
         if (!is_connected) return
-        const term = get_terminal()
-        if (!term) return
-        if (term.buffer.active.type !== "alternate") return
-        if (term.modes.mouseTrackingMode === "none") return
         if (Math.abs(event.deltaY) < 4) return
+        if (!pty_controller.is_mouse_wheel_capture_active()) return
 
         event.preventDefault()
         const now = performance.now()
         if (now - last_wheel_ms_ref.current < WHEEL_THROTTLE_MS) return
         last_wheel_ms_ref.current = now
 
-        const direction = event.deltaY < 0 ? "up" : "down"
-        const col = Math.max(1, Math.ceil(term.cols / 2))
-        const row = Math.max(1, Math.ceil(term.rows / 2))
-        pty_controller.send(format_sgr_wheel_sequence(direction, col, row))
+        pty_controller.send_wheel(event.deltaY < 0 ? "up" : "down")
     }
 
     const is_alternate = snapshot.buffer_type === "alternate"
