@@ -48,7 +48,6 @@
     "check": "concurrently \"oxlint core cli frontend extensions/vscode/src --deny-warnings\" \"npm run typecheck\""
   },
   "dependencies": {
-    "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "consola": "^3.4.2",
     "localforage": "^1.10.0",

@@ -18,9 +18,6 @@ import {
 } from "lucide-react"
 import { useState, useRef, useCallback } from "react"
 import { Terminal } from "@xterm/xterm"
-import type { ITheme } from "@xterm/xterm"
-import { FitAddon } from "@xterm/addon-fit"
-import "@xterm/xterm/css/xterm.css"
 import { useController } from "@/components/hooks"
 import {
     Badge,
@@ -35,8 +32,11 @@ import {
 } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
+import { extract_buffer_plain_text, format_paste_payload } from "@/core/terminal_buffer"
 import { format_entry_size } from "@/core/workspace"
 import { TerminalShortcutBar } from "../shortcuts"
+import { TerminalSurface } from "./TerminalSurface"
+import type { TerminalSurfaceActions } from "./TerminalSurface"
 
 function format_display_path(cwd: string | null): string {
     if (!cwd) return "Workspace"
@@ -48,6 +48,7 @@ function format_display_path(cwd: string | null): string {
 interface AccessoryKey {
     label: string
     payload: string
+    app_cursor_payload?: string
     title?: string
 }
 
@@ -57,10 +58,10 @@ const ACCESSORY_KEYS: AccessoryKey[] = [
     { label: "ENTER", payload: "\r", title: "Enter" },
     { label: "DEL", payload: "\x7f", title: "Delete" },
     { label: "^C", payload: "\x03", title: "Interrupt (SIGINT)" },
-    { label: "←", payload: "\x1b[D", title: "Left" },
-    { label: "→", payload: "\x1b[C", title: "Right" },
-    { label: "↑", payload: "\x1b[A", title: "Up" },
-    { label: "↓", payload: "\x1b[B", title: "Down" },
+    { label: "←", payload: "\x1b[D", app_cursor_payload: "\x1bOD", title: "Left" },
+    { label: "→", payload: "\x1b[C", app_cursor_payload: "\x1bOC", title: "Right" },
+    { label: "↑", payload: "\x1b[A", app_cursor_payload: "\x1bOA", title: "Up" },
+    { label: "↓", payload: "\x1b[B", app_cursor_payload: "\x1bOB", title: "Down" },
     { label: "^D", payload: "\x04", title: "EOF (Exit)" },
     { label: "^Z", payload: "\x1a", title: "Suspend (SIGTSTP)" },
     { label: "^L", payload: "\x0c", title: "Clear Screen" },
@@ -75,52 +76,31 @@ const ACCESSORY_KEYS: AccessoryKey[] = [
     { label: "_", payload: "_", title: "Underscore" }
 ]
 
-const DARK_TERMINAL_THEME: ITheme = {
-    background: "#000000",
-    foreground: "#eeeeee",
-    cursor: "#10b981",
-    selectionBackground: "#27272a",
-    black: "#18181b",
-    red: "#ef4444",
-    green: "#10b981",
-    yellow: "#f59e0b",
-    blue: "#3b82f6",
-    magenta: "#ec4899",
-    cyan: "#06b6d4",
-    white: "#f4f4f5",
-    brightBlack: "#71717a",
-    brightRed: "#f87171",
-    brightGreen: "#34d399",
-    brightYellow: "#fbbf24",
-    brightBlue: "#60a5fa",
-    brightMagenta: "#f472b6",
-    brightCyan: "#22d3ee",
-    brightWhite: "#ffffff"
-}
-
-// Black and white swap roles so programs that print explicit white stay readable on a light background.
-const LIGHT_TERMINAL_THEME: ITheme = {
-    ...DARK_TERMINAL_THEME,
-    background: "#ffffff",
-    foreground: "#000000",
-    selectionBackground: "#d4d4d8",
-    black: "#f4f4f5",
-    white: "#18181b",
-    brightBlack: "#a1a1aa",
-    brightWhite: "#000000"
-}
-
-// Truecolor and 256-color output bypass the palette; let xterm darken it when it would vanish on white.
-const LIGHT_MINIMUM_CONTRAST_RATIO = 4.5
-
 export function TerminalView() {
-    const container_ref = useRef<HTMLDivElement>(null)
     const term_ref = useRef<Terminal | null>(null)
-    const fit_addon_ref = useRef<FitAddon | null>(null)
+    const cursor_visible_ref = useRef(true)
+    const surface_actions_ref = useRef<TerminalSurfaceActions | null>(null)
     const [is_sessions_modal_open, set_is_sessions_modal_open] = useState(false)
     const [is_workspace_modal_open, set_is_workspace_modal_open] = useState(false)
     const [is_accessory_bar_open, set_is_accessory_bar_open] = useState(true)
     const [is_buffer_copied, set_is_buffer_copied] = useState(false)
+
+    const get_terminal = useCallback(() => term_ref.current, [])
+    const is_cursor_visible = useCallback(() => cursor_visible_ref.current, [])
+    const register_surface_actions = useCallback((actions: TerminalSurfaceActions | null) => {
+        surface_actions_ref.current = actions
+    }, [])
+
+    const handle_terminal_resize = useCallback((cols: number, rows: number) => {
+        const term = term_ref.current
+        if (!term || cols <= 0 || rows <= 0) return
+        if (term.cols === cols && term.rows === rows) return
+        try {
+            term.resize(cols, rows)
+        } catch {
+            // Ignore resize race
+        }
+    }, [])
 
     const handle_open_sessions_modal = useCallback(() => {
         void pty_controller.refresh_sessions()
@@ -160,45 +140,15 @@ export function TerminalView() {
         events: ["change", "status_change"]
     })
 
-    const attach_terminal_container = useCallback((container: HTMLDivElement | null) => {
-        container_ref.current = container
-        if (!container) return
+    const attach_terminal_engine = useCallback((anchor: HTMLSpanElement | null) => {
+        if (!anchor) return
 
-        const dark_media = window.matchMedia("(prefers-color-scheme: dark)")
-        let is_dark = dark_media.matches
-
+        // Headless VT100/ANSI state machine; all rendering is handled by TerminalSurface.
         const term = new Terminal({
-            cursorBlink: true,
-            fontSize: 13,
-            fontFamily:
-                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-            theme: is_dark ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME,
-            minimumContrastRatio: is_dark ? 1 : LIGHT_MINIMUM_CONTRAST_RATIO
+            scrollback: 2000
         })
-
-        const on_color_scheme_change = (e: MediaQueryListEvent) => {
-            is_dark = e.matches
-            term.options.theme = is_dark ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME
-            term.options.minimumContrastRatio = is_dark ? 1 : LIGHT_MINIMUM_CONTRAST_RATIO
-        }
-        dark_media.addEventListener("change", on_color_scheme_change)
-
-        const fit_addon = new FitAddon()
-        term.loadAddon(fit_addon)
-        term.open(container)
-
         term_ref.current = term
-        fit_addon_ref.current = fit_addon
-
-        // Initial fit
-        const fit_timer = setTimeout(() => {
-            try {
-                fit_addon.fit()
-                pty_controller.resize(term.cols, term.rows)
-            } catch {
-                // Ignore initial fit race
-            }
-        }, 50)
+        cursor_visible_ref.current = true
 
         // Replay is a transcript. Parsing it makes xterm answer old queries, and
         // those answers are delivered on the same channel as keystrokes.
@@ -220,6 +170,7 @@ export function TerminalView() {
 
         const on_pty_reset = () => {
             pending_resets += 1
+            cursor_visible_ref.current = true
             term.reset()
             // Barrier in WriteBuffer so trailing queued chunks and incomplete escape states clear before new session output.
             term.write("\x18\x1bc", () => {
@@ -245,31 +196,26 @@ export function TerminalView() {
             return true
         })
 
-        // Window resize observer
-        const resize_observer = new ResizeObserver(() => {
-            try {
-                fit_addon.fit()
-                if (term.cols > 0 && term.rows > 0) {
-                    pty_controller.resize(term.cols, term.rows)
-                }
-            } catch {
-                // Ignore observer disconnect
-            }
+        // Track DECTCEM cursor visibility so TUIs hiding the cursor don't leave a ghost block.
+        const hide_cursor_sub = term.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
+            if (params.includes(25)) cursor_visible_ref.current = false
+            return false
         })
-        resize_observer.observe(container)
+        const show_cursor_sub = term.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
+            if (params.includes(25)) cursor_visible_ref.current = true
+            return false
+        })
 
         return () => {
-            clearTimeout(fit_timer)
-            dark_media.removeEventListener("change", on_color_scheme_change)
             remove_data_listener()
             pty_controller.removeEventListener("reset", on_pty_reset)
             on_data_sub.dispose()
             on_resize_sub.dispose()
             osc7_sub.dispose()
-            resize_observer.disconnect()
+            hide_cursor_sub.dispose()
+            show_cursor_sub.dispose()
             term.dispose()
             term_ref.current = null
-            fit_addon_ref.current = null
         }
     }, [])
 
@@ -285,25 +231,13 @@ export function TerminalView() {
 
     const handle_clear = () => {
         term_ref.current?.clear()
+        surface_actions_ref.current?.refresh()
     }
 
     const handle_copy_buffer = async () => {
         const term = term_ref.current
         if (!term) return
-        const buffer = term.buffer.active
-        const logical_lines: string[] = []
-        for (let row = 0; row < buffer.length; row++) {
-            const line = buffer.getLine(row)
-            if (!line) continue
-            // Keep trailing spaces when the next row is a soft-wrap continuation of this one
-            const text = line.translateToString(!buffer.getLine(row + 1)?.isWrapped)
-            if (line.isWrapped && logical_lines.length > 0) {
-                logical_lines[logical_lines.length - 1] += text
-            } else {
-                logical_lines.push(text)
-            }
-        }
-        const content = logical_lines.join("\n").trimEnd()
+        const content = extract_buffer_plain_text(term)
         if (!content) return
         try {
             await navigator.clipboard.writeText(content)
@@ -327,6 +261,7 @@ export function TerminalView() {
     }
 
     const handle_command_keydown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === "ArrowUp") {
             e.preventDefault()
             if (command_history.length === 0) return
@@ -354,16 +289,14 @@ export function TerminalView() {
         if (text.includes("\n")) {
             if (!is_connected) return
             e.preventDefault()
-            if (term_ref.current) {
-                term_ref.current.paste(text)
-            } else {
-                pty_controller.send(text)
-            }
+            pty_controller.send(format_paste_payload(text, Boolean(term_ref.current?.modes.bracketedPasteMode)))
         }
     }
 
     return (
         <div className="flex flex-col h-[calc(100vh-env(safe-area-inset-top))] p-4 gap-2 pb-24 min-h-0">
+            <span ref={attach_terminal_engine} className="hidden" aria-hidden="true" />
+
             {/* Terminal Top Control Bar */}
             <div className="flex flex-col gap-1.5 p-2 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono shrink-0">
                 {/* Row 1: Status */}
@@ -511,9 +444,15 @@ export function TerminalView() {
                 </div>
             </div>
 
-            {/* XTerm Container */}
-            <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden border border-ui-border bg-background shadow-inner p-2">
-                <div ref={attach_terminal_container} className="absolute inset-2" />
+            {/* Unified Styled DOM Terminal Container */}
+            <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden border border-ui-border bg-background shadow-inner">
+                <TerminalSurface
+                    get_terminal={get_terminal}
+                    is_cursor_visible={is_cursor_visible}
+                    on_resize_terminal={handle_terminal_resize}
+                    register_actions={register_surface_actions}
+                    padding_className="px-3 py-2.5"
+                />
 
                 {pty_state.status === "disconnected" && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center bg-ui-surface-sheet backdrop-blur-xs gap-3.5 z-10 p-4">
@@ -657,7 +596,10 @@ export function TerminalView() {
                             onPointerDown={(e) => e.preventDefault()}
                             onClick={() => {
                                 if (!is_connected) return
-                                pty_controller.send(key.payload)
+                                const use_app_cursor = Boolean(term_ref.current?.modes.applicationCursorKeysMode)
+                                const payload =
+                                    use_app_cursor && key.app_cursor_payload ? key.app_cursor_payload : key.payload
+                                pty_controller.send(payload)
                             }}
                             className="px-2.5 py-1 rounded bg-ui-fill-hover hover:bg-ui-fill-solid/15 active:bg-ui-fill-solid/25 text-foreground font-medium shrink-0 disabled:opacity-40 disabled:pointer-events-none"
                         >
