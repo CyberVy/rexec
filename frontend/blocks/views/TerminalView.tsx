@@ -14,7 +14,9 @@ import {
     FolderUp,
     MapPin,
     Copy,
-    Check
+    Check,
+    MoreHorizontal,
+    Power
 } from "lucide-react"
 import { useState, useRef, useCallback } from "react"
 import { Terminal } from "@xterm/xterm"
@@ -26,6 +28,8 @@ import {
     FullscreenSheet,
     HorizontalScroller,
     ListRow,
+    Menu,
+    Popover,
     SectionHeader,
     Text,
     view_switcher_controller
@@ -83,6 +87,7 @@ export function TerminalView() {
     const [is_sessions_modal_open, set_is_sessions_modal_open] = useState(false)
     const [is_workspace_modal_open, set_is_workspace_modal_open] = useState(false)
     const [is_accessory_bar_open, set_is_accessory_bar_open] = useState(true)
+    const [is_actions_menu_open, set_is_actions_menu_open] = useState(false)
     const [is_buffer_copied, set_is_buffer_copied] = useState(false)
 
     const get_terminal = useCallback(() => term_ref.current, [])
@@ -297,14 +302,24 @@ export function TerminalView() {
         <div className="flex flex-col h-[calc(100vh-env(safe-area-inset-top))] p-4 gap-2 pb-24 min-h-0">
             <span ref={attach_terminal_engine} className="hidden" aria-hidden="true" />
 
-            {/* Terminal Top Control Bar */}
-            <div className="flex flex-col gap-1.5 p-2 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono shrink-0">
-                {/* Row 1: Status */}
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="flex items-center gap-1.5 shrink-0">
+            {/* Compact Single-Row Terminal Top Control Bar */}
+            <div className="flex flex-col gap-1 px-1.5 py-1 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                    {/* Status + Session Picker */}
+                    <Button
+                        variant="outline"
+                        shape="none"
+                        onClick={handle_open_sessions_modal}
+                        title={
+                            pty_state.session_id
+                                ? `Status: ${pty_state.status} • Session: ${pty_state.session_id}`
+                                : `Status: ${pty_state.status} • ${pty_state.sessions.length} sessions`
+                        }
+                        className="h-7 px-2 rounded-md text-[11px] shrink-0 text-ui-label-secondary hover:text-ui-label-strong"
+                    >
+                        <span className="inline-flex items-center gap-1.5">
                             <span
-                                className={`size-2 rounded-full ${
+                                className={`size-2 rounded-full shrink-0 ${
                                     pty_state.status === "connected"
                                         ? "bg-emerald-500 animate-pulse"
                                         : pty_state.status === "connecting"
@@ -312,136 +327,170 @@ export function TerminalView() {
                                           : "bg-foreground/40"
                                 }`}
                             />
-                            <Text variant="caption" weight="medium" mono className="capitalize">
-                                {pty_state.status}
-                            </Text>
-                        </div>
-
-                        {pty_state.exit_code !== null && (
-                            <Text variant="footnote" tone="inherit" mono className="text-amber-500 shrink-0">
-                                Exited with code {pty_state.exit_code}
-                            </Text>
-                        )}
-
-                        {pty_state.error && (
-                            <Text variant="footnote" tone="inherit" mono truncate className="text-red-400">
-                                {pty_state.error}
-                            </Text>
-                        )}
-                    </div>
-
-                    <div className="flex items-center shrink-0">
-                        {pty_state.status === "connected" || pty_state.status === "connecting" ? (
-                            <Button
-                                variant="unstyled"
-                                onClick={handle_disconnect}
-                                className="px-2.5 py-1 rounded bg-red-700 hover:bg-red-600 text-ui-label-overlay font-medium text-xs"
-                            >
-                                Disconnect
-                            </Button>
-                        ) : (
-                            <Button
-                                variant="unstyled"
-                                onClick={handle_connect}
-                                disabled={!session_state.agent_online}
-                                className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs"
-                            >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Play className="size-3" />
-                                    <Text variant="caption" weight="medium" tone="inherit" mono>
-                                        Connect
-                                    </Text>
-                                </span>
-                            </Button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Row 2: Session & Workspace */}
-                <div className="flex items-center gap-2 min-w-0">
-                    <Button
-                        variant="outline"
-                        shape="none"
-                        onClick={handle_open_sessions_modal}
-                        className="px-2 py-0.5 rounded text-[11px] shrink-0 text-ui-label-secondary hover:text-ui-label-strong"
-                    >
-                        <span className="inline-flex items-center gap-1.5">
                             <Text variant="footnote" tone="inherit" mono truncate>
-                                {pty_state.session_id
-                                    ? `Session: ${pty_state.session_id.slice(0, 8)}`
-                                    : `Sessions (${pty_state.sessions.length})`}
+                                {pty_state.status === "connecting"
+                                    ? "Connecting"
+                                    : pty_state.session_id
+                                      ? pty_state.session_id.slice(0, 6)
+                                      : `Sessions (${pty_state.sessions.length})`}
                             </Text>
-                            <ChevronDown className="size-3 shrink-0" />
+                            <ChevronDown className="size-3 shrink-0 opacity-70" />
                         </span>
                     </Button>
 
+                    {/* Workspace Picker */}
                     <Button
-                        variant="outline"
+                        variant="ghost"
                         shape="none"
                         onClick={handle_open_workspace_modal}
                         disabled={!session_state.agent_online && !pty_state.cwd}
                         title={pty_state.cwd ? `Current workspace: ${pty_state.cwd}` : "Browse workspace folder"}
-                        className="min-w-0 max-w-full px-2 py-0.5 rounded text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
+                        className="flex-1 min-w-0 overflow-hidden h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
                     >
                         <span className="flex w-full min-w-0 items-center gap-1.5">
                             <Folder className="size-3 shrink-0" />
                             <Text variant="footnote" tone="inherit" mono truncate>
                                 {format_display_path(pty_state.cwd)}
                             </Text>
-                            <ChevronDown className="size-3 shrink-0" />
                         </span>
                     </Button>
+
+                    {/* Right Action Controls */}
+                    <div className="flex items-center gap-1 shrink-0">
+                        {pty_state.status === "disconnected" && (
+                            <Button
+                                variant="unstyled"
+                                onClick={handle_connect}
+                                disabled={!session_state.agent_online}
+                                title="Connect terminal session"
+                                className="h-7 px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-[11px]"
+                            >
+                                <span className="inline-flex items-center gap-1">
+                                    <Play className="size-3" />
+                                    <Text variant="footnote" weight="medium" tone="inherit" mono>
+                                        Connect
+                                    </Text>
+                                </span>
+                            </Button>
+                        )}
+
+                        <Button
+                            variant="unstyled"
+                            onClick={() => set_is_accessory_bar_open((prev) => !prev)}
+                            aria-label={is_accessory_bar_open ? "Hide virtual keys" : "Show virtual keys"}
+                            aria-pressed={is_accessory_bar_open}
+                            title={is_accessory_bar_open ? "Hide virtual keys" : "Show virtual keys"}
+                            className={`size-7 rounded-md ${
+                                is_accessory_bar_open
+                                    ? "bg-ui-fill-active text-ui-label-strong"
+                                    : "text-ui-label-secondary hover:text-ui-label-strong hover:bg-ui-fill-hover"
+                            }`}
+                        >
+                            <Keyboard className="size-3.5" />
+                        </Button>
+
+                        <Popover
+                            open={is_actions_menu_open}
+                            on_close={() => set_is_actions_menu_open(false)}
+                            panel_class_name="right-0 top-full mt-1.5 w-44 origin-top-right"
+                            trigger={
+                                <Button
+                                    variant="ghost"
+                                    shape="none"
+                                    onClick={() => set_is_actions_menu_open((prev) => !prev)}
+                                    aria-label="Terminal actions"
+                                    aria-expanded={is_actions_menu_open}
+                                    title="More terminal actions"
+                                    className="size-7 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
+                                >
+                                    {is_buffer_copied ? (
+                                        <Check className="size-3.5" />
+                                    ) : (
+                                        <MoreHorizontal className="size-3.5" />
+                                    )}
+                                </Button>
+                            }
+                        >
+                            <Menu
+                                sections={[
+                                    {
+                                        key: "terminal",
+                                        items: [
+                                            {
+                                                key: "copy",
+                                                label: is_buffer_copied ? "Copied" : "Copy Output",
+                                                icon: is_buffer_copied ? (
+                                                    <Check className="size-3.5" />
+                                                ) : (
+                                                    <Copy className="size-3.5" />
+                                                ),
+                                                on_click: () => {
+                                                    void handle_copy_buffer()
+                                                    set_is_actions_menu_open(false)
+                                                }
+                                            },
+                                            {
+                                                key: "clear",
+                                                label: "Clear Terminal",
+                                                icon: <Trash2 className="size-3.5" />,
+                                                on_click: () => {
+                                                    handle_clear()
+                                                    set_is_actions_menu_open(false)
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        key: "connection",
+                                        items:
+                                            pty_state.status === "connected" || pty_state.status === "connecting"
+                                                ? [
+                                                      {
+                                                          key: "disconnect",
+                                                          label: "Disconnect",
+                                                          icon: <Power className="size-3.5" />,
+                                                          tone: "destructive",
+                                                          on_click: () => {
+                                                              handle_disconnect()
+                                                              set_is_actions_menu_open(false)
+                                                          }
+                                                      }
+                                                  ]
+                                                : [
+                                                      {
+                                                          key: "connect",
+                                                          label: "Connect",
+                                                          icon: <Play className="size-3.5" />,
+                                                          disabled: !session_state.agent_online,
+                                                          on_click: () => {
+                                                              handle_connect()
+                                                              set_is_actions_menu_open(false)
+                                                          }
+                                                      }
+                                                  ]
+                                    }
+                                ]}
+                                className="font-mono"
+                            />
+                        </Popover>
+                    </div>
                 </div>
 
-                {/* Row 3: Action Controls */}
-                <div className="flex items-center gap-1.5 pt-1 border-t border-ui-separator">
-                    <Button
-                        variant="unstyled"
-                        onClick={() => set_is_accessory_bar_open((prev) => !prev)}
-                        className={`px-2 py-0.5 rounded text-[11px] ${
-                            is_accessory_bar_open
-                                ? "bg-ui-fill-active text-ui-label-strong font-medium"
-                                : "text-ui-label-secondary hover:text-ui-label-strong hover:bg-ui-fill-subtle"
-                        }`}
-                        title={is_accessory_bar_open ? "Hide virtual keys" : "Show virtual keys"}
-                    >
-                        <span className="inline-flex items-center gap-1">
-                            <Keyboard className="size-3" />
-                            <Text variant="footnote" tone="inherit" mono>
-                                Keys
+                {/* Conditional Status Notice (Error / Exit Code) */}
+                {(pty_state.exit_code !== null || pty_state.error) && (
+                    <div className="flex items-center gap-2 px-1.5 pt-1 border-t border-ui-separator min-w-0">
+                        {pty_state.exit_code !== null && (
+                            <Text variant="footnote" tone="inherit" mono className="text-amber-500 shrink-0">
+                                Exited with code {pty_state.exit_code}
                             </Text>
-                        </span>
-                    </Button>
-
-                    <Button
-                        variant="ghost"
-                        shape="none"
-                        onClick={handle_clear}
-                        className="px-2 py-0.5 rounded text-[11px]"
-                    >
-                        <span className="inline-flex items-center gap-1">
-                            <Trash2 className="size-3" />
-                            <Text variant="footnote" tone="inherit" mono>
-                                Clear
+                        )}
+                        {pty_state.error && (
+                            <Text variant="footnote" tone="inherit" mono truncate className="text-red-400">
+                                {pty_state.error}
                             </Text>
-                        </span>
-                    </Button>
-
-                    <Button
-                        variant="ghost"
-                        shape="none"
-                        onClick={handle_copy_buffer}
-                        title="Copy terminal content"
-                        className="px-2 py-0.5 rounded text-[11px]"
-                    >
-                        <span className="inline-flex items-center gap-1">
-                            {is_buffer_copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                            <Text variant="footnote" tone="inherit" mono>
-                                {is_buffer_copied ? "Copied" : "Copy"}
-                            </Text>
-                        </span>
-                    </Button>
-                </div>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Unified Styled DOM Terminal Container */}
