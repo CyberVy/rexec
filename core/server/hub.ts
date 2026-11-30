@@ -266,24 +266,27 @@ export class RexecHub extends DurableObject {
             return
         }
 
+        let msg: AgentToHubMessage
         try {
-            const msg = JSON.parse(data) as AgentToHubMessage
-            if (msg.type === "register") {
-                if (msg.hostname) group.hostname = msg.hostname
-                if (msg.node_id) group.node_id = msg.node_id
-            } else if (channel === "exec" && (msg.type === "task:chunk" || msg.type === "task:exit")) {
-                this.tasks.on_agent_message(group.token, msg)
-            } else if (
-                channel === "file" &&
-                (msg.type === "file:pull_meta" ||
-                    msg.type === "file:pull_end" ||
-                    msg.type === "file:push_end" ||
-                    msg.type === "transfer:error")
-            ) {
-                this.transfers.on_agent_message(group.token, msg)
-            }
+            msg = JSON.parse(data) as AgentToHubMessage
         } catch {
             // Ignore malformed message
+            return
+        }
+
+        if (msg.type === "register") {
+            if (msg.hostname) group.hostname = msg.hostname
+            if (msg.node_id) group.node_id = msg.node_id
+        } else if (channel === "exec" && (msg.type === "task:chunk" || msg.type === "task:exit")) {
+            this.tasks.on_agent_message(group.token, msg)
+        } else if (
+            channel === "file" &&
+            (msg.type === "file:pull_meta" ||
+                msg.type === "file:pull_end" ||
+                msg.type === "file:push_end" ||
+                msg.type === "transfer:error")
+        ) {
+            this.transfers.on_agent_message(group.token, msg)
         }
     }
 
