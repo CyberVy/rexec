@@ -23,21 +23,24 @@ export class TaskManager {
 
         this.running_tasks.set(task_id, child)
 
-        child.stdout?.on("data", (chunk: Buffer) => {
+        child.stdout?.setEncoding("utf-8")
+        child.stderr?.setEncoding("utf-8")
+
+        child.stdout?.on("data", (chunk: string) => {
             send({
                 type: "task:chunk",
                 task_id,
                 stream: "stdout",
-                data: chunk.toString("utf-8")
+                data: chunk
             })
         })
 
-        child.stderr?.on("data", (chunk: Buffer) => {
+        child.stderr?.on("data", (chunk: string) => {
             send({
                 type: "task:chunk",
                 task_id,
                 stream: "stderr",
-                data: chunk.toString("utf-8")
+                data: chunk
             })
         })
 
