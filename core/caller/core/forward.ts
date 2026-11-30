@@ -151,6 +151,10 @@ export interface ForwardTunnelClient {
 }
 
 export async function open_forward_tunnel(options: ForwardClientOptions): Promise<ForwardTunnelClient> {
+    if (!Number.isInteger(options.remote_port) || options.remote_port < 1 || options.remote_port > 65535) {
+        throw new RangeError(`Invalid remote port: ${options.remote_port}`)
+    }
+
     let data_handler: ((conn_id: number, data: Uint8Array) => void) | null = null
     let close_handler: ((conn_id: number, reason?: string) => void) | null = null
     let error_handler: ((conn_id: number, error: string) => void) | null = null

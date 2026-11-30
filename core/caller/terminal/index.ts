@@ -331,7 +331,14 @@ async function handle_forward(caller: RexecCaller, port_arg: string | undefined,
         remote_port = local_port
     }
 
-    if (!local_port || !remote_port || Number.isNaN(local_port) || Number.isNaN(remote_port)) {
+    if (
+        !Number.isInteger(local_port) ||
+        !Number.isInteger(remote_port) ||
+        local_port < 1 ||
+        local_port > 65535 ||
+        remote_port < 1 ||
+        remote_port > 65535
+    ) {
         console.error(`Error: Invalid port numbers: local=${local_port}, remote=${remote_port}`)
         process.exit(1)
     }
