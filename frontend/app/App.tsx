@@ -1,6 +1,6 @@
 "use client"
 
-import { Terminal, Zap, Network } from "lucide-react"
+import { Terminal, Zap, Server } from "lucide-react"
 import { useState, useEffect } from "react"
 import { TerminalView, ExecView, NodesView, LaunchAnimation } from "@/blocks"
 import { ViewSwitcher } from "@/components"
@@ -53,7 +53,7 @@ export default function App() {
                         },
                         {
                             id: "nodes",
-                            icon: <Network className="size-5" />,
+                            icon: <Server className="size-5" />,
                             native_icon: "server.rack",
                             label: "Nodes",
                             swipe_enabled: true,
