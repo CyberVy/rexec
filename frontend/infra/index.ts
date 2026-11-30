@@ -28,6 +28,7 @@ export {
     is_service_worker_available,
     is_in_background,
     is_viewport_portrait,
+    is_virtual_keyboard_open,
     is_in_dark,
     ios_haptic,
     vibrate,

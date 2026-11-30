@@ -111,6 +111,23 @@ export function is_viewport_portrait() {
     return height > width
 }
 
+const VIRTUAL_KEYBOARD_HEIGHT_THRESHOLD_PX = 150
+
+export function is_virtual_keyboard_open() {
+    if (typeof window === "undefined" || !is_touch_device()) {
+        return false
+    }
+    const visual_viewport = window.visualViewport
+    if (!visual_viewport) {
+        return false
+    }
+    // window.innerHeight can shrink when the keyboard opens. Use clientHeight in browsers
+    // (excludes browser chrome) and outerHeight in fullscreen native/PWA environments where
+    // outerHeight stays stable and matches the normal viewport height.
+    const height = is_in_browser() ? document.documentElement.clientHeight : window.outerHeight
+    return height - visual_viewport.height * visual_viewport.scale > VIRTUAL_KEYBOARD_HEIGHT_THRESHOLD_PX
+}
+
 export function is_in_dark() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches
 }

@@ -1,4 +1,4 @@
-import { create_swipe_gesture } from "@/infra"
+import { create_swipe_gesture, is_virtual_keyboard_open } from "@/infra"
 import type { SwipeEndResult } from "@/infra/gestures"
 import { view_switcher_controller } from "./ViewSwitcherController"
 import type { View } from "./types"
@@ -303,6 +303,7 @@ export class SwipeTransitionEngine<T extends string> {
                 if (this.state.phase !== "idle" || shared_scroll_barrier.is_active()) return false
                 if (view_switcher_controller.is_transition_locked()) return false
                 if (is_in_overscroll()) return false
+                if (is_virtual_keyboard_open()) return false
 
                 const { views, active_view_id } = this.host.get_snapshot()
                 const active_index = views.findIndex((view) => view.id === active_view_id)
