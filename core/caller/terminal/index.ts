@@ -164,26 +164,49 @@ async function handle_exec(
     const abort_controller = new AbortController()
     let is_interrupted = false
 
-    process.on("SIGINT", () => {
+    const ignore_stdio_error = () => {}
+    const on_signal = (signal: NodeJS.Signals, exit_code: number) => {
+        if (is_interrupted) return
         is_interrupted = true
+        process.exitCode = exit_code
+        process.stdout.on("error", ignore_stdio_error)
+        process.stderr.on("error", ignore_stdio_error)
         abort_controller.abort()
-        process.stderr.write("\n[rexec] Interrupt received, terminating remote task...\n")
-        setTimeout(() => process.exit(130), 1000)
-    })
+        if (signal !== "SIGHUP") {
+            process.stderr.write("\n[rexec] Interrupt received, terminating remote task...\n")
+        }
+        setTimeout(() => process.exit(exit_code), 1000).unref()
+    }
+    const on_sigint = () => on_signal("SIGINT", 130)
+    const on_sigterm = () => on_signal("SIGTERM", 143)
+    const on_sighup = () => on_signal("SIGHUP", 129)
+
+    process.on("SIGINT", on_sigint)
+    process.on("SIGTERM", on_sigterm)
+    process.on("SIGHUP", on_sighup)
 
     try {
         const exit_code = await caller.exec(
             { cmd, cwd, timeout_ms, signal: abort_controller.signal },
             (stream, data) => {
+                if (is_interrupted) return
                 if (stream === "stdout") process.stdout.write(data)
                 else process.stderr.write(data)
             }
         )
-        process.exitCode = exit_code
+        if (!is_interrupted) {
+            process.exitCode = exit_code
+        }
     } catch (err) {
         if (!is_interrupted) {
             console.error(`\n[rexec error] ${(err as Error).message}`)
             process.exit(1)
+        }
+    } finally {
+        if (!is_interrupted) {
+            process.off("SIGINT", on_sigint)
+            process.off("SIGTERM", on_sigterm)
+            process.off("SIGHUP", on_sighup)
         }
     }
 }
@@ -299,7 +322,14 @@ async function exit_after_flush(code: number): Promise<never> {
 function flush_stream(stream: NodeJS.WriteStream): Promise<void> {
     if (stream.destroyed || !stream.writable) return Promise.resolve()
     return new Promise((resolve) => {
-        stream.write("", () => resolve())
+        const done = () => {
+            stream.off("error", done)
+            stream.off("close", done)
+            resolve()
+        }
+        stream.once("error", done)
+        stream.once("close", done)
+        stream.write("", done)
     })
 }
 

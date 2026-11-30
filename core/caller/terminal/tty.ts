@@ -167,12 +167,18 @@ export async function run_tty(caller: RexecCaller, options: RunTtyOptions): Prom
         process.off("SIGHUP", on_sighup)
         if (is_tty) {
             stdout.off("resize", on_resize)
-            stdin.setRawMode(false)
-            if (has_written_output) {
-                stdout.write(TTY_MODE_RESET)
+            try {
+                stdin.setRawMode(false)
+            } catch {
+                // Terminal may already be closed (e.g. SIGHUP).
             }
-            if (detached_locally || (had_error && has_written_output)) {
-                stdout.write("\r\n")
+            if (signal_exit_code !== 129) {
+                if (has_written_output) {
+                    stdout.write(TTY_MODE_RESET)
+                }
+                if (detached_locally || (had_error && has_written_output)) {
+                    stdout.write("\r\n")
+                }
             }
         }
         stdin.pause()

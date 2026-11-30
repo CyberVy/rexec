@@ -96,10 +96,12 @@ export async function run_port_forward(
     }
 
     let stopped = false
-    const shutdown = () => {
+    const shutdown = (silent = false) => {
         if (stopped) return
         stopped = true
-        console.log(`\n[rexec forward] Stopping forward server...`)
+        if (!silent) {
+            console.log(`\n[rexec forward] Stopping forward server...`)
+        }
         for (const [, item] of active_sockets) {
             item.socket.destroy()
         }
@@ -112,8 +114,9 @@ export async function run_port_forward(
         tunnel.close()
     }
 
-    const on_process_signal = () => {
-        shutdown()
+    const on_abort = () => shutdown()
+    const on_process_signal = (signal: NodeJS.Signals) => {
+        shutdown(signal === "SIGHUP")
         process.exit(0)
     }
 
@@ -122,9 +125,10 @@ export async function run_port_forward(
         return
     }
 
-    options?.signal?.addEventListener("abort", shutdown, { once: true })
+    options?.signal?.addEventListener("abort", on_abort, { once: true })
     process.on("SIGINT", on_process_signal)
     process.on("SIGTERM", on_process_signal)
+    process.on("SIGHUP", on_process_signal)
 
     options?.on_ready?.({ local_port, remote_port })
 
@@ -134,8 +138,9 @@ export async function run_port_forward(
             server.once("close", resolve)
         })
     } finally {
-        options?.signal?.removeEventListener("abort", shutdown)
+        options?.signal?.removeEventListener("abort", on_abort)
         process.off("SIGINT", on_process_signal)
         process.off("SIGTERM", on_process_signal)
+        process.off("SIGHUP", on_process_signal)
     }
 }

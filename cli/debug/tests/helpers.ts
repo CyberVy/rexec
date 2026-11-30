@@ -54,6 +54,7 @@ export async function run_rexec(
         timeout_ms?: number
         extra_env?: Record<string, string>
         abort_after_ms?: number
+        abort_signal?: NodeJS.Signals
     } = {}
 ): Promise<ExecResult> {
     const config = read_debug_config()
@@ -86,8 +87,9 @@ export async function run_rexec(
     })
 
     if (options.abort_after_ms && options.abort_after_ms > 0) {
+        const signal = options.abort_signal ?? "SIGINT"
         setTimeout(() => {
-            child.kill("SIGINT")
+            child.kill(signal)
         }, options.abort_after_ms)
     }
 

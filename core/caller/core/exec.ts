@@ -62,7 +62,9 @@ export async function exec_command(
             },
             body: payload_json,
             keepalive: true
-        }).catch(() => {})
+        })
+            .then((kill_res) => kill_res.body?.cancel())
+            .catch(() => {})
     }
     options.signal?.addEventListener("abort", kill_remote, { once: true })
 
