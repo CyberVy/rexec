@@ -3,7 +3,8 @@
 import { ArrowDown } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import type { CSSProperties } from "react"
-import { Button, EmptyState } from "@/components"
+import { Button, EmptyState, Transition } from "@/components"
+import type { TransitionStyle } from "@/components"
 import { useController } from "@/components/hooks"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import type { TerminalBufferSnapshot, TerminalStyledRun } from "@/core/terminal_buffer"
@@ -28,9 +29,29 @@ const EMPTY_SNAPSHOT: TerminalBufferSnapshot = {
     lines: []
 }
 
+interface ScrollFollowState {
+    mode: "following" | "detached"
+    has_unread: boolean
+}
+
+const FOLLOWING_STATE: ScrollFollowState = {
+    mode: "following",
+    has_unread: false
+}
+
+const JUMP_BUTTON_ENTER_FROM: TransitionStyle = { opacity: 0, transform: "translateY(4px) scale(0.92)" }
+const JUMP_BUTTON_ENTER_TO: TransitionStyle = { opacity: 1, transform: "translateY(0) scale(1)" }
+
 export interface TerminalSurfaceProps {
     padding_className?: string
     empty_title?: string
+}
+
+function is_viewport_at_bottom(viewport: HTMLElement): boolean {
+    const has_overflow = viewport.scrollHeight > viewport.clientHeight + NEAR_BOTTOM_THRESHOLD_PX
+    if (!has_overflow) return true
+    const distance_from_bottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
+    return distance_from_bottom < NEAR_BOTTOM_THRESHOLD_PX
 }
 
 function has_active_selection_inside(container: HTMLElement | null): boolean {
@@ -88,8 +109,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
 
     const [snapshot, set_snapshot] = useState<TerminalBufferSnapshot>(EMPTY_SNAPSHOT)
     const [is_focused, set_is_focused] = useState(false)
-    const [show_jump_to_bottom, set_show_jump_to_bottom] = useState(false)
-    const [has_unread_output, set_has_unread_output] = useState(false)
+    const [scroll_follow, set_scroll_follow] = useState<ScrollFollowState>(FOLLOWING_STATE)
 
     const wrapper_ref = useRef<HTMLDivElement | null>(null)
     const viewport_ref = useRef<HTMLDivElement | null>(null)
@@ -100,186 +120,209 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
     const is_dark_ref = useRef(
         typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : true
     )
-    const was_near_bottom_ref = useRef(true)
-    const has_pending_update_ref = useRef(false)
+    const scroll_follow_ref = useRef<ScrollFollowState>(FOLLOWING_STATE)
     const last_wheel_ms_ref = useRef(0)
 
-    const scroll_to_bottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    const commit_scroll_follow = useCallback((next: ScrollFollowState) => {
+        const prev = scroll_follow_ref.current
+        if (prev.mode === next.mode && prev.has_unread === next.has_unread) return
+        scroll_follow_ref.current = next
+        set_scroll_follow(next)
+    }, [])
+
+    const scroll_to_bottom = useCallback(() => {
         const viewport = viewport_ref.current
         if (!viewport) return
         viewport.scrollTo({
             top: viewport.scrollHeight,
-            behavior
+            behavior: "smooth"
         })
-        was_near_bottom_ref.current = true
-        set_show_jump_to_bottom(false)
-        set_has_unread_output(false)
     }, [])
 
     const handle_scroll = useCallback(() => {
         const viewport = viewport_ref.current
         if (!viewport) return
-        const distance_from_bottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
-        const is_near_bottom = distance_from_bottom < NEAR_BOTTOM_THRESHOLD_PX
-        was_near_bottom_ref.current = is_near_bottom
-        const has_overflow = viewport.scrollHeight > viewport.clientHeight + NEAR_BOTTOM_THRESHOLD_PX
-        set_show_jump_to_bottom(has_overflow && !is_near_bottom)
-        if (is_near_bottom) {
-            set_has_unread_output(false)
+        if (is_viewport_at_bottom(viewport)) {
+            commit_scroll_follow(FOLLOWING_STATE)
+        } else {
+            commit_scroll_follow({
+                mode: "detached",
+                has_unread: scroll_follow_ref.current.has_unread
+            })
         }
-    }, [])
+    }, [commit_scroll_follow])
 
-    const attach_viewport = useCallback((viewport: HTMLDivElement | null) => {
-        viewport_ref.current = viewport
-        if (!viewport) return
+    const attach_viewport = useCallback(
+        (viewport: HTMLDivElement | null) => {
+            viewport_ref.current = viewport
+            if (!viewport) return
 
-        const dark_media = window.matchMedia("(prefers-color-scheme: dark)")
-        is_dark_ref.current = dark_media.matches
+            const dark_media = window.matchMedia("(prefers-color-scheme: dark)")
+            is_dark_ref.current = dark_media.matches
 
-        let sync_timer: ReturnType<typeof setTimeout> | null = null
-        let resize_timer: ReturnType<typeof setTimeout> | null = null
-        let scroll_raf: number | null = null
-        let sync_defers = 0
+            let sync_timer: ReturnType<typeof setTimeout> | null = null
+            let resize_timer: ReturnType<typeof setTimeout> | null = null
+            let scroll_raf: number | null = null
+            let sync_defers = 0
+            let has_pending_update = false
+            let has_pending_output = false
 
-        const run_snapshot = (force = false) => {
-            if (!force && has_active_selection_inside(viewport)) {
-                has_pending_update_ref.current = true
-                return
+            const run_snapshot = (force = false) => {
+                if (!force && has_active_selection_inside(viewport)) {
+                    has_pending_update = true
+                    return
+                }
+
+                if (!force && pty_controller.is_synchronized_output_active() && sync_defers < MAX_SYNC_OUTPUT_DEFERS) {
+                    sync_defers += 1
+                    sync_timer = setTimeout(() => {
+                        sync_timer = null
+                        run_snapshot(false)
+                    }, SYNC_OUTPUT_DEFER_MS)
+                    return
+                }
+
+                sync_defers = 0
+                has_pending_update = false
+                const is_new_output = has_pending_output
+                has_pending_output = false
+
+                const next = pty_controller.get_snapshot(is_dark_ref.current)
+                set_snapshot(next)
+
+                if (next.buffer_type !== "normal") {
+                    commit_scroll_follow(FOLLOWING_STATE)
+                    return
+                }
+
+                if (scroll_follow_ref.current.mode === "detached" && is_new_output) {
+                    commit_scroll_follow({
+                        mode: "detached",
+                        has_unread: true
+                    })
+                }
+
+                if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
+                scroll_raf = requestAnimationFrame(() => {
+                    scroll_raf = null
+                    const current_viewport = viewport_ref.current
+                    if (!current_viewport) return
+                    if (scroll_follow_ref.current.mode === "following") {
+                        current_viewport.scrollTop = current_viewport.scrollHeight
+                    } else if (is_viewport_at_bottom(current_viewport)) {
+                        commit_scroll_follow(FOLLOWING_STATE)
+                    }
+                })
             }
 
-            if (!force && pty_controller.is_synchronized_output_active() && sync_defers < MAX_SYNC_OUTPUT_DEFERS) {
-                sync_defers += 1
+            const schedule_snapshot = () => {
+                if (sync_timer !== null) return
                 sync_timer = setTimeout(() => {
                     sync_timer = null
                     run_snapshot(false)
-                }, SYNC_OUTPUT_DEFER_MS)
-                return
+                }, LIVE_SYNC_THROTTLE_MS)
             }
 
-            sync_defers = 0
-            has_pending_update_ref.current = false
+            const measure_and_resize = () => {
+                const current_viewport = viewport_ref.current
+                if (!current_viewport) return
 
-            const next = pty_controller.get_snapshot(is_dark_ref.current)
-            set_snapshot(next)
+                const computed = getComputedStyle(current_viewport)
+                const pad_x =
+                    (Number.parseFloat(computed.paddingLeft) || 0) + (Number.parseFloat(computed.paddingRight) || 0)
+                const pad_y =
+                    (Number.parseFloat(computed.paddingTop) || 0) + (Number.parseFloat(computed.paddingBottom) || 0)
+                const inner_width = Math.max(0, current_viewport.clientWidth - pad_x)
+                const inner_height = Math.max(0, current_viewport.clientHeight - pad_y)
+                if (inner_width <= 0 || inner_height <= 0) return
 
-            if (next.buffer_type === "normal") {
-                if (was_near_bottom_ref.current) {
-                    if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
-                    scroll_raf = requestAnimationFrame(() => {
-                        scroll_raf = null
-                        if (!viewport_ref.current) return
-                        viewport_ref.current.scrollTop = viewport_ref.current.scrollHeight
-                        set_show_jump_to_bottom(false)
-                        set_has_unread_output(false)
-                    })
-                } else {
-                    set_has_unread_output(true)
-                    set_show_jump_to_bottom(true)
+                const ruler_rect = ruler_ref.current?.getBoundingClientRect()
+                const char_width = ruler_rect && ruler_rect.width > 0 ? ruler_rect.width / 10 : TERMINAL_FONT_SIZE * 0.6
+                const row_height =
+                    ruler_rect && ruler_rect.height > 0 ? ruler_rect.height : TERMINAL_FONT_SIZE * TERMINAL_LINE_HEIGHT
+
+                const measured_cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.floor(inner_width / char_width)))
+                const measured_rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(inner_height / row_height)))
+
+                pty_controller.resize(measured_cols, measured_rows)
+            }
+
+            const schedule_resize = () => {
+                if (resize_timer !== null) clearTimeout(resize_timer)
+                resize_timer = setTimeout(() => {
+                    resize_timer = null
+                    measure_and_resize()
+                }, RESIZE_DEBOUNCE_MS)
+            }
+
+            const on_color_scheme_change = (event: MediaQueryListEvent) => {
+                is_dark_ref.current = event.matches
+                run_snapshot(true)
+            }
+            dark_media.addEventListener("change", on_color_scheme_change)
+
+            const on_selection_change = () => {
+                if (!has_active_selection_inside(viewport) && has_pending_update) {
+                    run_snapshot(false)
                 }
-            } else {
-                set_show_jump_to_bottom(false)
-                set_has_unread_output(false)
             }
-        }
+            document.addEventListener("selectionchange", on_selection_change)
 
-        const schedule_snapshot = () => {
-            if (sync_timer !== null) return
-            sync_timer = setTimeout(() => {
-                sync_timer = null
-                run_snapshot(false)
-            }, LIVE_SYNC_THROTTLE_MS)
-        }
+            const on_output = () => {
+                has_pending_output = true
+                schedule_snapshot()
+            }
+            const on_buffer_switch = () => {
+                commit_scroll_follow(FOLLOWING_STATE)
+                schedule_snapshot()
+            }
+            const on_reset = () => {
+                if (sync_timer !== null) {
+                    clearTimeout(sync_timer)
+                    sync_timer = null
+                }
+                has_pending_update = false
+                has_pending_output = false
+                commit_scroll_follow(FOLLOWING_STATE)
+                run_snapshot(true)
+            }
+            pty_controller.addEventListener("output", on_output)
+            pty_controller.addEventListener("buffer_switch", on_buffer_switch)
+            pty_controller.addEventListener("reset", on_reset)
 
-        const measure_and_resize = () => {
-            const current_viewport = viewport_ref.current
-            if (!current_viewport) return
+            const resize_observer = new ResizeObserver(() => {
+                if (scroll_follow_ref.current.mode === "following") {
+                    viewport.scrollTop = viewport.scrollHeight
+                } else if (is_viewport_at_bottom(viewport)) {
+                    commit_scroll_follow(FOLLOWING_STATE)
+                }
+                schedule_resize()
+            })
+            resize_observer.observe(viewport)
 
-            const computed = getComputedStyle(current_viewport)
-            const pad_x =
-                (Number.parseFloat(computed.paddingLeft) || 0) + (Number.parseFloat(computed.paddingRight) || 0)
-            const pad_y =
-                (Number.parseFloat(computed.paddingTop) || 0) + (Number.parseFloat(computed.paddingBottom) || 0)
-            const inner_width = Math.max(0, current_viewport.clientWidth - pad_x)
-            const inner_height = Math.max(0, current_viewport.clientHeight - pad_y)
-            if (inner_width <= 0 || inner_height <= 0) return
-
-            const ruler_rect = ruler_ref.current?.getBoundingClientRect()
-            const char_width = ruler_rect && ruler_rect.width > 0 ? ruler_rect.width / 10 : TERMINAL_FONT_SIZE * 0.6
-            const row_height =
-                ruler_rect && ruler_rect.height > 0 ? ruler_rect.height : TERMINAL_FONT_SIZE * TERMINAL_LINE_HEIGHT
-
-            const measured_cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.floor(inner_width / char_width)))
-            const measured_rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(inner_height / row_height)))
-
-            pty_controller.resize(measured_cols, measured_rows)
-        }
-
-        const schedule_resize = () => {
-            if (resize_timer !== null) clearTimeout(resize_timer)
-            resize_timer = setTimeout(() => {
-                resize_timer = null
+            // Initial capture and measurement
+            run_snapshot(true)
+            requestAnimationFrame(() => {
                 measure_and_resize()
-            }, RESIZE_DEBOUNCE_MS)
-        }
+            })
 
-        const on_color_scheme_change = (event: MediaQueryListEvent) => {
-            is_dark_ref.current = event.matches
-            run_snapshot(true)
-        }
-        dark_media.addEventListener("change", on_color_scheme_change)
-
-        const on_selection_change = () => {
-            if (!has_active_selection_inside(viewport) && has_pending_update_ref.current) {
-                run_snapshot(false)
+            return () => {
+                if (sync_timer !== null) clearTimeout(sync_timer)
+                if (resize_timer !== null) clearTimeout(resize_timer)
+                if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
+                dark_media.removeEventListener("change", on_color_scheme_change)
+                document.removeEventListener("selectionchange", on_selection_change)
+                pty_controller.removeEventListener("output", on_output)
+                pty_controller.removeEventListener("buffer_switch", on_buffer_switch)
+                pty_controller.removeEventListener("reset", on_reset)
+                resize_observer.disconnect()
+                if (viewport_ref.current === viewport) {
+                    viewport_ref.current = null
+                }
             }
-        }
-        document.addEventListener("selectionchange", on_selection_change)
-
-        const on_output = () => {
-            schedule_snapshot()
-        }
-        const on_buffer_switch = () => {
-            was_near_bottom_ref.current = true
-            schedule_snapshot()
-        }
-        const on_reset = () => {
-            if (sync_timer !== null) {
-                clearTimeout(sync_timer)
-                sync_timer = null
-            }
-            was_near_bottom_ref.current = true
-            run_snapshot(true)
-        }
-        pty_controller.addEventListener("output", on_output)
-        pty_controller.addEventListener("buffer_switch", on_buffer_switch)
-        pty_controller.addEventListener("reset", on_reset)
-
-        const resize_observer = new ResizeObserver(() => {
-            schedule_resize()
-        })
-        resize_observer.observe(viewport)
-
-        // Initial capture and measurement
-        run_snapshot(true)
-        requestAnimationFrame(() => {
-            measure_and_resize()
-        })
-
-        return () => {
-            if (sync_timer !== null) clearTimeout(sync_timer)
-            if (resize_timer !== null) clearTimeout(resize_timer)
-            if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
-            dark_media.removeEventListener("change", on_color_scheme_change)
-            document.removeEventListener("selectionchange", on_selection_change)
-            pty_controller.removeEventListener("output", on_output)
-            pty_controller.removeEventListener("buffer_switch", on_buffer_switch)
-            pty_controller.removeEventListener("reset", on_reset)
-            resize_observer.disconnect()
-            if (viewport_ref.current === viewport) {
-                viewport_ref.current = null
-            }
-        }
-    }, [])
+        },
+        [commit_scroll_follow]
+    )
 
     const sync_ime_anchor = useCallback(() => {
         const wrapper = wrapper_ref.current
@@ -379,6 +422,8 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
     }
 
     const is_alternate = snapshot.buffer_type === "alternate"
+    const show_jump_to_bottom = !is_alternate && scroll_follow.mode === "detached"
+    const has_unread_output = show_jump_to_bottom && scroll_follow.has_unread
 
     return (
         <div ref={wrapper_ref} className="relative w-full h-full min-h-0">
@@ -479,20 +524,31 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                 )}
             </div>
 
-            {show_jump_to_bottom && !is_alternate && (
+            <Transition
+                show={show_jump_to_bottom}
+                duration={150}
+                easing="cubic-bezier(0.2, 0, 0, 1)"
+                enter_from={JUMP_BUTTON_ENTER_FROM}
+                enter_to={JUMP_BUTTON_ENTER_TO}
+                mount_on_init={false}
+                unmount_on_exit={true}
+                className={
+                    show_jump_to_bottom ? "absolute right-3 bottom-3" : "absolute right-3 bottom-3 pointer-events-none"
+                }
+            >
                 <Button
                     variant="unstyled"
-                    onClick={() => scroll_to_bottom("smooth")}
+                    onClick={scroll_to_bottom}
                     title={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
                     aria-label={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
-                    className="absolute right-3 bottom-3 size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-border text-foreground shadow-sm inline-flex items-center justify-center hover:bg-ui-surface transition-colors"
+                    className="relative size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-border text-foreground shadow-sm inline-flex items-center justify-center hover:bg-ui-surface transition-colors"
                 >
                     <ArrowDown className="size-4" />
                     {has_unread_output && (
                         <span className="absolute top-0 right-0 size-2 rounded-full bg-foreground ring-2 ring-background" />
                     )}
                 </Button>
-            )}
+            </Transition>
         </div>
     )
 }
