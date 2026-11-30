@@ -35,7 +35,14 @@ export class ForwardManager {
             existing.destroy()
         }
 
-        const socket = net.createConnection({ port: remote_port, host: "127.0.0.1" })
+        let socket: net.Socket
+        try {
+            socket = net.createConnection({ port: remote_port, host: "127.0.0.1" })
+        } catch (err) {
+            if (session_sockets.size === 0) this.sessions.delete(key)
+            send_json({ type: "forward:error", session_id, conn_id, error: (err as Error).message })
+            return
+        }
         session_sockets.set(conn_id, socket)
 
         socket.on("data", (chunk: Buffer) => {
