@@ -85,7 +85,7 @@ function build_run_style(run: TerminalStyledRun): CSSProperties | undefined {
         has_style = true
     }
     if (run.dim) {
-        style.opacity = 0.65
+        style.color = `color-mix(in srgb, ${run.fg ?? "currentColor"} 65%, transparent)`
         has_style = true
     }
     if (run.underline && run.strikethrough) {
