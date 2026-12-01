@@ -6,6 +6,7 @@ import type { CSSProperties } from "react"
 import { Button, EmptyState, Transition } from "@/components"
 import type { TransitionStyle } from "@/components"
 import { useController } from "@/components/hooks"
+import { is_element_hidden } from "@/components/utils"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import type { TerminalBufferSnapshot, TerminalStyledLine, TerminalStyledRun } from "@/core/terminal_buffer"
 
@@ -184,7 +185,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
 
     const handle_scroll = useCallback(() => {
         const viewport = viewport_ref.current
-        if (!viewport) return
+        if (!viewport || is_element_hidden(viewport)) return
         if (is_viewport_at_bottom(viewport)) {
             commit_scroll_follow(FOLLOWING_STATE)
         } else {
@@ -350,6 +351,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
             pty_controller.addEventListener("reset", on_reset)
 
             const resize_observer = new ResizeObserver(() => {
+                if (is_element_hidden(viewport)) return
                 if (scroll_follow_ref.current.mode === "following") {
                     viewport.scrollTop = viewport.scrollHeight
                 } else if (is_viewport_at_bottom(viewport)) {
