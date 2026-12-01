@@ -51,6 +51,13 @@ export type { ContextMenuProps } from "./presentation/ContextMenu"
 // Containers
 export { LazyContainer } from "./containers/LazyContainer"
 export type { LazyContainerProps, KeepLoadedMargin } from "./containers/LazyContainer"
+export { VirtualGrid } from "./containers/VirtualGrid"
+export type {
+    VirtualGridAlign,
+    VirtualGridHandle,
+    VirtualGridProps,
+    VirtualGridScrollOptions
+} from "./containers/VirtualGrid"
 export { ViewSwitcher, view_switcher_controller } from "./containers/ViewSwitcher"
 export type { ToolbarColor, ToolbarLayout, View, ViewSwitcherProps } from "./containers/ViewSwitcher"
 export { HorizontalScroller } from "./containers/HorizontalScroller"
