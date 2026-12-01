@@ -234,7 +234,7 @@ export function NodesView() {
                                                         className={
                                                             active
                                                                 ? "gap-1 border border-ui-border text-ui-label-strong"
-                                                                : "gap-1 border border-ui-border text-ui-label-secondary opacity-50"
+                                                                : "gap-1 border border-ui-separator text-ui-label-tertiary"
                                                         }
                                                     >
                                                         <span

@@ -93,7 +93,7 @@ export function TerminalTopBar({
                                   ? pty_state.session_id.slice(0, 6)
                                   : `Sessions (${pty_state.sessions.length})`}
                         </Text>
-                        <ChevronDown className="size-3 shrink-0 opacity-70" />
+                        <ChevronDown className="size-3 shrink-0 text-ui-label-tertiary" />
                     </span>
                 </Button>
 
