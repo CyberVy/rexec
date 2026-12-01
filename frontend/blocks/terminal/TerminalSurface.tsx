@@ -1,13 +1,13 @@
 "use client"
 
 import { ArrowDown } from "lucide-react"
-import { useCallback, useRef, useState } from "react"
+import { memo, useCallback, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { Button, EmptyState, Transition } from "@/components"
 import type { TransitionStyle } from "@/components"
 import { useController } from "@/components/hooks"
 import { pty_controller } from "@/core/controllers/pty_controller"
-import type { TerminalBufferSnapshot, TerminalStyledRun } from "@/core/terminal_buffer"
+import type { TerminalBufferSnapshot, TerminalStyledLine, TerminalStyledRun } from "@/core/terminal_buffer"
 
 const TERMINAL_FONT_SIZE = 13
 const TERMINAL_LINE_HEIGHT = 1.45
@@ -101,6 +101,49 @@ function build_run_style(run: TerminalStyledRun): CSSProperties | undefined {
     return has_style ? style : undefined
 }
 
+interface TerminalLineProps {
+    line: TerminalStyledLine
+    is_focused: boolean
+    cursor_ref: React.RefObject<HTMLSpanElement | null>
+}
+
+// Memoized so unchanged scrollback lines (same object across snapshots) skip rendering.
+const TerminalLine = memo(function TerminalLine({ line, is_focused, cursor_ref }: TerminalLineProps) {
+    return (
+        <div className="min-h-[1.45em]">
+            {line.runs.length === 0 ? (
+                <br />
+            ) : (
+                line.runs.map((run, run_index) => {
+                    if (run.is_cursor) {
+                        return (
+                            <span
+                                key={run_index}
+                                ref={cursor_ref}
+                                className={
+                                    is_focused
+                                        ? "bg-foreground text-background rounded-[1px]"
+                                        : "bg-foreground/20 ring-1 ring-inset ring-foreground/60 rounded-[1px]"
+                                }
+                            >
+                                {run.text}
+                            </span>
+                        )
+                    }
+                    const style = build_run_style(run)
+                    return style ? (
+                        <span key={run_index} style={style}>
+                            {run.text}
+                        </span>
+                    ) : (
+                        <span key={run_index}>{run.text}</span>
+                    )
+                })
+            )}
+        </div>
+    )
+})
+
 export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title }: TerminalSurfaceProps = {}) {
     const pty_state = useController(pty_controller, {
         events: ["change", "ready", "exit"]
@@ -166,6 +209,8 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
             let sync_defers = 0
             let has_pending_update = false
             let has_pending_output = false
+            let last_snapshot_ms = 0
+            let sync_raf: number | null = null
 
             const run_snapshot = (force = false) => {
                 if (!force && has_active_selection_inside(viewport)) {
@@ -187,6 +232,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                 const is_new_output = has_pending_output
                 has_pending_output = false
 
+                last_snapshot_ms = performance.now()
                 const next = pty_controller.get_snapshot(is_dark_ref.current)
                 set_snapshot(next)
 
@@ -215,12 +261,21 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                 })
             }
 
+            // Leading edge: output after an idle gap renders on the next frame; bursts coalesce into one snapshot per window.
             const schedule_snapshot = () => {
-                if (sync_timer !== null) return
+                if (sync_timer !== null || sync_raf !== null) return
+                const wait_ms = LIVE_SYNC_THROTTLE_MS - (performance.now() - last_snapshot_ms)
+                if (wait_ms <= 0) {
+                    sync_raf = requestAnimationFrame(() => {
+                        sync_raf = null
+                        run_snapshot(false)
+                    })
+                    return
+                }
                 sync_timer = setTimeout(() => {
                     sync_timer = null
                     run_snapshot(false)
-                }, LIVE_SYNC_THROTTLE_MS)
+                }, wait_ms)
             }
 
             const measure_and_resize = () => {
@@ -281,6 +336,10 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                     clearTimeout(sync_timer)
                     sync_timer = null
                 }
+                if (sync_raf !== null) {
+                    cancelAnimationFrame(sync_raf)
+                    sync_raf = null
+                }
                 has_pending_update = false
                 has_pending_output = false
                 commit_scroll_follow(FOLLOWING_STATE)
@@ -310,6 +369,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                 if (sync_timer !== null) clearTimeout(sync_timer)
                 if (resize_timer !== null) clearTimeout(resize_timer)
                 if (scroll_raf !== null) cancelAnimationFrame(scroll_raf)
+                if (sync_raf !== null) cancelAnimationFrame(sync_raf)
                 dark_media.removeEventListener("change", on_color_scheme_change)
                 document.removeEventListener("selectionchange", on_selection_change)
                 pty_controller.removeEventListener("output", on_output)
@@ -488,38 +548,13 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                         <EmptyState title={empty_title} className="h-full font-mono" />
                     ) : null
                 ) : (
-                    snapshot.lines.map((line, line_index) => (
-                        <div key={line_index} className="min-h-[1.45em]">
-                            {line.runs.length === 0 ? (
-                                <br />
-                            ) : (
-                                line.runs.map((run, run_index) => {
-                                    if (run.is_cursor) {
-                                        return (
-                                            <span
-                                                key={run_index}
-                                                ref={cursor_span_ref}
-                                                className={
-                                                    is_focused
-                                                        ? "bg-foreground text-background rounded-[1px]"
-                                                        : "bg-foreground/20 ring-1 ring-inset ring-foreground/60 rounded-[1px]"
-                                                }
-                                            >
-                                                {run.text}
-                                            </span>
-                                        )
-                                    }
-                                    const style = build_run_style(run)
-                                    return style ? (
-                                        <span key={run_index} style={style}>
-                                            {run.text}
-                                        </span>
-                                    ) : (
-                                        <span key={run_index}>{run.text}</span>
-                                    )
-                                })
-                            )}
-                        </div>
+                    snapshot.lines.map((line) => (
+                        <TerminalLine
+                            key={line.id}
+                            line={line}
+                            is_focused={is_focused && line.has_cursor === true}
+                            cursor_ref={cursor_span_ref}
+                        />
                     ))
                 )}
             </div>

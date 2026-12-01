@@ -6,10 +6,10 @@ import {
     DARK_TERMINAL_THEME,
     LIGHT_TERMINAL_THEME,
     extract_buffer_plain_text,
-    extract_buffer_snapshot,
     format_paste_payload,
     format_sgr_wheel_sequence,
     map_keyboard_event_to_pty,
+    TerminalSnapshotCache,
     type TerminalBufferSnapshot,
     type TerminalKeyEventLike
 } from "@/core/terminal_buffer"
@@ -57,6 +57,7 @@ export class PtyController extends BaseController<PtyState> {
     private cursor_visible = true
     private replay_writes = 0
     private pending_resets = 0
+    private snapshot_cache = new TerminalSnapshotCache()
 
     private last_session_sync_key: string
 
@@ -122,6 +123,7 @@ export class PtyController extends BaseController<PtyState> {
         })
 
         term.onResize(({ cols, rows }) => {
+            this.snapshot_cache.invalidate()
             this.update_state({ cols, rows })
             this.connection?.resize(cols, rows)
             this.dispatchEvent(new Event("output"))
@@ -177,6 +179,7 @@ export class PtyController extends BaseController<PtyState> {
         this.pending_resets += 1
         this.cursor_visible = true
         term.reset()
+        this.snapshot_cache.invalidate()
         // Barrier in WriteBuffer so trailing queued chunks and incomplete escape states clear before new session output.
         term.write("\x18\x1bc", () => {
             this.pending_resets -= 1
@@ -479,7 +482,7 @@ export class PtyController extends BaseController<PtyState> {
 
     public get_snapshot(is_dark: boolean): TerminalBufferSnapshot {
         const term = this.ensure_terminal()
-        return extract_buffer_snapshot(term, {
+        return this.snapshot_cache.extract(term, {
             theme: is_dark ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME,
             is_dark,
             unwrap_lines: term.buffer.active.type === "normal",
@@ -493,6 +496,7 @@ export class PtyController extends BaseController<PtyState> {
 
     public clear(): void {
         this.ensure_terminal().clear()
+        this.snapshot_cache.invalidate()
         this.dispatchEvent(new Event("reset"))
     }
 

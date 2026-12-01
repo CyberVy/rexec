@@ -1,4 +1,4 @@
-import type { IBufferCell, ITheme, Terminal } from "@xterm/xterm"
+import type { IBufferCell, IMarker, ITheme, Terminal } from "@xterm/xterm"
 
 export const DARK_TERMINAL_THEME: ITheme = {
     background: "#000000",
@@ -51,7 +51,10 @@ export interface TerminalStyledRun {
 }
 
 export interface TerminalStyledLine {
+    // Stable React key: frozen scrollback lines keep the same object and id across snapshots.
+    id: number
     runs: TerminalStyledRun[]
+    has_cursor?: boolean
 }
 
 export interface TerminalBufferSnapshot {
@@ -318,24 +321,41 @@ export function extract_buffer_plain_text(term: Terminal): string {
     return logical_lines.join("\n").trimEnd()
 }
 
-export function extract_buffer_snapshot(term: Terminal, options: ExtractSnapshotOptions): TerminalBufferSnapshot {
+function runs_are_equal(a: TerminalStyledRun[], b: TerminalStyledRun[]): boolean {
+    if (a.length !== b.length) return false
+    for (let index = 0; index < a.length; index++) {
+        const left = a[index]
+        const right = b[index]
+        if (!left || !right || left.text !== right.text || !runs_have_same_style(left, right)) return false
+    }
+    return true
+}
+
+interface ExtractedRows {
+    line_runs: TerminalStyledRun[][]
+    // Buffer rows merged into each logical line (soft-wrapped rows collapse into one line).
+    row_spans: number[]
+    cursor_line_index: number
+}
+
+function extract_rows(
+    term: Terminal,
+    start_row: number,
+    options: ExtractSnapshotOptions,
+    palette: string[]
+): ExtractedRows {
     const buffer = term.buffer.active
     const cols = term.cols
-    const rows = term.rows
-    const palette =
-        options.theme === DARK_TERMINAL_THEME
-            ? DARK_PALETTE
-            : options.theme === LIGHT_TERMINAL_THEME
-              ? LIGHT_PALETTE
-              : build_palette(options.theme)
     const contrast_cache = new Map<string, string>()
     const cell_holder = buffer.getNullCell()
-    const lines: TerminalStyledLine[] = []
+    const line_runs: TerminalStyledRun[][] = []
+    const row_spans: number[] = []
     const show_cursor = Boolean(options.show_cursor)
     const cursor_abs_row = buffer.baseY + buffer.cursorY
     const cursor_col = Math.max(0, Math.min(buffer.cursorX, Math.max(0, cols - 1)))
+    let cursor_line_index = -1
 
-    for (let row = 0; row < buffer.length; row++) {
+    for (let row = start_row; row < buffer.length; row++) {
         const line = buffer.getLine(row)
         if (!line) continue
 
@@ -394,30 +414,160 @@ export function extract_buffer_snapshot(term: Terminal, options: ExtractSnapshot
             trim_trailing_default_spaces(row_runs)
         }
 
-        if (options.unwrap_lines && line.isWrapped && lines.length > 0) {
-            const prev_line = lines[lines.length - 1]
-            if (prev_line) {
-                append_runs(prev_line.runs, row_runs)
-                if (!next_is_wrapped) {
-                    trim_trailing_default_spaces(prev_line.runs)
-                }
+        const last_index = line_runs.length - 1
+        const prev_runs = line_runs[last_index]
+        if (options.unwrap_lines && line.isWrapped && prev_runs) {
+            append_runs(prev_runs, row_runs)
+            if (!next_is_wrapped) {
+                trim_trailing_default_spaces(prev_runs)
             }
+            row_spans[last_index] = (row_spans[last_index] ?? 0) + 1
         } else {
-            lines.push({ runs: row_runs })
+            line_runs.push(row_runs)
+            row_spans.push(1)
+        }
+        if (is_cursor_row) cursor_line_index = line_runs.length - 1
+    }
+
+    return { line_runs, row_spans, cursor_line_index }
+}
+
+// Scrollback rows never change once they leave the viewport, so their styled lines are extracted once and reused.
+// Each snapshot only re-extracts rows from the freeze boundary onward. The owner must call invalidate() on
+// reset, clear and resize; trimming of the scrollback ring is tracked internally through a marker.
+export class TerminalSnapshotCache {
+    private frozen_lines: TerminalStyledLine[] = []
+    private frozen_row_spans: number[] = []
+    private boundary_marker: IMarker | undefined
+    private boundary_row = 0
+    private boundary_tail_text = ""
+    private cached_cols = 0
+    private cached_rows = 0
+    private cached_theme: ITheme | null = null
+    private previous_tail: TerminalStyledLine[] = []
+    private next_line_id = 1
+
+    public invalidate(): void {
+        this.boundary_marker?.dispose()
+        this.boundary_marker = undefined
+        this.frozen_lines = []
+        this.frozen_row_spans = []
+        this.previous_tail = []
+    }
+
+    public extract(term: Terminal, options: ExtractSnapshotOptions): TerminalBufferSnapshot {
+        const buffer = term.buffer.active
+        const palette =
+            options.theme === DARK_TERMINAL_THEME
+                ? DARK_PALETTE
+                : options.theme === LIGHT_TERMINAL_THEME
+                  ? LIGHT_PALETTE
+                  : build_palette(options.theme)
+        // The alternate buffer has no scrollback and is already small, so it bypasses the frozen cache.
+        const is_normal = buffer.type === "normal"
+        const start_row = is_normal ? this.restore_frozen_rows(term, options.theme) : 0
+        const extracted = extract_rows(term, start_row, options, palette)
+        const frozen_count = is_normal ? this.freeze_scrolled_rows(term, extracted, start_row, options.theme) : 0
+        const tail = this.build_tail_lines(extracted, frozen_count)
+        const lines = is_normal ? this.frozen_lines.concat(tail) : tail.slice()
+
+        while (lines.length > 0) {
+            const last = lines[lines.length - 1]
+            if (!last || !line_is_visually_empty(last)) break
+            lines.pop()
+        }
+
+        return {
+            buffer_type: buffer.type,
+            cols: term.cols,
+            rows: term.rows,
+            lines
         }
     }
 
-    while (lines.length > 0) {
-        const last = lines[lines.length - 1]
-        if (!last || !line_is_visually_empty(last)) break
-        lines.pop()
+    // Returns the buffer row to resume extraction from, or 0 after dropping an unusable cache.
+    private restore_frozen_rows(term: Terminal, theme: ITheme): number {
+        const buffer = term.buffer.active
+        const marker = this.boundary_marker
+        const tail_start = marker && !marker.isDisposed ? marker.line : -1
+        const trimmed_rows = this.boundary_row - tail_start
+        const is_valid =
+            this.frozen_lines.length > 0 &&
+            tail_start > 0 &&
+            trimmed_rows >= 0 &&
+            tail_start <= buffer.baseY &&
+            this.cached_cols === term.cols &&
+            this.cached_rows === term.rows &&
+            this.cached_theme === theme &&
+            buffer.getLine(tail_start - 1)?.translateToString(true) === this.boundary_tail_text
+        if (!is_valid) {
+            this.invalidate()
+            return 0
+        }
+
+        // A logical line that lost only some of its rows to trimming is dropped whole to keep spans aligned.
+        let dropped_rows = 0
+        let dropped_lines = 0
+        while (dropped_rows < trimmed_rows && dropped_lines < this.frozen_lines.length) {
+            dropped_rows += this.frozen_row_spans[dropped_lines] ?? 1
+            dropped_lines += 1
+        }
+        if (dropped_lines > 0) {
+            this.frozen_lines.splice(0, dropped_lines)
+            this.frozen_row_spans.splice(0, dropped_lines)
+        }
+        this.boundary_row = tail_start
+        if (this.frozen_lines.length === 0) {
+            this.invalidate()
+            return 0
+        }
+        return tail_start
     }
 
-    return {
-        buffer_type: buffer.type,
-        cols,
-        rows,
-        lines
+    // Moves logical lines that now end inside scrollback into the frozen cache; returns how many were moved.
+    private freeze_scrolled_rows(term: Terminal, extracted: ExtractedRows, start_row: number, theme: ITheme): number {
+        const buffer = term.buffer.active
+        let boundary_row = start_row
+        let frozen_count = 0
+        for (const span of extracted.row_spans) {
+            if (boundary_row + span > buffer.baseY) break
+            boundary_row += span
+            frozen_count += 1
+        }
+        if (frozen_count === 0) return 0
+
+        for (let index = 0; index < frozen_count; index++) {
+            this.frozen_lines.push({ id: this.next_line_id++, runs: extracted.line_runs[index] ?? [] })
+            this.frozen_row_spans.push(extracted.row_spans[index] ?? 1)
+        }
+
+        const previous_marker = this.boundary_marker
+        this.boundary_marker = term.registerMarker(boundary_row - (buffer.baseY + buffer.cursorY))
+        previous_marker?.dispose()
+        this.boundary_row = boundary_row
+        this.boundary_tail_text = buffer.getLine(boundary_row - 1)?.translateToString(true) ?? ""
+        this.cached_cols = term.cols
+        this.cached_rows = term.rows
+        this.cached_theme = theme
+        return frozen_count
+    }
+
+    // Unchanged viewport lines keep their previous object so memoized rows can skip rendering.
+    private build_tail_lines(extracted: ExtractedRows, from_index: number): TerminalStyledLine[] {
+        const tail: TerminalStyledLine[] = []
+        for (let index = from_index; index < extracted.line_runs.length; index++) {
+            const runs = extracted.line_runs[index] ?? []
+            const previous = this.previous_tail[index - from_index]
+            if (previous && runs_are_equal(previous.runs, runs)) {
+                tail.push(previous)
+                continue
+            }
+            const line: TerminalStyledLine = { id: this.next_line_id++, runs }
+            if (index === extracted.cursor_line_index) line.has_cursor = true
+            tail.push(line)
+        }
+        this.previous_tail = tail
+        return tail
     }
 }
 
