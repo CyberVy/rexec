@@ -103,6 +103,7 @@ export async function smart_fetch(input: string | URL | Request, init?: RequestI
 
         const fetch_init: RequestInit = {
             ...init,
+            cache: init?.cache ?? "no-store",
             method: request_method,
             headers: fetch_headers,
             body: request_body

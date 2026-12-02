@@ -70,7 +70,13 @@ router.intercept(
     ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 )
 
-// 2. Local Static Web Assets
+// 2. Cross-origin images (bypass browser HTTP disk cache)
+router.intercept(
+    (request, url) => request.destination === "image" && url.origin !== location.origin,
+    (event) => fetch(event.request, { cache: "no-store" })
+)
+
+// 3. Local Static Web Assets
 const HUB_API_PREFIXES: readonly string[] = [...Object.values(HUB_ROUTES).map((route) => route.path), "/api"]
 
 router.intercept((request, url) => {

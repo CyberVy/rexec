@@ -35,7 +35,7 @@ async function update_static_resource_cache_content(): Promise<void> {
         const fetch_promises = latest_relative_links
             .filter((link) => !cached_relative_links.includes(link))
             .map((link) =>
-                fetch(link)
+                fetch(link, { cache: "no-store" })
                     .then(async (link_response) => {
                         if (link_response.ok || link_response.type === "opaque") {
                             await static_resource_cache.set(new URL(link, location.origin), link_response)
@@ -103,7 +103,7 @@ export function handle_fetch_for_static_resource(event: FetchEvent): void {
         if (cached) {
             return cached
         }
-        const response = await fetch(event.request)
+        const response = await fetch(event.request, { cache: "no-store" })
         if (response.status === 200) {
             await static_resource_cache.set(event.request, response.clone())
         }
