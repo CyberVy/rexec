@@ -1,5 +1,10 @@
 import localforage from "localforage"
 
+type IndexedDbInfo = {
+    db: IDBDatabase
+    storeName: string
+}
+
 export class LocalForageMap<V> {
     private lf_instance: LocalForage
 
@@ -13,6 +18,52 @@ export class LocalForageMap<V> {
         })
     }
 
+    private async get_idb_info(): Promise<IndexedDbInfo | null> {
+        await this.lf_instance.ready()
+        if (this.lf_instance.driver() !== localforage.INDEXEDDB) return null
+        const db_info = (this.lf_instance as unknown as { _dbInfo?: IndexedDbInfo })._dbInfo
+        return db_info?.db ? db_info : null
+    }
+
+    private run_idb_transaction<R>(
+        db_info: IndexedDbInfo,
+        mode: IDBTransactionMode,
+        executor: (store: IDBObjectStore, transaction: IDBTransaction) => IDBRequest<R> | R
+    ): Promise<R> {
+        return new Promise<R>((resolve, reject) => {
+            const transaction = db_info.db.transaction(db_info.storeName, mode)
+            const store = transaction.objectStore(db_info.storeName)
+            let result: IDBRequest<R> | R
+            try {
+                result = executor(store, transaction)
+            } catch (error) {
+                try {
+                    transaction.abort()
+                } catch {}
+                reject(error)
+                return
+            }
+
+            const is_request = typeof IDBRequest !== "undefined" && result instanceof IDBRequest
+            transaction.oncomplete = () => resolve(is_request ? (result as IDBRequest<R>).result : (result as R))
+            transaction.onerror = () =>
+                reject(transaction.error ?? (is_request ? (result as IDBRequest<R>).error : null))
+            transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"))
+        })
+    }
+
+    /** Runs a native IndexedDB transaction against the underlying objectStore when the IndexedDB driver is active. */
+    public async idb_transaction<R>(
+        mode: IDBTransactionMode,
+        executor: (store: IDBObjectStore, transaction: IDBTransaction) => IDBRequest<R> | R
+    ): Promise<R> {
+        const db_info = await this.get_idb_info()
+        if (!db_info) {
+            throw new Error(`IndexedDB driver is not active for store "${this.store_name}" in "${this.db_name}"`)
+        }
+        return await this.run_idb_transaction(db_info, mode, executor)
+    }
+
     public async get(key: string): Promise<V | undefined> {
         const val = await this.lf_instance.getItem<V>(key)
         return val === null ? undefined : val
@@ -24,8 +75,13 @@ export class LocalForageMap<V> {
     }
 
     public async has(key: string): Promise<boolean> {
-        const val = await this.lf_instance.getItem(key)
-        return val !== null
+        const db_info = await this.get_idb_info()
+        if (!db_info) {
+            const val = await this.lf_instance.getItem(key)
+            return val !== null
+        }
+        const count = await this.run_idb_transaction(db_info, "readonly", (store) => store.count(key))
+        return count > 0
     }
 
     public async delete(key: string): Promise<boolean> {
@@ -50,9 +106,8 @@ export class LocalForageMap<V> {
         const result = new Map<string, V>()
         if (keys.length === 0) return result
 
-        await this.lf_instance.ready()
-        const db_info = (this.lf_instance as unknown as { _dbInfo?: { db: IDBDatabase; storeName: string } })._dbInfo
-        if (this.lf_instance.driver() !== localforage.INDEXEDDB || !db_info?.db) {
+        const db_info = await this.get_idb_info()
+        if (!db_info) {
             await Promise.all(
                 keys.map(async (key) => {
                     const val = await this.get(key)
@@ -62,9 +117,7 @@ export class LocalForageMap<V> {
             return result
         }
 
-        await new Promise<void>((resolve, reject) => {
-            const transaction = db_info.db.transaction(db_info.storeName, "readonly")
-            const store = transaction.objectStore(db_info.storeName)
+        await this.run_idb_transaction(db_info, "readonly", (store) => {
             for (const key of keys) {
                 const request = store.get(key)
                 request.onsuccess = () => {
@@ -72,9 +125,6 @@ export class LocalForageMap<V> {
                     if (value !== undefined && value !== null) result.set(key, value)
                 }
             }
-            transaction.oncomplete = () => resolve()
-            transaction.onerror = () => reject(transaction.error)
-            transaction.onabort = () => reject(transaction.error)
         })
         return result
     }
@@ -98,25 +148,19 @@ export class LocalForageMap<V> {
     public async set_batch(entries: readonly [string, V][]): Promise<this> {
         if (entries.length === 0) return this
 
-        await this.lf_instance.ready()
-        const db_info = (this.lf_instance as unknown as { _dbInfo?: { db: IDBDatabase; storeName: string } })._dbInfo
-        if (this.lf_instance.driver() !== localforage.INDEXEDDB || !db_info?.db) {
+        const db_info = await this.get_idb_info()
+        if (!db_info) {
             for (const [key, value] of entries) {
                 await this.set(key, value)
             }
             return this
         }
 
-        await new Promise<void>((resolve, reject) => {
-            const transaction = db_info.db.transaction(db_info.storeName, "readwrite")
-            const store = transaction.objectStore(db_info.storeName)
+        await this.run_idb_transaction(db_info, "readwrite", (store) => {
             for (const [key, value] of entries) {
                 if (value === undefined) continue
                 store.put(value === null ? undefined : value, String(key))
             }
-            transaction.oncomplete = () => resolve()
-            transaction.onerror = () => reject(transaction.error)
-            transaction.onabort = () => reject(transaction.error)
         })
         return this
     }

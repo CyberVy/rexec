@@ -2,6 +2,15 @@ import { consola } from "consola"
 
 const logger = consola.withTag("CacheStorage")
 
+/**
+ * Thin Map-like wrapper over the Cache Storage API.
+ *
+ * Keep CacheStorage entry counts small (e.g. static app shell assets): in WebKit,
+ * calling `caches.open()` opens every named cache under the same origin and scans
+ * all record metadata files on disk before resolving, so storing high-entry-count
+ * datasets (such as HLS video segments) here stalls cold startup. Use an isolated
+ * IndexedDB database (`LocalForageMap` with a dedicated `db_name`) for bulk data.
+ */
 export class CacheStorageMap {
     private cache_name: string
     private cache_storage: Cache | null = null
