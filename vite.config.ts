@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
+import fs from "node:fs"
 import path from "node:path"
 import esbuild, { type BuildContext } from "esbuild"
 import { debug_bridge_plugin } from "./cli/debug/plugin.ts"
@@ -141,10 +142,28 @@ function inject_plugin(): Plugin {
     }
 }
 
+function clean_assets_plugin(): Plugin {
+    let assets_dir = ""
+
+    return {
+        name: "clean-assets-plugin",
+        apply: "build",
+        configResolved(config) {
+            assets_dir = path.resolve(config.root, config.build.outDir, config.build.assetsDir)
+        },
+        buildStart() {
+            if (assets_dir) {
+                fs.rmSync(assets_dir, { recursive: true, force: true })
+            }
+        }
+    }
+}
+
 export default defineConfig({
     root: path.resolve(import.meta.dirname, "frontend/app"),
     publicDir: path.resolve(import.meta.dirname, "public"),
     plugins: [
+        clean_assets_plugin(),
         debug_bridge_plugin(),
         service_worker_plugin(),
         inject_plugin(),
