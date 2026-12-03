@@ -67,3 +67,14 @@ body {
 *:focus-visible {
     outline: none;
 }
+
+@layer base {
+    /* iOS 15 and earlier WebKit (Bug 118009): inherited user-select: none from :root breaks input editability */
+    input,
+    textarea,
+    [contenteditable="true"],
+    [contenteditable=""] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+}
