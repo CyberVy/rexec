@@ -210,10 +210,10 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
                     Terminal CWD: {pty_state.cwd ?? "Not connected"}
                 </Text>
 
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0 select-none">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0">
                     <div />
                     {pty_state.cwd && pty_state.dir_path && pty_state.dir_path !== pty_state.cwd ? (
-                        <div className="inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                        <div className="inline-flex items-center rounded-full border border-ui-border p-1">
                             <Button
                                 className="px-4 h-8 font-mono text-xs font-medium"
                                 onClick={() => void pty_controller.load_directory(pty_state.cwd ?? undefined)}
@@ -224,7 +224,7 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
                     ) : (
                         <div />
                     )}
-                    <div className="justify-self-end inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                    <div className="justify-self-end inline-flex items-center rounded-full border border-ui-border p-1">
                         <Button className="w-14 h-8" onClick={on_close}>
                             <ArrowLeft key="back" />
                         </Button>

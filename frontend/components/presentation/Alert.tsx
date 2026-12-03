@@ -89,7 +89,7 @@ function Alert({
             enter_to={{ transform: "scale(1)", opacity: 1 }}
             exit_from={{ transform: "scale(1)", opacity: 1 }}
             exit_to={{ transform: "scale(0)", opacity: 1 }}
-            className="w-[85vw] max-w-sm p-4 select-none"
+            className="w-[85vw] max-w-sm p-4"
         >
             <div className="flex flex-col gap-4">
                 <Text as="h3" variant="headline" className="flex items-center gap-2">

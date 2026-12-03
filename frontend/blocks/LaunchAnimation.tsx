@@ -434,7 +434,7 @@ function LaunchAnimation({ className, on_finish }: LaunchAnimationProps) {
         <div
             ref={attach_launch_timer}
             className={join_classes(
-                "fixed inset-0 z-50 flex flex-col items-center justify-center bg-white dark:bg-black text-black dark:text-white select-none overflow-hidden transition-opacity duration-300 ease-out",
+                "fixed inset-0 z-50 flex flex-col items-center justify-center bg-white dark:bg-black text-black dark:text-white overflow-hidden transition-opacity duration-300 ease-out",
                 className
             )}
         >

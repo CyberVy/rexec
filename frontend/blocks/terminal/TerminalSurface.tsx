@@ -496,7 +496,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                     fontSize: `${TERMINAL_FONT_SIZE}px`,
                     lineHeight: TERMINAL_LINE_HEIGHT
                 }}
-                className="pointer-events-none select-none fixed top-[-9999px] left-0 whitespace-pre font-mono opacity-0"
+                className="pointer-events-none fixed top-[-9999px] left-0 whitespace-pre font-mono opacity-0"
             >
                 MMMMMMMMMM
             </span>

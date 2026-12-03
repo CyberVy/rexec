@@ -72,10 +72,7 @@ function Modal({
                 easing="ease-out"
                 unmount_on_exit={true}
                 style={{ zIndex: z_index }}
-                className={join_classes(
-                    "fixed inset-0 bg-ui-backdrop backdrop-blur-xs select-none",
-                    backdrop_class_name
-                )}
+                className={join_classes("fixed inset-0 bg-ui-backdrop backdrop-blur-xs", backdrop_class_name)}
             >
                 <button
                     type="button"
@@ -99,7 +96,7 @@ function Modal({
                 role="dialog"
                 aria-modal="true"
                 className={join_classes(
-                    "fixed inset-0 pointer-events-none select-none",
+                    "fixed inset-0 pointer-events-none",
                     center && "flex items-center justify-center p-4",
                     container_class_name
                 )}

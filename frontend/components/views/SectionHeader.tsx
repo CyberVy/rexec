@@ -44,7 +44,7 @@ function SectionHeader({ title, count, action_label, on_action, className, ref }
     )
 
     return (
-        <div ref={ref} className={join_classes("flex items-center justify-between select-none", className)}>
+        <div ref={ref} className={join_classes("flex items-center justify-between", className)}>
             {on_action ? (
                 <button
                     type="button"

@@ -206,9 +206,9 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                     Detached sessions keep running in background.
                 </Text>
 
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0 select-none">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0">
                     <div />
-                    <div className="inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                    <div className="inline-flex items-center rounded-full border border-ui-border p-1">
                         <Button
                             className="px-4 h-8"
                             onClick={() => {
@@ -224,7 +224,7 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                             </span>
                         </Button>
                     </div>
-                    <div className="justify-self-end inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                    <div className="justify-self-end inline-flex items-center rounded-full border border-ui-border p-1">
                         <Button className="w-14 h-8" onClick={on_close}>
                             <ArrowLeft key="back" />
                         </Button>

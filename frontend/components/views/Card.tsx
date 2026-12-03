@@ -61,7 +61,7 @@ function Card({
             ref={ref}
             onClick={on_click}
             className={join_classes(
-                "group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-ui-fill-subtle select-none transition-all duration-300",
+                "group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-ui-fill-subtle transition-all duration-300",
                 is_dashed
                     ? "border-dashed border-ui-border-hover hover:border-ui-border-strong"
                     : "border-ui-border hover:border-ui-border-hover",
@@ -133,7 +133,7 @@ function CardSkeleton({ aspect, className }: CardSkeletonProps) {
     return (
         <div
             className={join_classes(
-                "pointer-events-none flex h-full flex-col overflow-hidden rounded-2xl border border-ui-border bg-ui-fill-subtle select-none",
+                "pointer-events-none flex h-full flex-col overflow-hidden rounded-2xl border border-ui-border bg-ui-fill-subtle",
                 className
             )}
         >

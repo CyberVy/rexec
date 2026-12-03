@@ -67,7 +67,7 @@ export function TerminalCommandBar() {
             onSubmit={handle_command_submit}
             className="shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono"
         >
-            <Text variant="caption" weight="bold" tone="secondary" mono className="select-none shrink-0">
+            <Text variant="caption" weight="bold" tone="secondary" mono className="shrink-0">
                 $
             </Text>
             <input

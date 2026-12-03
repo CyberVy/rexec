@@ -50,7 +50,7 @@ function Switch({
         <label
             ref={ref}
             className={join_classes(
-                "inline-flex select-none items-center gap-3",
+                "inline-flex items-center gap-3",
                 disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer",
                 className
             )}

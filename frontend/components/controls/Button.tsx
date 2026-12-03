@@ -60,7 +60,7 @@ function Button({
             type={type}
             ref={ref}
             className={join_classes(
-                "inline-flex items-center justify-center cursor-pointer select-none transition active:scale-[0.97]",
+                "inline-flex items-center justify-center cursor-pointer transition active:scale-[0.97]",
                 VARIANT_CLASS[variant],
                 SIZE_CLASS[size],
                 SHAPE_CLASS[resolved_shape],

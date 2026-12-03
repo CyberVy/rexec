@@ -385,8 +385,8 @@ export function NodesView() {
                         </form>
                     </div>
 
-                    <div className="flex justify-end px-2 my-2 shrink-0 select-none">
-                        <div className="inline-flex items-center select-none rounded-full border border-ui-border p-1">
+                    <div className="flex justify-end px-2 my-2 shrink-0">
+                        <div className="inline-flex items-center rounded-full border border-ui-border p-1">
                             <Button className="w-14 h-8" onClick={handle_close_add_modal}>
                                 <ArrowLeft key="back" />
                             </Button>

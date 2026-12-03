@@ -140,7 +140,7 @@ function ListRowSkeleton({ size = "sm", has_media = true, className }: ListRowSk
     return (
         <div
             className={join_classes(
-                "pointer-events-none w-full rounded-xl bg-ui-fill-subtle select-none",
+                "pointer-events-none w-full rounded-xl bg-ui-fill-subtle",
                 has_media ? MEDIA_ROW_HEIGHT_CLASS[size] : TEXT_ROW_HEIGHT_CLASS[size],
                 className
             )}

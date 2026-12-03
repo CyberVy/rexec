@@ -82,7 +82,7 @@ function ActionSheet({
             exit_to={EXIT_TO}
             container_class_name="flex flex-col justify-end px-3 sm:px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
             className={join_classes(
-                "w-full max-w-md max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] mx-auto bg-ui-surface-sheet p-4 gap-2 select-none",
+                "w-full max-w-md max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] mx-auto bg-ui-surface-sheet p-4 gap-2",
                 className
             )}
         >

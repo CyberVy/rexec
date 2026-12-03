@@ -51,7 +51,7 @@ function ChoicePills({
     }
 
     return (
-        <div ref={ref} className={join_classes("flex flex-wrap gap-1.5 select-none", className)}>
+        <div ref={ref} className={join_classes("flex flex-wrap gap-1.5", className)}>
             {items.map((item, index) => {
                 const is_selected = item.value === current_value
                 return (

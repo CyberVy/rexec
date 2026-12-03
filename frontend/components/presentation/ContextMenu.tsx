@@ -201,7 +201,7 @@ function ContextMenu({
                         show={show_context_menu}
                         mount_on_init={false}
                         unmount_on_exit={unmount_on_exit}
-                        className="fixed inset-0 z-100 select-none"
+                        className="fixed inset-0 z-100"
                         style={{
                             transformOrigin: `${context_menu_point[0]}px ${context_menu_point[1]}px`
                         }}
