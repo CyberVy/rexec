@@ -17,6 +17,11 @@ export interface ExecShortcutDraft {
 }
 
 const EXEC_SHORTCUT_SEED: ExecShortcut[] = [
+    {
+        id: "exec_git_stat",
+        label: "git stat",
+        command: "git -c color.ui=always status -s && git -c color.ui=always diff --stat"
+    },
     { id: "exec_uname", label: "uname -a", command: "uname -a" },
     { id: "exec_pwd", label: "pwd", command: "pwd" },
     { id: "exec_ls", label: "ls", command: "ls" },

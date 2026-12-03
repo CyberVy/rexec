@@ -1,16 +1,70 @@
 "use client"
 
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
-import { useState, useRef, useCallback } from "react"
+import { useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
+import type { CSSProperties } from "react"
 import { Badge, Button, EmptyState, Text } from "@/components"
 import { useController } from "@/components/hooks"
+import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
+import type { ExecAnsiRun } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
 import { ExecShortcutBar } from "../shortcuts"
+
+function subscribe_dark_mode(on_change: () => void): () => void {
+    if (typeof window === "undefined") return () => {}
+    const media = window.matchMedia("(prefers-color-scheme: dark)")
+    media.addEventListener("change", on_change)
+    return () => media.removeEventListener("change", on_change)
+}
+
+function get_is_dark_snapshot(): boolean {
+    return typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : true
+}
+
+function build_run_style(run: ExecAnsiRun): CSSProperties | undefined {
+    const style: CSSProperties = {}
+    let has_style = false
+
+    if (run.fg) {
+        style.color = run.fg
+        has_style = true
+    }
+    if (run.bg) {
+        style.backgroundColor = run.bg
+        has_style = true
+    }
+    if (run.bold) {
+        style.fontWeight = 600
+        has_style = true
+    }
+    if (run.italic) {
+        style.fontStyle = "italic"
+        has_style = true
+    }
+    if (run.dim) {
+        style.color = `color-mix(in srgb, ${run.fg ?? "currentColor"} 65%, transparent)`
+        has_style = true
+    }
+    if (run.underline && run.strikethrough) {
+        style.textDecoration = "underline line-through"
+        has_style = true
+    } else if (run.underline) {
+        style.textDecoration = "underline"
+        has_style = true
+    } else if (run.strikethrough) {
+        style.textDecoration = "line-through"
+        has_style = true
+    }
+
+    return has_style ? style : undefined
+}
 
 export function ExecView() {
     const exec_state = useController(exec_controller, {
         events: ["change"]
     })
+    const is_dark = useSyncExternalStore(subscribe_dark_mode, get_is_dark_snapshot, () => true)
+    const rendered_runs = useMemo(() => parse_ansi_chunks(exec_state.chunks, is_dark), [exec_state.chunks, is_dark])
 
     const [cmd_input, set_cmd_input] = useState(exec_state.command)
     const [cwd_input, set_cwd_input] = useState(exec_state.cwd)
@@ -64,7 +118,7 @@ export function ExecView() {
     }
 
     const handle_copy_output = async () => {
-        const text = exec_state.chunks.map((c) => c.data).join("")
+        const text = strip_ansi(exec_state.chunks.map((c) => c.data).join(""))
         if (!text) return
         try {
             await navigator.clipboard.writeText(text)
@@ -234,19 +288,20 @@ export function ExecView() {
                     />
                 )}
 
-                {exec_state.chunks.map((chunk, index) => (
+                {rendered_runs.map((run, index) => (
                     <Text
                         key={index}
                         variant="caption"
-                        tone={chunk.stream === "stderr" ? "inherit" : "primary"}
+                        tone={run.stream === "stderr" || run.fg ? "inherit" : "primary"}
                         mono
+                        style={build_run_style(run)}
                         className={
-                            chunk.stream === "stderr"
+                            run.stream === "stderr" && !run.fg
                                 ? "text-amber-700 dark:text-amber-400 whitespace-pre-wrap"
                                 : "whitespace-pre-wrap"
                         }
                     >
-                        {chunk.data}
+                        {run.text}
                     </Text>
                 ))}
 

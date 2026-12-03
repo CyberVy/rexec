@@ -94,7 +94,7 @@ export interface TerminalKeyEventLike {
 
 const ANSI_CUBE_STEPS = [0, 95, 135, 175, 215, 255]
 
-function hex_from_rgb(r: number, g: number, b: number): string {
+export function hex_from_rgb(r: number, g: number, b: number): string {
     return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`
 }
 
@@ -120,7 +120,7 @@ function contrast_ratio(l1: number, l2: number): number {
     return (bright + 0.05) / (dark + 0.05)
 }
 
-function ensure_light_contrast(hex: string, bg_hex: string): string {
+export function ensure_light_contrast(hex: string, bg_hex: string): string {
     const fg_rgb = rgb_from_hex(hex)
     const bg_rgb = rgb_from_hex(bg_hex)
     if (!fg_rgb || !bg_rgb) return hex
@@ -187,6 +187,10 @@ function build_palette(theme: ITheme): string[] {
 
 const DARK_PALETTE = build_palette(DARK_TERMINAL_THEME)
 const LIGHT_PALETTE = build_palette(LIGHT_TERMINAL_THEME)
+
+export function get_terminal_palette(is_dark: boolean): readonly string[] {
+    return is_dark ? DARK_PALETTE : LIGHT_PALETTE
+}
 
 function resolve_cell_color(
     is_rgb: boolean,
