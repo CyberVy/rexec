@@ -9,6 +9,8 @@
 }
 
 :root {
+    -webkit-user-select: none;
+    user-select: none;
     overscroll-behavior-x: none;
     scrollbar-width: none;
     &::-webkit-scrollbar {
