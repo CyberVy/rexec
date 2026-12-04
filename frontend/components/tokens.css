@@ -1,4 +1,10 @@
 :root {
+    /* Canvas & typography */
+    --background: #ffffff;
+    --foreground: #000000;
+    --font-sans: Arial, Helvetica, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
     /* Surfaces & materials */
     --ui-surface: rgba(255, 255, 255, 0.85);
     --ui-surface-elevated: rgba(255, 255, 255, 0.8);
@@ -52,6 +58,10 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
+        /* Canvas */
+        --background: #000000;
+        --foreground: #eeeeee;
+
         /* Surfaces & materials */
         --ui-surface: rgba(20, 20, 20, 0.85);
         --ui-surface-elevated: rgba(24, 24, 24, 0.85);
@@ -95,6 +105,11 @@
 }
 
 @theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+
     --color-ui-surface: var(--ui-surface);
     --color-ui-surface-elevated: var(--ui-surface-elevated);
     --color-ui-surface-fullscreen: var(--ui-surface-fullscreen);

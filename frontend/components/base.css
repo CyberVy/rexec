@@ -1,0 +1,30 @@
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+@layer base {
+    :root {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    /* iOS 15 and earlier WebKit (Bug 118009): inherited user-select: none from :root breaks input editability */
+    input,
+    textarea,
+    [contenteditable="true"],
+    [contenteditable=""] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    *::selection {
+        background-color: color-mix(in oklab, var(--foreground) 50%, transparent);
+    }
+
+    *:focus-visible {
+        outline: none;
+    }
+}
