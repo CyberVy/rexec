@@ -9,6 +9,7 @@
     :root {
         -webkit-user-select: none;
         user-select: none;
+        cursor: default;
     }
 
     /* iOS 15 and earlier WebKit (Bug 118009): inherited user-select: none from :root breaks input editability */
@@ -18,6 +19,7 @@
     [contenteditable=""] {
         -webkit-user-select: text;
         user-select: text;
+        cursor: auto;
     }
 
     *::selection {
