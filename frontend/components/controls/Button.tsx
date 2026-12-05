@@ -29,9 +29,9 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
     auto: "",
-    xs: "px-2.5 py-1 text-xs font-medium",
-    sm: "px-3.5 py-1.5 text-xs font-semibold",
-    md: "px-4 py-2 text-xs font-medium",
+    xs: "gap-1.5 px-2.5 py-1 text-xs font-medium",
+    sm: "gap-1.5 px-3.5 py-1.5 text-xs font-semibold",
+    md: "gap-2 px-4 py-2 text-xs font-medium",
     icon: "size-8"
 }
 
@@ -60,7 +60,7 @@ function Button({
             type={type}
             ref={ref}
             className={join_classes(
-                "inline-flex items-center justify-center cursor-pointer transition active:scale-[0.97]",
+                "relative inline-flex items-center justify-center cursor-pointer transition active:scale-[0.97]",
                 VARIANT_CLASS[variant],
                 SIZE_CLASS[size],
                 SHAPE_CLASS[resolved_shape],
@@ -68,7 +68,8 @@ function Button({
             )}
         >
             <HapticContainer disabled={props.disabled}>
-                <div className="w-full h-full flex items-center justify-center">{children}</div>
+                <span aria-hidden="true" className="absolute inset-0" />
+                {children}
             </HapticContainer>
         </button>
     )
