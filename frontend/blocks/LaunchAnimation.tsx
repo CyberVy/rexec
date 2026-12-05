@@ -37,63 +37,53 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                     .rexec-path-lobe {
                         stroke-dasharray: 100;
                         stroke-dashoffset: 100;
-                        animation: rexec_draw_mesh 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.03s forwards;
-                    }
-                    .rexec-path-tail {
-                        stroke-dasharray: 100;
-                        stroke-dashoffset: 100;
-                        animation: rexec_draw_mesh 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.22s forwards;
+                        animation: rexec_draw_mesh 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.03s forwards;
                     }
                     .rexec-path-inner {
                         stroke-dasharray: 100;
                         stroke-dashoffset: 100;
-                        animation: rexec_draw_mesh 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+                        animation: rexec_draw_mesh 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
                     }
                     .rexec-path-radial {
                         stroke-dasharray: 100;
                         stroke-dashoffset: 100;
-                        animation: rexec_draw_mesh 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
+                        animation: rexec_draw_mesh 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.26s forwards;
+                    }
+                    .rexec-path-chord {
+                        stroke-dasharray: 100;
+                        stroke-dashoffset: 100;
+                        animation: rexec_draw_mesh 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.36s forwards;
+                    }
+                    .rexec-path-tail {
+                        stroke-dasharray: 100;
+                        stroke-dashoffset: 100;
+                        animation: rexec_draw_mesh 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
                     }
                     .rexec-node-spine, .rexec-node-outer, .rexec-node-inner, .rexec-node-tail {
                         opacity: 0;
                     }
                     .rexec-node-inner {
-                        animation: rexec_node_appear 0.22s ease-out 0.19s forwards;
+                        animation: rexec_node_appear 0.3s ease-out 0.34s forwards;
                     }
                     .rexec-node-outer {
-                        animation: rexec_node_appear 0.22s ease-out 0.28s forwards;
+                        animation: rexec_node_appear 0.3s ease-out 0.48s forwards;
                     }
                     .rexec-node-spine {
-                        animation: rexec_node_appear 0.22s ease-out 0.35s forwards;
+                        animation: rexec_node_appear 0.3s ease-out 0.6s forwards;
                     }
                     .rexec-node-tail {
-                        animation: rexec_node_appear 0.22s ease-out 0.41s forwards;
+                        animation: rexec_node_appear 0.3s ease-out 0.7s forwards;
                     }
                     .rexec-hub-halo {
                         transform: scale(0.3);
                         opacity: 0;
-                        animation: rexec_hub_glow 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards,
-                                   rexec_hub_idle 1.8s ease-in-out 0.9s infinite alternate;
+                        animation: rexec_hub_glow 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.72s forwards,
+                                   rexec_hub_idle 1.8s ease-in-out 1.2s infinite alternate;
                     }
                     .rexec-hub-core {
                         transform: scale(0);
                         opacity: 0;
-                        animation: rexec_hub_core 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) 0.46s forwards;
-                    }
-                    .rexec-wave-primary {
-                        stroke-dasharray: 100;
-                        stroke-dashoffset: 100;
-                        animation: rexec_wave_shoot 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.58s forwards;
-                    }
-                    .rexec-wave-secondary {
-                        stroke-dasharray: 100;
-                        stroke-dashoffset: 100;
-                        animation: rexec_wave_shoot 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.62s forwards;
-                    }
-                    .rexec-arrow-head {
-                        transform: scale(0);
-                        opacity: 0;
-                        animation: rexec_arrow_head 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) 0.8s forwards;
+                        animation: rexec_hub_core 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) 0.78s forwards;
                     }
                     @keyframes rexec_draw_mesh {
                         0% {
@@ -123,33 +113,6 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                         }
                         60% {
                             transform: scale(1.3);
-                            opacity: 1;
-                        }
-                        100% {
-                            transform: scale(1);
-                            opacity: 1;
-                        }
-                    }
-                    @keyframes rexec_wave_shoot {
-                        0% {
-                            stroke-dashoffset: 100;
-                            opacity: 0;
-                        }
-                        15% {
-                            opacity: 1;
-                        }
-                        100% {
-                            stroke-dashoffset: 0;
-                            opacity: 1;
-                        }
-                    }
-                    @keyframes rexec_arrow_head {
-                        0% {
-                            transform: scale(0);
-                            opacity: 0;
-                        }
-                        65% {
-                            transform: scale(1.25);
                             opacity: 1;
                         }
                         100% {
@@ -218,7 +181,7 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                 <path
                     className="rexec-path-lobe"
                     pathLength={100}
-                    d="M 63 60 C 63 42, 128 42, 128 60"
+                    d="M 63 60 C 63 42, 129 42, 129 60"
                     strokeWidth="1.8"
                 />
                 {/* Left upper lobe */}
@@ -239,31 +202,31 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                 <path
                     className="rexec-path-lobe"
                     pathLength={100}
-                    d="M 128 60 C 146 60, 154 75, 154 95"
+                    d="M 129 60 C 147 60, 154 75, 154 93"
                     strokeWidth="1.8"
                 />
                 {/* Right lower lobe */}
                 <path
                     className="rexec-path-lobe"
                     pathLength={100}
-                    d="M 154 95 C 154 112, 142 124, 114 126"
+                    d="M 154 93 C 154 112, 142 124, 114 126"
                     strokeWidth="1.8"
                 />
                 {/* Tail */}
                 <path className="rexec-path-tail" pathLength={100} d="M 96 124 L 121 143 L 114 126" strokeWidth="1.8" />
 
-                {/* Inner curves */}
+                {/* Inner meridian curves & center spine */}
                 <path
                     className="rexec-path-inner"
                     pathLength={100}
-                    d="M 96 47 C 76 60, 70 80, 66 95 C 62 110, 70 120, 96 124"
+                    d="M 96 47 C 82 51, 71 71, 66 93 Q 68 107, 73 117 Q 82 122, 96 124"
                     strokeWidth="1.2"
                     strokeOpacity="0.8"
                 />
                 <path
                     className="rexec-path-inner"
                     pathLength={100}
-                    d="M 96 47 C 116 60, 122 80, 124 100 C 126 110, 120 120, 96 124"
+                    d="M 96 47 C 110 51, 121 71, 126 93 Q 124 107, 119 117 Q 110 122, 96 124"
                     strokeWidth="1.2"
                     strokeOpacity="0.8"
                 />
@@ -271,64 +234,103 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                     className="rexec-path-inner"
                     pathLength={100}
                     d="M 96 47 L 96 124"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.8"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
 
-                {/* Radial lines */}
+                {/* Primary radial spokes from center hub */}
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 38 93 L 96 90 L 154 95"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 38 93"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 63 60 L 96 90 L 128 60"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 154 93"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 58 72 L 96 67 L 133 72"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 63 60"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 58 72 L 66 95 L 73 117 L 96 90 L 118 117 L 134 118"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 129 60"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 80 58 L 96 90 L 112 58"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 73 117"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 38 93 L 66 95 L 57 118 L 73 117 L 96 124"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.75"
+                    d="M 96 93 L 119 117"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
+                />
+
+                {/* Secondary radial spokes */}
+                <path
+                    className="rexec-path-radial"
+                    pathLength={100}
+                    d="M 96 93 L 80 58"
+                    strokeWidth="1.1"
+                    strokeOpacity="0.7"
                 />
                 <path
                     className="rexec-path-radial"
                     pathLength={100}
-                    d="M 124 100 L 118 117 L 114 126"
+                    d="M 96 93 L 112 58"
+                    strokeWidth="1.1"
+                    strokeOpacity="0.7"
+                />
+
+                {/* Symmetric mesh chords */}
+                <path
+                    className="rexec-path-chord"
+                    pathLength={100}
+                    d="M 58 72 L 96 67 L 134 72"
                     strokeWidth="1.2"
                     strokeOpacity="0.75"
                 />
                 <path
-                    className="rexec-path-radial"
+                    className="rexec-path-chord"
                     pathLength={100}
-                    d="M 124 100 L 134 118 L 154 95"
+                    d="M 58 72 L 38 93 L 57 118"
+                    strokeWidth="1.1"
+                    strokeOpacity="0.7"
+                />
+                <path
+                    className="rexec-path-chord"
+                    pathLength={100}
+                    d="M 134 72 L 154 93 L 135 118"
+                    strokeWidth="1.1"
+                    strokeOpacity="0.7"
+                />
+                <path
+                    className="rexec-path-chord"
+                    pathLength={100}
+                    d="M 58 72 L 66 93 L 57 118 L 73 117"
+                    strokeWidth="1.2"
+                    strokeOpacity="0.75"
+                />
+                <path
+                    className="rexec-path-chord"
+                    pathLength={100}
+                    d="M 134 72 L 126 93 L 135 118 L 119 117 L 114 126"
                     strokeWidth="1.2"
                     strokeOpacity="0.75"
                 />
@@ -336,34 +338,37 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
 
             {/* Network Nodes */}
             <g fill="currentColor">
-                {/* Spine & top */}
+                {/* Spine & tail */}
                 <circle className="rexec-node-spine" cx="96" cy="47" r="2.8" />
-                <circle className="rexec-node-spine" cx="96" cy="67" r="2.2" />
+                <circle className="rexec-node-spine" cx="96" cy="67" r="2.3" />
                 <circle className="rexec-node-spine" cx="96" cy="124" r="2.8" />
+                <circle className="rexec-node-tail" cx="114" cy="126" r="2.2" />
                 <circle className="rexec-node-tail" cx="121" cy="143" r="2.8" />
 
                 {/* Outer nodes */}
                 <circle className="rexec-node-outer" cx="63" cy="60" r="2.8" />
-                <circle className="rexec-node-outer" cx="128" cy="60" r="2.8" />
+                <circle className="rexec-node-outer" cx="129" cy="60" r="2.8" />
                 <circle className="rexec-node-outer" cx="38" cy="93" r="2.8" />
-                <circle className="rexec-node-outer" cx="154" cy="95" r="2.8" />
+                <circle className="rexec-node-outer" cx="154" cy="93" r="2.8" />
                 <circle className="rexec-node-outer" cx="57" cy="118" r="2.5" />
-                <circle className="rexec-node-outer" cx="134" cy="118" r="2.5" />
+                <circle className="rexec-node-outer" cx="135" cy="118" r="2.5" />
                 <circle className="rexec-node-outer" cx="62" cy="129" r="2.2" />
 
                 {/* Inner nodes */}
                 <circle className="rexec-node-inner" cx="80" cy="58" r="2.3" />
                 <circle className="rexec-node-inner" cx="112" cy="58" r="2.3" />
                 <circle className="rexec-node-inner" cx="58" cy="72" r="2.4" />
-                <circle className="rexec-node-inner" cx="133" cy="72" r="2.4" />
-                <circle className="rexec-node-inner" cx="66" cy="95" r="2.3" />
-                <circle className="rexec-node-inner" cx="73" cy="117" r="2.3" />
-                <circle className="rexec-node-inner" cx="118" cy="117" r="2.3" />
-                <circle className="rexec-node-inner" cx="124" cy="100" r="2.3" />
+                <circle className="rexec-node-inner" cx="134" cy="72" r="2.4" />
+                <circle className="rexec-node-inner" cx="74" cy="70.5" r="2.4" />
+                <circle className="rexec-node-inner" cx="118" cy="70.5" r="2.4" />
+                <circle className="rexec-node-inner" cx="66" cy="93" r="2.6" />
+                <circle className="rexec-node-inner" cx="126" cy="93" r="2.6" />
+                <circle className="rexec-node-inner" cx="73" cy="117" r="2.4" />
+                <circle className="rexec-node-inner" cx="119" cy="117" r="2.4" />
             </g>
 
             {/* Center Hub Halo & Core (centered at 0, 0 inside translate group) */}
-            <g transform="translate(96, 90)">
+            <g transform="translate(96, 93)">
                 <circle className="rexec-hub-halo" cx="0" cy="0" r="16" fill="url(#rexec-hub-glow)" />
                 <circle
                     className="rexec-hub-core"
@@ -373,38 +378,6 @@ function LaunchLogo({ size = 192, width, height, className = "", ...props }: Lau
                     fill="currentColor"
                     filter="url(#rexec-neon-glow)"
                 />
-            </g>
-
-            {/* Wave Arrow */}
-            <g
-                stroke="currentColor"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter="url(#rexec-neon-glow)"
-            >
-                <path
-                    className="rexec-wave-primary"
-                    pathLength={100}
-                    d="M 98 89.5 Q 106 83, 113 90 T 127 96 Q 134 94, 144 94"
-                    strokeWidth="2.5"
-                />
-                <path
-                    className="rexec-wave-secondary"
-                    pathLength={100}
-                    d="M 100 92.5 Q 107 86, 114 93 T 128 99 Q 133 97, 140 97"
-                    strokeWidth="1.4"
-                    strokeOpacity="0.75"
-                />
-                {/* Arrow Head (centered at 0, 0 inside translate group) */}
-                <g transform="translate(141.5, 94)">
-                    <path
-                        className="rexec-arrow-head"
-                        d="M -4.5 -6 L 4.5 0 L -4.5 6 Z"
-                        fill="currentColor"
-                        strokeWidth="1"
-                    />
-                </g>
             </g>
         </svg>
     )
