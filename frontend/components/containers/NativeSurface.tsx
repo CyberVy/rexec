@@ -15,7 +15,8 @@ import type {
     UIKitViewEvent,
     UIKitViewKind,
     UIKitViewProps,
-    UIKitViewSyncParams
+    UIKitViewSyncParams,
+    UIKitViewportPlacement
 } from "@/infra"
 
 export interface UseNativeSurfaceOptions<K extends UIKitViewKind = UIKitViewKind> {
@@ -25,6 +26,7 @@ export interface UseNativeSurfaceOptions<K extends UIKitViewKind = UIKitViewKind
     space?: UIKitSpace
     target_ref?: RefObject<Element | null>
     rect?: UIKitRect | null
+    placement?: UIKitViewportPlacement | null
     size_mode?: UIKitSizeMode
     anchor?: UIKitAnchor
     style?: UIKitNodeStyle
@@ -69,8 +71,9 @@ function is_usable_rect(rect: UIKitRect, size_mode: UIKitSizeMode): boolean {
 }
 
 /**
- * Synchronizes a declarative UIKit hosted view with either a measured DOM anchor
- * (`target_ref`) or an explicit manual `rect`, in `viewport` or `document` space.
+ * Synchronizes a declarative UIKit hosted view with a native viewport `placement`,
+ * an explicit manual `rect`, or a measured DOM anchor (`target_ref`), in `viewport`
+ * or `document` space.
  */
 export function useNativeSurface<K extends UIKitViewKind>({
     id,
@@ -79,6 +82,7 @@ export function useNativeSurface<K extends UIKitViewKind>({
     space = "viewport",
     target_ref,
     rect,
+    placement,
     size_mode = "exact",
     anchor = "center",
     style,
@@ -96,13 +100,19 @@ export function useNativeSurface<K extends UIKitViewKind>({
     const exit_style_ref = useRef(exit_style)
     const last_snapshot_ref = useRef("")
     const latest_sync_ref = useRef<UIKitViewSyncParams<K> | null>(null)
-    const was_synced_ref = useRef(false)
+    const mounted_ref = useRef<{
+        id: string
+        kind: UIKitViewKind
+        unsubscribe: () => void
+        synced: boolean
+    } | null>(null)
     const latest_config_ref = useRef({
         id,
         kind,
         space,
         target_ref,
         rect,
+        placement,
         size_mode,
         anchor,
         style,
@@ -111,6 +121,77 @@ export function useNativeSurface<K extends UIKitViewKind>({
         props
     })
 
+    const teardown_mounted = useRef(
+        (should_remove_node: boolean, transition_spec?: UIKitTransition, style_spec?: UIKitNodeStyle) => {
+            const current = mounted_ref.current
+            if (!current) return
+            current.unsubscribe()
+            mounted_ref.current = null
+            last_snapshot_ref.current = ""
+            latest_sync_ref.current = null
+            if (current.synced && should_remove_node) {
+                ios_uikit.views
+                    .remove({ id: current.id, transition: transition_spec, to_style: style_spec })
+                    .catch(() => {})
+            }
+        }
+    )
+
+    const dispatch_sync = useRef((use_transition: boolean) => {
+        const cfg = latest_config_ref.current
+        const active_placement = cfg.space === "viewport" ? (cfg.placement ?? undefined) : undefined
+
+        let resolved_rect: UIKitRect | undefined
+        if (!active_placement) {
+            const raw_rect =
+                cfg.rect ?? (cfg.target_ref?.current ? ios_uikit.measure_rect(cfg.target_ref.current, cfg.space) : null)
+            if (!raw_rect) return
+            resolved_rect = normalize_rect(raw_rect)
+            if (!is_usable_rect(resolved_rect, cfg.size_mode)) return
+        }
+
+        const snapshot = JSON.stringify({
+            id: cfg.id,
+            kind: cfg.kind,
+            space: cfg.space,
+            rect: resolved_rect ?? null,
+            placement: active_placement ?? null,
+            size_mode: cfg.size_mode,
+            anchor: cfg.anchor,
+            style: cfg.style ?? null,
+            props: cfg.props
+        })
+        if (last_snapshot_ref.current === snapshot) return
+        last_snapshot_ref.current = snapshot
+
+        const is_first_sync = !mounted_ref.current?.synced
+        const resolved_transition = !use_transition
+            ? undefined
+            : is_first_sync && cfg.enter_transition !== undefined
+              ? (cfg.enter_transition ?? undefined)
+              : cfg.transition
+
+        const payload: UIKitViewSyncParams<K> = {
+            id: cfg.id,
+            kind: cfg.kind,
+            space: cfg.space,
+            rect: resolved_rect,
+            placement: active_placement,
+            size_mode: cfg.size_mode,
+            anchor: cfg.anchor,
+            style: cfg.style,
+            transition: resolved_transition,
+            props: cfg.props
+        }
+        latest_sync_ref.current = payload
+        if (mounted_ref.current) {
+            mounted_ref.current.synced = true
+        }
+        ios_uikit.views.sync(payload).catch(() => {})
+    })
+
+    // Single layout effect owns teardown -> subscribe -> sync in strict causal order so
+    // id/kind changes never race and exit_transition/exit_style come directly from the commit.
     useLayoutEffect(() => {
         on_event_ref.current = on_event
         exit_transition_ref.current = exit_transition
@@ -121,6 +202,7 @@ export function useNativeSurface<K extends UIKitViewKind>({
             space,
             target_ref,
             rect,
+            placement,
             size_mode,
             anchor,
             style,
@@ -128,92 +210,35 @@ export function useNativeSurface<K extends UIKitViewKind>({
             enter_transition,
             props
         }
-    })
 
-    const dispatch_sync = useRef((use_transition: boolean) => {
-        const cfg = latest_config_ref.current
-        const raw_rect =
-            cfg.rect ?? (cfg.target_ref?.current ? ios_uikit.measure_rect(cfg.target_ref.current, cfg.space) : null)
-        if (!raw_rect) return
-
-        const resolved_rect = normalize_rect(raw_rect)
-        if (!is_usable_rect(resolved_rect, cfg.size_mode)) return
-
-        const snapshot = JSON.stringify({
-            id: cfg.id,
-            kind: cfg.kind,
-            space: cfg.space,
-            rect: resolved_rect,
-            size_mode: cfg.size_mode,
-            anchor: cfg.anchor,
-            style: cfg.style ?? null,
-            props: cfg.props
-        })
-        if (last_snapshot_ref.current === snapshot) return
-        last_snapshot_ref.current = snapshot
-
-        const resolved_transition = !use_transition
-            ? undefined
-            : !was_synced_ref.current && cfg.enter_transition !== undefined
-              ? (cfg.enter_transition ?? undefined)
-              : cfg.transition
-
-        const payload: UIKitViewSyncParams<K> = {
-            id: cfg.id,
-            kind: cfg.kind,
-            space: cfg.space,
-            rect: resolved_rect,
-            size_mode: cfg.size_mode,
-            anchor: cfg.anchor,
-            style: cfg.style,
-            transition: resolved_transition,
-            props: cfg.props
+        const prev = mounted_ref.current
+        if (prev && (!active || prev.id !== id || prev.kind !== kind)) {
+            teardown_mounted.current(!active || prev.id !== id, exit_transition, exit_style)
         }
-        latest_sync_ref.current = payload
-        was_synced_ref.current = true
-        ios_uikit.views.sync(payload).catch(() => {})
-    })
 
-    useEffect(() => {
         if (!active) return
 
-        const unsubscribe = ios_uikit.views.on_event<K>(id, (event) => {
-            const accepted = on_event_ref.current?.(event)
-            if (accepted === false && latest_sync_ref.current) {
-                ios_uikit.views
-                    .sync({
-                        ...latest_sync_ref.current,
-                        transition: undefined
-                    })
-                    .catch(() => {})
-            }
-        })
-
-        return () => {
-            unsubscribe()
-            const should_remove = was_synced_ref.current
-            last_snapshot_ref.current = ""
-            latest_sync_ref.current = null
-            was_synced_ref.current = false
-            if (should_remove) {
-                ios_uikit.views
-                    .remove({
-                        id,
-                        transition: exit_transition_ref.current,
-                        to_style: exit_style_ref.current
-                    })
-                    .catch(() => {})
-            }
+        if (!mounted_ref.current) {
+            const unsubscribe = ios_uikit.views.on_event<K>(id, (event) => {
+                const accepted = on_event_ref.current?.(event)
+                if (accepted === false && latest_sync_ref.current) {
+                    ios_uikit.views.sync({ ...latest_sync_ref.current, transition: undefined }).catch(() => {})
+                }
+            })
+            mounted_ref.current = { id, kind, unsubscribe, synced: false }
         }
-    }, [active, id, kind])
 
-    useLayoutEffect(() => {
-        if (!active) return
         dispatch_sync.current(true)
     })
 
+    useLayoutEffect(() => {
+        return () => {
+            teardown_mounted.current(true, exit_transition_ref.current, exit_style_ref.current)
+        }
+    }, [])
+
     useEffect(() => {
-        if (!active || rect != null) return
+        if (!active || placement != null || rect != null) return
         const element = target_ref?.current
         if (!element) return
 
@@ -229,22 +254,19 @@ export function useNativeSurface<K extends UIKitViewKind>({
 
         window.addEventListener("resize", resync_geometry)
         window.addEventListener("orientationchange", resync_geometry)
-        const visual_viewport = window.visualViewport
-        visual_viewport?.addEventListener("resize", resync_geometry)
 
         return () => {
             resize_observer?.disconnect()
             window.removeEventListener("resize", resync_geometry)
             window.removeEventListener("orientationchange", resync_geometry)
-            visual_viewport?.removeEventListener("resize", resync_geometry)
         }
-    }, [active, rect, space, target_ref])
+    }, [active, placement, rect, space, target_ref])
 }
 
 /**
  * Declarative wrapper that renders an invisible CSS layout anchor when the target
- * iOS UIKit view is available (or runs headless when an explicit `rect` is given),
- * and falls back cleanly to web UI otherwise.
+ * iOS UIKit view is available (or runs headless when a `placement` or explicit `rect`
+ * is given), and falls back cleanly to web UI otherwise.
  */
 function NativeSurface<K extends UIKitViewKind>({
     id,
@@ -252,6 +274,7 @@ function NativeSurface<K extends UIKitViewKind>({
     enabled = true,
     space = "viewport",
     rect,
+    placement,
     size_mode = "exact",
     anchor = "center",
     style,
@@ -268,14 +291,16 @@ function NativeSurface<K extends UIKitViewKind>({
 }: NativeSurfaceProps<K>) {
     const anchor_ref = useRef<HTMLDivElement | null>(null)
     const is_native_active = enabled && ios_uikit.views.supports(kind)
+    const is_headless = placement != null || rect != null
 
     useNativeSurface({
         id,
         kind,
         enabled: is_native_active,
         space,
-        target_ref: rect ? undefined : anchor_ref,
+        target_ref: is_headless ? undefined : anchor_ref,
         rect,
+        placement,
         size_mode,
         anchor,
         style,
@@ -291,7 +316,7 @@ function NativeSurface<K extends UIKitViewKind>({
         return <>{fallback !== undefined ? fallback : children}</>
     }
 
-    if (rect) {
+    if (is_headless) {
         return null
     }
 

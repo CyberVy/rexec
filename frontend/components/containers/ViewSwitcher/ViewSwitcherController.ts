@@ -61,11 +61,12 @@ export function resolve_host_status(
     state: Readonly<ViewSwitcherControllerState>,
     parent_id: string | null,
     parent_view_id: string | null
-): { is_host_visible: boolean; is_host_transitioning: boolean } {
+): { is_host_visible: boolean; is_host_transitioning: boolean; is_host_animated: boolean } {
     let curr_parent_id = parent_id
     let curr_parent_view_id = parent_view_id
     let is_host_visible = true
     let is_host_transitioning = false
+    let is_host_animated = false
     const visited = new Set<string>()
 
     while (curr_parent_id !== null) {
@@ -80,6 +81,10 @@ export function resolve_host_status(
         if (parent.is_transitioning) {
             is_host_transitioning = true
             is_host_visible = false
+            is_host_animated = true
+        }
+        if (parent.last_change_animated) {
+            is_host_animated = true
         }
         if (parent.active_view_id !== curr_parent_view_id) {
             is_host_visible = false
@@ -88,7 +93,7 @@ export function resolve_host_status(
         curr_parent_id = parent.parent_id
     }
 
-    return { is_host_visible, is_host_transitioning }
+    return { is_host_visible, is_host_transitioning, is_host_animated }
 }
 
 class ViewSwitcherController extends BaseController<ViewSwitcherControllerState, "change" | "switch_view"> {
@@ -178,7 +183,8 @@ class ViewSwitcherController extends BaseController<ViewSwitcherControllerState,
                 [id]: {
                     ...current,
                     is_transitioning: true,
-                    preview_view_id: null
+                    preview_view_id: null,
+                    last_change_animated: true
                 }
             }
         })
@@ -233,7 +239,8 @@ class ViewSwitcherController extends BaseController<ViewSwitcherControllerState,
                     ...current,
                     active_view_id: next_active_view_id,
                     preview_view_id: null,
-                    is_transitioning: false
+                    is_transitioning: false,
+                    last_change_animated: true
                 }
             }
         })
@@ -295,6 +302,8 @@ class ViewSwitcherController extends BaseController<ViewSwitcherControllerState,
             return
         }
 
+        const did_active_view_change = next_active_view_id !== current.active_view_id
+
         this.update_state({
             instances: {
                 ...this._state.instances,
@@ -302,7 +311,8 @@ class ViewSwitcherController extends BaseController<ViewSwitcherControllerState,
                     ...current,
                     parent_id: next_parent_id,
                     parent_view_id: next_parent_view_id,
-                    active_view_id: next_active_view_id
+                    active_view_id: next_active_view_id,
+                    last_change_animated: did_active_view_change ? false : current.last_change_animated
                 }
             }
         })

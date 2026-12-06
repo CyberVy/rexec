@@ -1,4 +1,4 @@
-import type { ComponentPropsWithRef, ReactNode, Ref } from "react"
+import type { ComponentPropsWithRef, ReactNode } from "react"
 import type { UIKitSymbolSpec } from "@/infra"
 
 // ============================================================================
@@ -78,6 +78,7 @@ export interface ViewSwitcherInstance {
     active_view_id: string
     preview_view_id: string | null
     is_transitioning: boolean
+    last_change_animated: boolean
 }
 
 export interface ViewSwitcherControllerState {
@@ -101,6 +102,4 @@ export interface ViewSwitcherToolbarProps<T extends string> {
     interactive: boolean
     active_color: ResolvedToolbarColor | null
     on_view_select: (view_id: T) => void
-    anchor_only?: boolean
-    ref?: Ref<HTMLDivElement>
 }
