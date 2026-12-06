@@ -80,5 +80,53 @@ export {
 } from "./ios_ipc"
 export type { IosIPCErrorCode, IosIPCRequestParams, IosIPCHandler, IosIPCHandleParams } from "./ios_ipc"
 
+// ios_uikit.ts
+export { ios_uikit } from "./ios_uikit"
+export type {
+    UIKitRect,
+    UIKitSpace,
+    UIKitSizeMode,
+    UIKitAnchor,
+    UIKitTransform,
+    UIKitNodeStyle,
+    UIKitEasing,
+    UIKitTransition,
+    UIKitDynamicColor,
+    UIKitSymbolWeight,
+    UIKitSymbolScale,
+    UIKitSymbolSpec,
+    UIKitHapticStyle,
+    UIKitTabBarItem,
+    UIKitTabBarProps,
+    UIKitSegmentedItem,
+    UIKitSegmentedControlProps,
+    UIKitMenuItem,
+    UIKitMenuSection,
+    UIKitMenuButtonProps,
+    UIKitAlertAction,
+    UIKitAlertTextField,
+    UIKitAlertPresentProps,
+    UIKitAlertPresentResult,
+    UIKitMenuPresentProps,
+    UIKitMenuPresentResult,
+    UIKitViewRegistry,
+    UIKitModalRegistry,
+    UIKitActionRegistry,
+    UIKitViewKind,
+    UIKitModalKind,
+    UIKitActionKind,
+    UIKitCapabilityKind,
+    UIKitViewProps,
+    UIKitViewEventName,
+    UIKitViewEvent,
+    UIKitViewSyncParams,
+    UIKitViewRemoveParams,
+    UIKitViewBatchOp,
+    UIKitModalProps,
+    UIKitModalResult,
+    UIKitModalOpenOptions,
+    UIKitModalSession
+} from "./ios_uikit"
+
 // base_controller.ts
 export { BaseController, BaseKeyedController } from "./base_controller"

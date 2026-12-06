@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 final class WebViewRouterModule: IOSBridgeModule {
-    let capability: String? = "webview_router"
+    let capabilities: [String] = ["webview_router"]
 
     func canHandle(type: String) -> Bool {
         type == "webview_router.post_message" || type == "webview_router.close"

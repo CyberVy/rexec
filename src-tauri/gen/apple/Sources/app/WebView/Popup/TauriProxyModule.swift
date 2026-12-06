@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 final class TauriProxyModule: IOSBridgeModule {
-    let capability: String? = "tauri_proxy"
+    let capabilities: [String] = ["tauri_proxy"]
     private weak var mainWebView: WKWebView?
 
     init(mainWebView: WKWebView?) {

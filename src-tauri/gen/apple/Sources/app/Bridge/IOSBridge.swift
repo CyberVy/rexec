@@ -61,7 +61,7 @@ final class IOSBridge: NSObject, WKScriptMessageHandlerWithReply {
         modules.append(module)
         guard isInstalled else { return }
         module.didInstall(context: makeHostContext())
-        publishCapability(of: module)
+        publishCapabilities(of: module)
     }
 
     func install() {
@@ -81,7 +81,7 @@ final class IOSBridge: NSObject, WKScriptMessageHandlerWithReply {
         let hostContext = makeHostContext()
         for module in modules {
             module.didInstall(context: hostContext)
-            publishCapability(of: module)
+            publishCapabilities(of: module)
         }
         diagAfterInstall()
     }
@@ -216,13 +216,15 @@ final class IOSBridge: NSObject, WKScriptMessageHandlerWithReply {
         IOSBridgeHostContext(webView: webView, viewController: viewController, bridge: self)
     }
 
-    private func publishCapability(of module: any IOSBridgeModule) {
-        guard module.isAvailable, let capability = module.capability else { return }
-        let name = IOSBridge.capabilityHandlerPrefix + capability
-        guard capabilityHandlerNames.insert(name).inserted else { return }
-        // addScriptMessageHandler raises on duplicate names, so always clear first.
-        contentController.removeScriptMessageHandler(forName: name, contentWorld: .page)
-        contentController.add(CapabilityMarkerHandler(), contentWorld: .page, name: name)
+    private func publishCapabilities(of module: any IOSBridgeModule) {
+        guard module.isAvailable else { return }
+        for capability in module.capabilities where !capability.isEmpty {
+            let name = IOSBridge.capabilityHandlerPrefix + capability
+            guard capabilityHandlerNames.insert(name).inserted else { continue }
+            // addScriptMessageHandler raises on duplicate names, so always clear first.
+            contentController.removeScriptMessageHandler(forName: name, contentWorld: .page)
+            contentController.add(CapabilityMarkerHandler(), contentWorld: .page, name: name)
+        }
     }
 
     private func allowsOrigin(_ policy: IOSBridgeOriginPolicy, frameOrigin: WKSecurityOrigin) -> Bool {
@@ -290,7 +292,7 @@ extension IOSBridge {
         caps: {
             webview_router: has("iosCap_webview_router"),
             tauri_proxy: has("iosCap_tauri_proxy"),
-            view_switcher_toolbar: has("iosCap_view_switcher_toolbar")
+            uikit: has("iosCap_uikit")
         },
         has_runtime: !!runtime,
         runtime_handlers: runtime && runtime.handlers ? Array.from(runtime.handlers.keys()) : null,
@@ -309,7 +311,7 @@ extension IOSBridge {
     }
 
     fileprivate func diagLogMessage(type: String, message: WKScriptMessage) {
-        if type.hasPrefix("view_switcher_toolbar") { return }
+        if type.hasPrefix("uikit.") { return }
         diagLog("recv type=\(type) mainFrame=\(message.frameInfo.isMainFrame) origin=\(message.frameInfo.securityOrigin.host)")
     }
 
@@ -323,7 +325,7 @@ extension IOSBridge {
     }
 
     fileprivate func diagAfterInstall() {
-        let summary = modules.map { "\($0.capability ?? "-")(avail=\($0.isAvailable))" }.joined(separator: ",")
+        let summary = modules.map { "[\($0.capabilities.joined(separator: ","))](avail=\($0.isAvailable))" }.joined(separator: ",")
         diagLog("install done modules=[\(summary)] url=\(webView?.url?.absoluteString ?? "nil")")
         diagDumpUserScripts("install done")
         for delay in [1.0, 4.0, 10.0] {

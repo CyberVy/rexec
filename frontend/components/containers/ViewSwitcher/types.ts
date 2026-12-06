@@ -1,4 +1,5 @@
-import type { ComponentPropsWithRef, ReactNode } from "react"
+import type { ComponentPropsWithRef, ReactNode, Ref } from "react"
+import type { UIKitSymbolSpec } from "@/infra"
 
 // ============================================================================
 // Public View & Component Types
@@ -20,8 +21,8 @@ export interface View<T extends string = string> {
     label?: string
     /** React node for the icon displayed in the web navigation bar */
     icon?: ReactNode
-    /** SF Symbol name for the iOS native toolbar */
-    native_icon?: string
+    /** SF Symbol name or configuration for the iOS native toolbar */
+    native_icon?: UIKitSymbolSpec
     /** Default active icon and label color for this view (overrides toolbar active_color) */
     active_color?: ToolbarColor
     /** Component or content to render when this view is selected */
@@ -100,4 +101,6 @@ export interface ViewSwitcherToolbarProps<T extends string> {
     interactive: boolean
     active_color: ResolvedToolbarColor | null
     on_view_select: (view_id: T) => void
+    anchor_only?: boolean
+    ref?: Ref<HTMLDivElement>
 }

@@ -7,6 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B1C2D3E4F5A60718293A4B01 /* UIKitCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B02 /* UIKitCodec.swift */; };
+		B1C2D3E4F5A60718293A4B03 /* UIKitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B04 /* UIKitWidget.swift */; };
+		B1C2D3E4F5A60718293A4B05 /* UIKitHostModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B06 /* UIKitHostModule.swift */; };
+		B1C2D3E4F5A60718293A4B07 /* TabBarWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B08 /* TabBarWidget.swift */; };
+		B1C2D3E4F5A60718293A4B09 /* SegmentedControlWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B0A /* SegmentedControlWidget.swift */; };
+		B1C2D3E4F5A60718293A4B0B /* MenuButtonWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B0C /* MenuButtonWidget.swift */; };
+		B1C2D3E4F5A60718293A4B0D /* AlertPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B0E /* AlertPresenter.swift */; };
+		B1C2D3E4F5A60718293A4B0F /* MenuPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B10 /* MenuPresenter.swift */; };
+		B1C2D3E4F5A60718293A4B11 /* HapticTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B12 /* HapticTrigger.swift */; };
 		299814393FFBF154FAD94CA8 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F3673D372C5ABDD1AD6E7067 /* QuartzCore.framework */; };
 		3036F7131E55779ABF15BD58 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 02B7F8347F94B067E6B27396 /* LaunchScreen.storyboard */; };
 		31585529C029A01BE249A285 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1E81BD6B453D87B7F7B1597B /* CoreGraphics.framework */; };
@@ -19,7 +28,6 @@
 		AA2200000000000000000001 /* WebViewAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2200000000000000000002 /* WebViewAppearance.swift */; };
 		AA2200000000000000000003 /* ExternalOpenUIDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2200000000000000000004 /* ExternalOpenUIDelegate.swift */; };
 		AA2200000000000000000005 /* WebViewBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2200000000000000000006 /* WebViewBootstrap.swift */; };
-		AA220000000000000000000D /* NativeToolbarHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA220000000000000000000E /* NativeToolbarHost.swift */; };
 		A1B2C3D4E5F60718293A4B01 /* IOSBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* IOSBridge.swift */; };
 		A1B2C3D4E5F60718293A4B03 /* IOSBridgeModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B04 /* IOSBridgeModule.swift */; };
 		A1B2C3D4E5F60718293A4B05 /* WebViewRouterModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B06 /* WebViewRouterModule.swift */; };
@@ -34,6 +42,15 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B1C2D3E4F5A60718293A4B02 /* UIKitCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitCodec.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B04 /* UIKitWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitWidget.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B06 /* UIKitHostModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitHostModule.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B08 /* TabBarWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarWidget.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B0A /* SegmentedControlWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentedControlWidget.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B0C /* MenuButtonWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuButtonWidget.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B0E /* AlertPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertPresenter.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B10 /* MenuPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPresenter.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B12 /* HapticTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticTrigger.swift; sourceTree = "<group>"; };
 		007E478DB8BC37A788C4730F /* app_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = app_iOS.entitlements; sourceTree = "<group>"; };
 		02B7F8347F94B067E6B27396 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		04B56F58E2E44DDE1D67E7B7 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
@@ -50,7 +67,6 @@
 		AA2200000000000000000002 /* WebViewAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewAppearance.swift; sourceTree = "<group>"; };
 		AA2200000000000000000004 /* ExternalOpenUIDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalOpenUIDelegate.swift; sourceTree = "<group>"; };
 		AA2200000000000000000006 /* WebViewBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewBootstrap.swift; sourceTree = "<group>"; };
-		AA220000000000000000000E /* NativeToolbarHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeToolbarHost.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B02 /* IOSBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B04 /* IOSBridgeModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSBridgeModule.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B06 /* WebViewRouterModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewRouterModule.swift; sourceTree = "<group>"; };
@@ -85,6 +101,30 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		B1C2D3E4F5A60718293A4B20 /* UIKit */ = {
+			isa = PBXGroup;
+			children = (
+				B1C2D3E4F5A60718293A4B02 /* UIKitCodec.swift */,
+				B1C2D3E4F5A60718293A4B04 /* UIKitWidget.swift */,
+				B1C2D3E4F5A60718293A4B06 /* UIKitHostModule.swift */,
+				B1C2D3E4F5A60718293A4B21 /* Widgets */,
+			);
+			path = UIKit;
+			sourceTree = "<group>";
+		};
+		B1C2D3E4F5A60718293A4B21 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				B1C2D3E4F5A60718293A4B08 /* TabBarWidget.swift */,
+				B1C2D3E4F5A60718293A4B0A /* SegmentedControlWidget.swift */,
+				B1C2D3E4F5A60718293A4B0C /* MenuButtonWidget.swift */,
+				B1C2D3E4F5A60718293A4B0E /* AlertPresenter.swift */,
+				B1C2D3E4F5A60718293A4B10 /* MenuPresenter.swift */,
+				B1C2D3E4F5A60718293A4B12 /* HapticTrigger.swift */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
 		1BBF8C620E54F8C028CA130C /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -194,7 +234,6 @@
 			isa = PBXGroup;
 			children = (
 				AA2200000000000000000006 /* WebViewBootstrap.swift */,
-				AA220000000000000000000E /* NativeToolbarHost.swift */,
 			);
 			path = Bootstrap;
 			sourceTree = "<group>";
@@ -220,6 +259,7 @@
 				682535EEFE1DA20BE07B123C /* main.mm */,
 				329C38BE5E8B40354375D0D0 /* bindings */,
 				A1B2C3D4E5F60718293A4B09 /* Bridge */,
+				B1C2D3E4F5A60718293A4B20 /* UIKit */,
 				AA2200000000000000000068 /* Bootstrap */,
 				AA2200000000000000000066 /* WebView */,
 			);
@@ -326,9 +366,17 @@
 				AA220000000000000000000B /* WebViewAppBoundDomains.swift in Sources */,
 				AA2200000000000000000001 /* WebViewAppearance.swift in Sources */,
 				AA2200000000000000000005 /* WebViewBootstrap.swift in Sources */,
-				AA220000000000000000000D /* NativeToolbarHost.swift in Sources */,
 				A1B2C3D4E5F60718293A4B01 /* IOSBridge.swift in Sources */,
 				A1B2C3D4E5F60718293A4B03 /* IOSBridgeModule.swift in Sources */,
+				B1C2D3E4F5A60718293A4B01 /* UIKitCodec.swift in Sources */,
+				B1C2D3E4F5A60718293A4B03 /* UIKitWidget.swift in Sources */,
+				B1C2D3E4F5A60718293A4B05 /* UIKitHostModule.swift in Sources */,
+				B1C2D3E4F5A60718293A4B07 /* TabBarWidget.swift in Sources */,
+				B1C2D3E4F5A60718293A4B09 /* SegmentedControlWidget.swift in Sources */,
+				B1C2D3E4F5A60718293A4B0B /* MenuButtonWidget.swift in Sources */,
+				B1C2D3E4F5A60718293A4B0D /* AlertPresenter.swift in Sources */,
+				B1C2D3E4F5A60718293A4B0F /* MenuPresenter.swift in Sources */,
+				B1C2D3E4F5A60718293A4B11 /* HapticTrigger.swift in Sources */,
 				A1B2C3D4E5F60718293A4B05 /* WebViewRouterModule.swift in Sources */,
 				A1B2C3D4E5F60718293A4B07 /* TauriProxyModule.swift in Sources */,
 				53CDD0ACFBE8BDF1550B2E53 /* main.mm in Sources */,

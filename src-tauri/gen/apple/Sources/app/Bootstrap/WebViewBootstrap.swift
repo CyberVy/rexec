@@ -30,8 +30,6 @@ public func on_webview_created(_ webviewPtr: UnsafeRawPointer?, _ controllerPtr:
 
     let bridge = IOSBridge(webView: webview, controller: controller)
     bridge.register(WebViewRouterModule())
-    if let toolbarModule = makeNativeToolbarModule() {
-        bridge.register(toolbarModule)
-    }
+    bridge.register(makeDefaultUIKitHostModule())
     bridge.install()
 }

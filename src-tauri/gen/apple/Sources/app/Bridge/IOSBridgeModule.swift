@@ -105,7 +105,7 @@ private func unwrapOptionalValue(_ value: Any?) -> Any? {
 }
 
 protocol IOSBridgeModule: AnyObject {
-    var capability: String? { get }
+    var capabilities: [String] { get }
     var isAvailable: Bool { get }
     var framePolicy: IOSBridgeFramePolicy { get }
     var originPolicy: IOSBridgeOriginPolicy { get }
@@ -117,6 +117,7 @@ protocol IOSBridgeModule: AnyObject {
 }
 
 extension IOSBridgeModule {
+    var capabilities: [String] { [] }
     var isAvailable: Bool { true }
     var framePolicy: IOSBridgeFramePolicy { .mainFrameOnly }
     var originPolicy: IOSBridgeOriginPolicy { .any }

@@ -49,6 +49,8 @@ export { ContextMenu } from "./presentation/ContextMenu"
 export type { ContextMenuProps } from "./presentation/ContextMenu"
 
 // Containers
+export { NativeSurface } from "./containers/NativeSurface"
+export type { NativeSurfaceProps, UseNativeSurfaceOptions } from "./containers/NativeSurface"
 export { LazyContainer } from "./containers/LazyContainer"
 export type { LazyContainerProps, KeepLoadedMargin } from "./containers/LazyContainer"
 export { VirtualGrid } from "./containers/VirtualGrid"
