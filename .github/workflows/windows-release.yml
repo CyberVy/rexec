@@ -15,30 +15,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Tauri
+        uses: ./.github/actions/setup-tauri
         with:
-          node-version: 24
-          cache: npm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli
-        shell: pwsh
-
-      - name: Install JS deps
-        run: npm ci
-        shell: pwsh
+          cache-key: windows-release
 
       - name: Build Tauri app (Windows)
-        run: npm run tauri build
+        run: npm run tauri build -- --ci
         shell: pwsh
 
       - name: Package Windows bundle
         run: |
-          cd target/release/bundle
+          $bundleDir = if (Test-Path "target/release/bundle") { "target/release/bundle" } else { "src-tauri/target/release/bundle" }
+          Set-Location $bundleDir
           tar -a -c -f "$env:GITHUB_WORKSPACE/windows-bundle.zip" *
         shell: pwsh
 

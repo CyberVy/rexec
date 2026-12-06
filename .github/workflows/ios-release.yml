@@ -15,26 +15,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Tauri
+        uses: ./.github/actions/setup-tauri
         with:
-          node-version: 24
-          cache: npm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Add iOS targets
-        run: |
-          rustup target add aarch64-apple-ios
-          rustup target add aarch64-apple-ios-sim
-          rustup target add x86_64-apple-ios
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli
-
-      - name: Install JS deps
-        run: npm ci
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+          cache-key: ios-release
 
       - name: Detect signing mode
         id: signing_mode
@@ -129,14 +117,14 @@ jobs:
       - name: Collect unsigned iOS device build
         if: ${{ steps.signing_mode.outputs.has_signing != 'true' }}
         run: |
-          IPA_PATH="$(find src-tauri/gen/apple target -type f -name '*.ipa' 2>/dev/null | head -n 1)"
+          IPA_PATH="$(find src-tauri/gen/apple target src-tauri/target -type f -name '*.ipa' 2>/dev/null | head -n 1)"
           if [[ -z "$IPA_PATH" ]]; then
             echo "No unsigned device .ipa generated."
             exit 1
           fi
           cp "$IPA_PATH" "$GITHUB_WORKSPACE/ios-device-unsigned.ipa"
 
-          APP_PATH="$(find src-tauri/gen/apple target -type d -name '*.app' 2>/dev/null | head -n 1)"
+          APP_PATH="$(find src-tauri/gen/apple target src-tauri/target -type d -name '*.app' 2>/dev/null | head -n 1)"
           if [[ -z "$APP_PATH" ]]; then
             echo "No unsigned device .app generated."
             exit 1

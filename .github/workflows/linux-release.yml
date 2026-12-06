@@ -1,0 +1,41 @@
+name: Release Linux
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Tauri
+        uses: ./.github/actions/setup-tauri
+        with:
+          install-linux-deps: "true"
+          cache-key: linux-release
+
+      - name: Build Tauri app (Linux)
+        run: npm run tauri build -- --ci
+
+      - name: Collect Linux artifacts
+        run: |
+          mkdir -p linux-release
+          find target src-tauri/target -path "*/release/bundle/*" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" \) -exec cp {} linux-release/ \; 2>/dev/null || true
+          ls -lah linux-release
+          test -n "$(ls -A linux-release)"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: linux-release/*

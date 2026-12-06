@@ -15,37 +15,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Tauri
+        uses: ./.github/actions/setup-tauri
         with:
-          node-version: 24
-          cache: npm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Add macOS targets
-        run: |
-          rustup target add aarch64-apple-darwin
-          rustup target add x86_64-apple-darwin
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli
-
-      - name: Install JS deps
-        run: npm ci
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          cache-key: macos-release
 
       - name: Build Tauri app (universal)
-        run: npm run tauri build -- --target universal-apple-darwin
+        run: npm run tauri build -- --ci --target universal-apple-darwin
 
       - name: Package DMG bundle (universal)
-        run: zip -r macos-arm64-and-x86-dmg.zip target/universal-apple-darwin/release/bundle/dmg
+        run: |
+          BUNDLE_DIR="$([[ -d target/universal-apple-darwin/release/bundle/dmg ]] && echo target/universal-apple-darwin/release/bundle/dmg || echo src-tauri/target/universal-apple-darwin/release/bundle/dmg)"
+          zip -r macos-arm64-and-x86-dmg.zip "$BUNDLE_DIR"
 
       - name: Build Tauri app (aarch64-apple-darwin)
-        run: npm run tauri build -- --target aarch64-apple-darwin
+        run: npm run tauri build -- --ci --target aarch64-apple-darwin
 
       - name: Package DMG bundle (aarch64-apple-darwin)
-        run: zip -r macos-arm64-dmg.zip target/aarch64-apple-darwin/release/bundle/dmg
+        run: |
+          BUNDLE_DIR="$([[ -d target/aarch64-apple-darwin/release/bundle/dmg ]] && echo target/aarch64-apple-darwin/release/bundle/dmg || echo src-tauri/target/aarch64-apple-darwin/release/bundle/dmg)"
+          zip -r macos-arm64-dmg.zip "$BUNDLE_DIR"
 
       - name: Package frontend (dist)
         run: zip -r frontend-macos-arm64.zip dist

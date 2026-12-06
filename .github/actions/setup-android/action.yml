@@ -1,0 +1,52 @@
+name: Setup Android
+description: Set up Java, Android SDK/NDK, and Gradle caches
+
+inputs:
+  java-version:
+    description: Java version to install
+    required: false
+    default: "17"
+  android-api-level:
+    description: Android SDK platform API level
+    required: false
+    default: "35"
+  build-tools-version:
+    description: Android SDK build-tools version
+    required: false
+    default: "35.0.0"
+  ndk-version:
+    description: Android NDK version
+    required: false
+    default: "27.0.12077973"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v4
+
+    - name: Install Android SDK packages
+      shell: bash
+      run: |
+        sdkmanager \
+          "platforms;android-${{ inputs.android-api-level }}" \
+          "build-tools;${{ inputs.build-tools-version }}" \
+          "ndk;${{ inputs.ndk-version }}"
+        echo "NDK_HOME=$ANDROID_HOME/ndk/${{ inputs.ndk-version }}" >> "$GITHUB_ENV"
+
+    - name: Cache Gradle
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: ${{ runner.os }}-gradle-${{ inputs.android-api-level }}-${{ inputs.ndk-version }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-${{ inputs.android-api-level }}-${{ inputs.ndk-version }}-
+          ${{ runner.os }}-gradle-
