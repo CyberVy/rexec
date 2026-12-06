@@ -204,7 +204,8 @@ export function ViewSwitcher<T extends string = string>({
             parent_view_id: host_view_id,
             active_view_id: latest_props_ref.current.current_active_view_id,
             preview_view_id: null,
-            is_transitioning: false
+            is_transitioning: false,
+            last_change_animated: false
         })
     }, [switcher_instance_id, host_switcher_id, host_view_id])
 

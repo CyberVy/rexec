@@ -27,6 +27,30 @@ enum UIKitAnchor: String {
     case bottomRight = "bottom-right"
 }
 
+struct UIKitViewportPlacementSpec: Equatable {
+    let anchor: UIKitAnchor
+    let insets: UIEdgeInsets
+    /// Per-edge safe-area extra inset (`nil` ignores edge; `0` applies raw safe area; `> 0` adds extra when safe area > 0).
+    let safeTop: CGFloat?
+    let safeBottom: CGFloat?
+    let safeLeft: CGFloat?
+    let safeRight: CGFloat?
+    let width: CGFloat?
+    let height: CGFloat?
+
+    func totalInsets(for safeArea: UIEdgeInsets) -> UIEdgeInsets {
+        func edge(_ base: CGFloat, _ safe: CGFloat, _ extra: CGFloat?) -> CGFloat {
+            base + (extra.map { safe > 0 ? safe + $0 : 0 } ?? 0)
+        }
+        return UIEdgeInsets(
+            top: edge(insets.top, safeArea.top, safeTop),
+            left: edge(insets.left, safeArea.left, safeLeft),
+            bottom: edge(insets.bottom, safeArea.bottom, safeBottom),
+            right: edge(insets.right, safeArea.right, safeRight)
+        )
+    }
+}
+
 struct UIKitTransformSpec: Equatable {
     let x: CGFloat
     let y: CGFloat
@@ -149,6 +173,37 @@ enum UIKitCodec {
             return .center
         }
         return anchor
+    }
+
+    static func parseViewportPlacement(_ raw: Any?) -> UIKitViewportPlacementSpec? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        let insetsDict = dict["insets"] as? [String: Any]
+        let safeDict = dict["safe_area"] as? [String: Any]
+        let sizeDict = dict["size"] as? [String: Any]
+
+        func safeEdge(_ key: String) -> CGFloat? {
+            guard let number = safeDict?[key] as? NSNumber else { return nil }
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return number.boolValue ? 0 : nil
+            }
+            return number.doubleValue.isFinite ? CGFloat(number.doubleValue) : nil
+        }
+
+        return UIKitViewportPlacementSpec(
+            anchor: parseAnchor(dict["anchor"]),
+            insets: UIEdgeInsets(
+                top: cgFloatValue(insetsDict?["top"]) ?? 0,
+                left: cgFloatValue(insetsDict?["left"]) ?? 0,
+                bottom: cgFloatValue(insetsDict?["bottom"]) ?? 0,
+                right: cgFloatValue(insetsDict?["right"]) ?? 0
+            ),
+            safeTop: safeEdge("top"),
+            safeBottom: safeEdge("bottom"),
+            safeLeft: safeEdge("left"),
+            safeRight: safeEdge("right"),
+            width: cgFloatValue(sizeDict?["width"]).map { max(0, $0) },
+            height: cgFloatValue(sizeDict?["height"]).map { max(0, $0) }
+        )
     }
 
     static func parseTransform(_ raw: Any?) -> UIKitTransformSpec? {

@@ -35,6 +35,32 @@ export type UIKitAnchor =
     | "bottom-center"
     | "bottom-right"
 
+export type UIKitSafeAreaEdge = "top" | "bottom" | "left" | "right"
+
+export interface UIKitEdgeInsets {
+    top?: number
+    bottom?: number
+    left?: number
+    right?: number
+}
+
+export interface UIKitSize {
+    width?: number
+    height?: number
+}
+
+/**
+ * Declarative viewport-space layout resolved natively against `overlayView.bounds`
+ * and `safeAreaInsets` (immune to virtual keyboard viewport shrinking and DOM transforms).
+ */
+export interface UIKitViewportPlacement {
+    anchor: UIKitAnchor
+    insets?: UIKitEdgeInsets
+    /** Safe-area edges to include. A numeric value adds extra inset only when that edge's safe area > 0. */
+    safe_area?: Partial<Record<UIKitSafeAreaEdge, boolean | number>>
+    size?: UIKitSize
+}
+
 export interface UIKitTransform {
     x?: number
     y?: number
@@ -264,7 +290,8 @@ export interface UIKitViewSyncParams<K extends UIKitViewKind = UIKitViewKind> {
     id: string
     kind: K
     space?: UIKitSpace
-    rect: UIKitRect
+    rect?: UIKitRect
+    placement?: UIKitViewportPlacement
     size_mode?: UIKitSizeMode
     anchor?: UIKitAnchor
     style?: UIKitNodeStyle

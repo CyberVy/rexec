@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { ios_uikit } from "@/infra"
 import { useController, useNativeSurface } from "../../hooks"
 import { HapticContainer } from "../../feedback/HapticContainer"
@@ -12,12 +12,23 @@ import {
     view_switcher_controller
 } from "./ViewSwitcherController"
 import type { CSSProperties } from "react"
-import type { UIKitEasing, UIKitNodeStyle, UIKitTransition } from "@/infra"
+import type { UIKitEasing, UIKitNodeStyle, UIKitTransition, UIKitViewportPlacement } from "@/infra"
 import type { ToolbarColor, ToolbarLayout, View, ViewSwitcherToolbarProps } from "./types"
 import styles from "./ViewSwitcher.module.css"
 
 const TOOLBAR_TRANSITION_EASING: UIKitEasing = [0.4, 0, 0.2, 1]
 const TOOLBAR_TRANSITION_DURATION = 0.3
+const TOOLBAR_TRANSITION: UIKitTransition = {
+    duration: TOOLBAR_TRANSITION_DURATION,
+    easing: TOOLBAR_TRANSITION_EASING
+}
+const BOTTOM_ITEM_WIDTH = 64
+const BOTTOM_CHROME_WIDTH = 28
+const BOTTOM_PILL_HEIGHT = 61
+const BOTTOM_INSET = 22.5
+const TOP_PILL_HEIGHT = 38
+const TOP_BASE_INSET = 12
+const TOP_SAFE_AREA_EXTRA_INSET = 12
 
 function is_native_toolbar_available(layout: ToolbarLayout): boolean {
     if (layout === "top-floating") {
@@ -57,7 +68,7 @@ export function ViewSwitcherToolbarHost<T extends string>({
         server_snapshot: INITIAL_VIEW_SWITCHER_STATE
     })
 
-    const { is_host_visible, is_host_transitioning } = resolve_host_status(
+    const { is_host_visible, is_host_transitioning, is_host_animated } = resolve_host_status(
         controller_state,
         host_switcher_id,
         host_view_id
@@ -76,18 +87,25 @@ export function ViewSwitcherToolbarHost<T extends string>({
         active_color
     )
 
-    const anchor_ref = useRef<HTMLDivElement | null>(null)
-    const [animate_next_enter, set_animate_next_enter] = useState(false)
-
     const native_toolbar_active = is_native_toolbar_available(toolbar_layout)
-    const native_enabled = native_toolbar_active && is_host_visible && !toolbar_suppressed
+    const native_enabled = native_toolbar_active && !toolbar_suppressed
     const is_top = toolbar_layout === "top-floating"
-    const should_show = is_visible && views.length > 0
+    const should_show = is_host_visible && is_visible && views.length > 0
 
-    if (is_host_transitioning && !animate_next_enter) {
-        set_animate_next_enter(true)
-    } else if (!is_host_transitioning && !native_enabled && animate_next_enter) {
-        set_animate_next_enter(false)
+    // Animate visibility changes triggered by hide/show or host swipes;
+    // keep initial mounts and instant host tab taps non-animated.
+    const [transition_state, set_transition_state] = useState({
+        is_host_visible,
+        is_visible,
+        animate: false
+    })
+    if (transition_state.is_host_visible !== is_host_visible || transition_state.is_visible !== is_visible) {
+        const is_visible_changed = transition_state.is_visible !== is_visible
+        set_transition_state({
+            is_host_visible,
+            is_visible,
+            animate: is_visible_changed || is_host_transitioning || is_host_animated
+        })
     }
 
     const hidden_transform = { x: 0, y: is_top ? -80 : 80, scale: 0.9 }
@@ -98,30 +116,21 @@ export function ViewSwitcherToolbarHost<T extends string>({
         transform: should_show ? { x: 0, y: 0, scale: 1 } : hidden_transform
     }
 
-    const native_transition: UIKitTransition = {
-        duration: TOOLBAR_TRANSITION_DURATION,
-        easing: TOOLBAR_TRANSITION_EASING
-    }
-
-    const enter_transition: UIKitTransition | null =
-        animate_next_enter || is_host_transitioning
-            ? {
-                  duration: TOOLBAR_TRANSITION_DURATION,
-                  easing: TOOLBAR_TRANSITION_EASING,
-                  from_style: should_show ? { opacity: 0, transform: hidden_transform } : undefined
-              }
-            : null
-
-    const exit_transition: UIKitTransition | undefined = is_host_transitioning
+    const native_placement: UIKitViewportPlacement = is_top
         ? {
-              duration: TOOLBAR_TRANSITION_DURATION,
-              easing: TOOLBAR_TRANSITION_EASING
+              anchor: "top-center",
+              insets: { top: TOP_BASE_INSET },
+              safe_area: { top: TOP_SAFE_AREA_EXTRA_INSET },
+              size: { height: TOP_PILL_HEIGHT }
           }
-        : undefined
-
-    const exit_style: UIKitNodeStyle | undefined = is_host_transitioning
-        ? { opacity: 0, transform: hidden_transform }
-        : undefined
+        : {
+              anchor: "bottom-center",
+              insets: { bottom: BOTTOM_INSET },
+              size: {
+                  width: Math.max(views.length, 1) * BOTTOM_ITEM_WIDTH + BOTTOM_CHROME_WIDTH,
+                  height: BOTTOM_PILL_HEIGHT
+              }
+          }
 
     const native_items = views.map((view) => ({
         id: view.id,
@@ -146,14 +155,11 @@ export function ViewSwitcherToolbarHost<T extends string>({
         kind: is_top ? "segmented_control" : "tab_bar",
         enabled: native_enabled,
         space: "viewport",
-        target_ref: anchor_ref,
+        placement: native_placement,
         size_mode: is_top ? "intrinsic-width" : "exact",
-        anchor: "center",
         style: native_style,
-        transition: native_transition,
-        enter_transition,
-        exit_transition,
-        exit_style,
+        transition: transition_state.animate ? TOOLBAR_TRANSITION : undefined,
+        enter_transition: null,
         props: native_props,
         on_event: (event) => {
             if (event.type !== "select" || !event.payload.id) return
@@ -161,12 +167,10 @@ export function ViewSwitcherToolbarHost<T extends string>({
         }
     })
 
-    if (toolbar_suppressed) return null
+    if (native_toolbar_active || toolbar_suppressed) return null
 
     return (
         <ViewSwitcherToolbar
-            ref={anchor_ref}
-            anchor_only={native_toolbar_active}
             views={views}
             active_view_id={visual_active_view_id}
             toolbar_layout={toolbar_layout}
@@ -186,9 +190,7 @@ export function ViewSwitcherToolbar<T extends string>({
     visible,
     interactive,
     active_color,
-    on_view_select,
-    anchor_only = false,
-    ref
+    on_view_select
 }: ViewSwitcherToolbarProps<T>) {
     const is_top = toolbar_layout === "top-floating"
     // Bottom width is 220px: 64px cells plus 14px of padding and border on each side.
@@ -202,8 +204,6 @@ export function ViewSwitcherToolbar<T extends string>({
 
     return (
         <div
-            ref={ref}
-            aria-hidden={anchor_only || undefined}
             className={join_classes(
                 is_top ? styles["viewswitcher-toolbar-top"] : styles["viewswitcher-toolbar-bottom"],
                 "fixed left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5",
@@ -212,7 +212,7 @@ export function ViewSwitcherToolbar<T extends string>({
                 padding_class,
                 "border border-ui-border shadow-lg",
                 styles["viewswitcher-toolbar"],
-                anchor_only ? "invisible pointer-events-none select-none" : !visible && styles["toolbar-hidden"]
+                !visible && styles["toolbar-hidden"]
             )}
         >
             <div
@@ -240,12 +240,11 @@ export function ViewSwitcherToolbar<T extends string>({
                         <button
                             key={view.id}
                             type="button"
-                            tabIndex={anchor_only ? -1 : undefined}
                             className="focus-visible:outline-none disabled:pointer-events-none"
-                            disabled={anchor_only || !interactive || is_active}
+                            disabled={!interactive || is_active}
                             onClick={() => on_view_select(view.id)}
                         >
-                            <HapticContainer disabled={anchor_only}>
+                            <HapticContainer>
                                 <span
                                     className={join_classes(
                                         "relative align-middle inline-block px-4 overflow-hidden",

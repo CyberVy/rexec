@@ -4,6 +4,8 @@ import WebKit
 /// Transparent overlay matching the WKWebView bounds.
 /// Touches on empty background pass straight through to the underlying WKWebView.
 private final class UIKitOverlayPassthroughView: UIView {
+    var onLayoutChange: (() -> Void)?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -15,10 +17,25 @@ private final class UIKitOverlayPassthroughView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayoutChange?()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        onLayoutChange?()
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }
+}
+
+private struct UIKitNodeAppearance: Equatable {
+    let opacity: CGFloat
+    let transform: UIKitTransformSpec
 }
 
 private final class ManagedUIKitNode {
@@ -26,8 +43,15 @@ private final class ManagedUIKitNode {
     let kind: String
     let instance: any UIKitHostedWidgetInstance
     var space: UIKitSpace
+    var sizeMode: UIKitSizeMode = .exact
+    var placement: UIKitViewportPlacementSpec?
     var zIndex: CGFloat = 0
     var animator: UIViewPropertyAnimator?
+    var startAlpha: CGFloat = 1
+    var startTransform: CGAffineTransform = .identity
+    var targetAppearance: UIKitNodeAppearance?
+    var targetFrame: CGRect?
+    var targetClipRect: CGRect?
     var removalToken: UInt64 = 0
     var isRemoving = false
 
@@ -108,6 +132,8 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         runOnMain { [weak self] in
             guard let self else { return }
             for node in self.nodes.values {
+                node.removalToken &+= 1
+                node.isRemoving = false
                 node.animator?.stopAnimation(true)
                 node.animator = nil
                 node.instance.invalidate()
@@ -117,6 +143,7 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
             for presenter in self.presenters.values {
                 presenter.invalidate()
             }
+            self.overlayView?.onLayoutChange = nil
             self.overlayView?.removeFromSuperview()
             self.overlayView = nil
             self.webView = nil
@@ -197,11 +224,14 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         guard let kind = payload["kind"] as? String, !kind.isEmpty else {
             return ("INVALID_PAYLOAD", "Missing widget kind for uikit.sync")
         }
-        guard let rect = UIKitCodec.parseRect(payload["rect"]) else {
-            return ("INVALID_PAYLOAD", "Missing or invalid rect for uikit.sync")
-        }
 
         let space = UIKitCodec.parseSpace(payload["space"])
+        let rect = UIKitCodec.parseRect(payload["rect"])
+        let placement = space == .viewport ? UIKitCodec.parseViewportPlacement(payload["placement"]) : nil
+        guard rect != nil || placement != nil else {
+            return ("INVALID_PAYLOAD", "Missing rect or viewport placement for uikit.sync")
+        }
+
         let sizeMode = UIKitCodec.parseSizeMode(payload["size_mode"])
         let anchor = UIKitCodec.parseAnchor(payload["anchor"])
         let style = UIKitCodec.parseNodeStyle(payload["style"])
@@ -213,17 +243,21 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         }
 
         let node: ManagedUIKitNode
-        let isNewNode: Bool
+        let isNewlyCreated: Bool
+        let wasRemoving: Bool
 
         if let existing = nodes[id], existing.kind == kind {
             node = existing
-            isNewNode = existing.isRemoving
-            if existing.isRemoving {
+            isNewlyCreated = false
+            wasRemoving = existing.isRemoving
+            if wasRemoving {
                 existing.removalToken &+= 1
                 existing.isRemoving = false
             }
             if existing.space != space {
                 existing.space = space
+                existing.targetFrame = nil
+                existing.targetClipRect = nil
                 existing.instance.view.removeFromSuperview()
                 container.addSubview(existing.instance.view)
             } else if existing.instance.view.superview !== container {
@@ -231,6 +265,8 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
             }
         } else {
             if let replaced = nodes.removeValue(forKey: id) {
+                replaced.removalToken &+= 1
+                replaced.isRemoving = false
                 replaced.animator?.stopAnimation(true)
                 replaced.animator = nil
                 replaced.instance.invalidate()
@@ -250,85 +286,60 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
 
             node = ManagedUIKitNode(id: id, kind: kind, space: space, instance: instance)
             nodes[id] = node
-            isNewNode = true
+            isNewlyCreated = true
+            wasRemoving = false
         }
 
         // Apply widget-specific props first so intrinsicContentSize reflects latest content.
         node.instance.apply(props: props)
+        node.sizeMode = sizeMode
+        node.placement = placement
 
         let view = node.instance.view
-        let targetVisualRect = resolveVisualRect(
-            requested: rect,
+        let targetFrame = resolveNodeFrame(
+            rect: rect,
+            placement: placement,
             sizeMode: sizeMode,
             anchor: anchor,
-            for: view
-        )
-        let insets = node.instance.visualInsets
-        let targetFrame = CGRect(
-            x: targetVisualRect.origin.x - insets.left,
-            y: targetVisualRect.origin.y - insets.top,
-            width: max(0, targetVisualRect.size.width + insets.left + insets.right),
-            height: max(0, targetVisualRect.size.height + insets.top + insets.bottom)
+            in: container,
+            for: node
         )
 
         if let zIndex = style?.zIndex, zIndex != node.zIndex {
             node.zIndex = zIndex
             view.layer.zPosition = zIndex
             reorderManagedSubviews(in: container, space: space)
-        } else if isNewNode {
+        } else if isNewlyCreated {
             let zIndex = style?.zIndex ?? 0
             node.zIndex = zIndex
             view.layer.zPosition = zIndex
             reorderManagedSubviews(in: container, space: space)
         }
 
+        // Geometry is always updated outside the appearance animator so layout/prop resyncs
+        // never interrupt or distort in-flight opacity/transform transitions.
+        applyGeometry(
+            frame: targetFrame,
+            clipRect: style?.clipRect,
+            to: node,
+            forceLayout: isNewlyCreated
+        )
+
         let targetOpacity = style?.opacity ?? 1
         let targetInteractive = style?.interactive ?? (targetOpacity > 0.01)
-        let targetTransform = style?.transform?.affineTransform ?? .identity
-
-        stopActiveAnimator(of: node)
-
-        // Position via bounds + center so non-identity transforms never corrupt frame geometry.
-        let applyGeometry = {
-            view.bounds = CGRect(origin: .zero, size: targetFrame.size)
-            view.center = CGPoint(x: targetFrame.midX, y: targetFrame.midY)
-            self.applyClipMask(clipRect: style?.clipRect, frameInContainer: targetFrame, to: view)
-        }
+        let targetAppearance = UIKitNodeAppearance(
+            opacity: targetOpacity,
+            transform: style?.transform ?? .identity
+        )
 
         view.isUserInteractionEnabled = targetInteractive
-
-        if let transition, transition.duration > 0 {
-            if isNewNode {
-                applyGeometry()
-                view.layoutIfNeeded()
-                if let fromStyle = transition.fromStyle {
-                    if let fromOpacity = fromStyle.opacity {
-                        view.alpha = fromOpacity
-                    }
-                    if let fromTransform = fromStyle.transform {
-                        view.transform = fromTransform.affineTransform
-                    }
-                }
-            }
-
-            let animator = UIViewPropertyAnimator(
-                duration: transition.duration,
-                timingParameters: transition.easing.makeTimingParameters()
-            )
-            animator.addAnimations {
-                if !isNewNode {
-                    applyGeometry()
-                }
-                view.alpha = targetOpacity
-                view.transform = targetTransform
-            }
-            animator.startAnimation()
-            node.animator = animator
-        } else {
-            applyGeometry()
-            view.alpha = targetOpacity
-            view.transform = targetTransform
-        }
+        applyAppearance(
+            target: targetAppearance,
+            transition: transition,
+            isNewlyCreated: isNewlyCreated,
+            wasRemoving: wasRemoving,
+            to: node
+        )
 
         return nil
     }
@@ -340,6 +351,12 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         guard let node = nodes[id] else {
             return nil
         }
+
+        // Invalidate any prior removal completion before stopping the active animator,
+        // since finishAnimation(at: .current) invokes completion blocks synchronously.
+        node.removalToken &+= 1
+        let expectedToken = node.removalToken
+        node.isRemoving = false
 
         stopActiveAnimator(of: node)
         let view = node.instance.view
@@ -356,8 +373,9 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         }
 
         node.isRemoving = true
-        node.removalToken &+= 1
-        let expectedToken = node.removalToken
+        node.targetAppearance = nil
+        node.startAlpha = view.alpha
+        node.startTransform = view.transform
 
         let targetOpacity = toStyle?.opacity ?? 0
         let targetTransform = toStyle?.transform?.affineTransform ?? view.transform
@@ -468,6 +486,9 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
 
         let overlay = overlayView ?? UIKitOverlayPassthroughView(frame: webView.frame)
         overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.onLayoutChange = { [weak self] in
+            self?.relayoutPlacementNodes()
+        }
         if webView.superview === parent {
             parent.insertSubview(overlay, aboveSubview: webView)
             NSLayoutConstraint.activate([
@@ -488,86 +509,214 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         overlayView = overlay
     }
 
+    private func relayoutPlacementNodes() {
+        guard let overlayView else { return }
+        for node in nodes.values where node.space == .viewport {
+            guard let placement = node.placement else { continue }
+            let frame = resolveNodeFrame(
+                rect: nil,
+                placement: placement,
+                sizeMode: node.sizeMode,
+                anchor: placement.anchor,
+                in: overlayView,
+                for: node
+            )
+            applyGeometry(frame: frame, clipRect: node.targetClipRect, to: node, forceLayout: false)
+        }
+    }
+
+    private func resolveNodeFrame(
+        rect: CGRect?,
+        placement: UIKitViewportPlacementSpec?,
+        sizeMode: UIKitSizeMode,
+        anchor: UIKitAnchor,
+        in container: UIView,
+        for node: ManagedUIKitNode
+    ) -> CGRect {
+        let containerRect: CGRect
+        let targetSize: CGSize
+        let resolvedAnchor: UIKitAnchor
+
+        if let placement {
+            let insetBounds = container.bounds.inset(by: placement.totalInsets(for: container.safeAreaInsets))
+            containerRect = CGRect(
+                x: insetBounds.minX,
+                y: insetBounds.minY,
+                width: max(0, insetBounds.width),
+                height: max(0, insetBounds.height)
+            )
+            targetSize = CGSize(
+                width: placement.width ?? containerRect.width,
+                height: placement.height ?? containerRect.height
+            )
+            resolvedAnchor = placement.anchor
+        } else if let rect {
+            containerRect = rect
+            targetSize = rect.size
+            resolvedAnchor = anchor
+        } else {
+            return .zero
+        }
+
+        let visualRect = resolveVisualRect(
+            in: containerRect,
+            targetSize: targetSize,
+            sizeMode: sizeMode,
+            anchor: resolvedAnchor,
+            for: node.instance.view
+        )
+        let insets = node.instance.visualInsets
+        return CGRect(
+            x: visualRect.origin.x - insets.left,
+            y: visualRect.origin.y - insets.top,
+            width: max(0, visualRect.size.width + insets.left + insets.right),
+            height: max(0, visualRect.size.height + insets.top + insets.bottom)
+        )
+    }
+
     private func resolveVisualRect(
-        requested: CGRect,
+        in containerRect: CGRect,
+        targetSize: CGSize,
         sizeMode: UIKitSizeMode,
         anchor: UIKitAnchor,
         for view: UIView
     ) -> CGRect {
-        if sizeMode == .exact {
-            return requested
-        }
-
-        let fitting = view.sizeThatFits(CGSize(
-            width: requested.width > 0 ? requested.width : CGFloat.greatestFiniteMagnitude,
-            height: requested.height > 0 ? requested.height : CGFloat.greatestFiniteMagnitude
-        ))
-        let intrinsic = view.intrinsicContentSize
-
-        let naturalWidth: CGFloat = {
-            if intrinsic.width != UIView.noIntrinsicMetric && intrinsic.width > 0 {
-                return intrinsic.width
-            }
-            return fitting.width > 0 ? fitting.width : requested.width
-        }()
-
-        let naturalHeight: CGFloat = {
-            if intrinsic.height != UIView.noIntrinsicMetric && intrinsic.height > 0 {
-                return intrinsic.height
-            }
-            return fitting.height > 0 ? fitting.height : requested.height
-        }()
-
         let width: CGFloat
         let height: CGFloat
-        switch sizeMode {
-        case .exact:
-            width = requested.width
-            height = requested.height
-        case .intrinsic:
-            width = naturalWidth
-            height = naturalHeight
-        case .intrinsicWidth:
-            width = naturalWidth
-            height = requested.height > 0 ? requested.height : naturalHeight
-        case .intrinsicHeight:
-            width = requested.width > 0 ? requested.width : naturalWidth
-            height = naturalHeight
+        if sizeMode == .exact {
+            width = targetSize.width
+            height = targetSize.height
+        } else {
+            let fitting = view.sizeThatFits(CGSize(
+                width: targetSize.width > 0 ? targetSize.width : CGFloat.greatestFiniteMagnitude,
+                height: targetSize.height > 0 ? targetSize.height : CGFloat.greatestFiniteMagnitude
+            ))
+            let intrinsic = view.intrinsicContentSize
+            let naturalWidth = (intrinsic.width != UIView.noIntrinsicMetric && intrinsic.width > 0)
+                ? intrinsic.width
+                : (fitting.width > 0 ? fitting.width : targetSize.width)
+            let naturalHeight = (intrinsic.height != UIView.noIntrinsicMetric && intrinsic.height > 0)
+                ? intrinsic.height
+                : (fitting.height > 0 ? fitting.height : targetSize.height)
+
+            switch sizeMode {
+            case .exact:
+                width = targetSize.width
+                height = targetSize.height
+            case .intrinsic:
+                width = naturalWidth
+                height = naturalHeight
+            case .intrinsicWidth:
+                width = naturalWidth
+                height = targetSize.height > 0 ? targetSize.height : naturalHeight
+            case .intrinsicHeight:
+                width = targetSize.width > 0 ? targetSize.width : naturalWidth
+                height = naturalHeight
+            }
         }
 
         let x: CGFloat
         let y: CGFloat
         switch anchor {
         case .topLeft:
-            x = requested.minX
-            y = requested.minY
+            x = containerRect.minX; y = containerRect.minY
         case .topCenter:
-            x = requested.midX - width / 2
-            y = requested.minY
+            x = containerRect.midX - width / 2; y = containerRect.minY
         case .topRight:
-            x = requested.maxX - width
-            y = requested.minY
+            x = containerRect.maxX - width; y = containerRect.minY
         case .leftCenter:
-            x = requested.minX
-            y = requested.midY - height / 2
+            x = containerRect.minX; y = containerRect.midY - height / 2
         case .center:
-            x = requested.midX - width / 2
-            y = requested.midY - height / 2
+            x = containerRect.midX - width / 2; y = containerRect.midY - height / 2
         case .rightCenter:
-            x = requested.maxX - width
-            y = requested.midY - height / 2
+            x = containerRect.maxX - width; y = containerRect.midY - height / 2
         case .bottomLeft:
-            x = requested.minX
-            y = requested.maxY - height
+            x = containerRect.minX; y = containerRect.maxY - height
         case .bottomCenter:
-            x = requested.midX - width / 2
-            y = requested.maxY - height
+            x = containerRect.midX - width / 2; y = containerRect.maxY - height
         case .bottomRight:
-            x = requested.maxX - width
-            y = requested.maxY - height
+            x = containerRect.maxX - width; y = containerRect.maxY - height
+        }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func applyGeometry(
+        frame targetFrame: CGRect,
+        clipRect: CGRect?,
+        to node: ManagedUIKitNode,
+        forceLayout: Bool
+    ) {
+        guard forceLayout || node.targetFrame != targetFrame || node.targetClipRect != clipRect else {
+            return
+        }
+        node.targetFrame = targetFrame
+        node.targetClipRect = clipRect
+
+        let view = node.instance.view
+        // Position via bounds + center inside performWithoutAnimation so non-identity
+        // transforms stay intact and layout updates never disturb appearance animations.
+        UIView.performWithoutAnimation {
+            view.bounds = CGRect(origin: .zero, size: targetFrame.size)
+            view.center = CGPoint(x: targetFrame.midX, y: targetFrame.midY)
+            self.applyClipMask(clipRect: clipRect, frameInContainer: targetFrame, to: view)
+            if forceLayout {
+                view.layoutIfNeeded()
+            }
+        }
+    }
+
+    private func applyAppearance(
+        target: UIKitNodeAppearance,
+        transition: UIKitTransitionSpec?,
+        isNewlyCreated: Bool,
+        wasRemoving: Bool,
+        to node: ManagedUIKitNode
+    ) {
+        if !isNewlyCreated && !wasRemoving && node.targetAppearance == target {
+            return
         }
 
-        return CGRect(x: x, y: y, width: width, height: height)
+        let view = node.instance.view
+        if !isNewlyCreated {
+            stopActiveAnimator(of: node)
+        }
+
+        let targetTransform = target.transform.affineTransform
+        if let transition, transition.duration > 0 {
+            if isNewlyCreated, let fromStyle = transition.fromStyle {
+                UIView.performWithoutAnimation {
+                    if let fromOpacity = fromStyle.opacity {
+                        view.alpha = fromOpacity
+                    }
+                    if let fromTransform = fromStyle.transform {
+                        view.transform = fromTransform.affineTransform
+                    }
+                }
+            }
+
+            node.startAlpha = view.alpha
+            node.startTransform = view.transform
+            node.targetAppearance = target
+
+            let animator = UIViewPropertyAnimator(
+                duration: transition.duration,
+                timingParameters: transition.easing.makeTimingParameters()
+            )
+            animator.addAnimations {
+                view.alpha = target.opacity
+                view.transform = targetTransform
+            }
+            animator.startAnimation()
+            node.animator = animator
+        } else {
+            UIView.performWithoutAnimation {
+                view.alpha = target.opacity
+                view.transform = targetTransform
+            }
+            node.startAlpha = target.opacity
+            node.startTransform = targetTransform
+            node.targetAppearance = target
+        }
     }
 
     private func applyClipMask(clipRect: CGRect?, frameInContainer: CGRect, to view: UIView) {
@@ -605,11 +754,18 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
     }
 
     private func stopActiveAnimator(of node: ManagedUIKitNode) {
-        if let animator = node.animator, animator.state == .active {
+        guard let animator = node.animator else { return }
+        node.animator = nil
+        guard animator.state == .active else { return }
+        animator.pauseAnimation()
+        if animator.fractionComplete <= 0.001 {
+            animator.stopAnimation(true)
+            node.instance.view.alpha = node.startAlpha
+            node.instance.view.transform = node.startTransform
+        } else {
             animator.stopAnimation(false)
             animator.finishAnimation(at: .current)
         }
-        node.animator = nil
     }
 
     private func emitWidgetEvent(id: String, event: String, payload: [String: Any]) {
