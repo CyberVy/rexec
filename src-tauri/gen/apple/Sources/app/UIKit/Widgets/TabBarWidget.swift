@@ -34,9 +34,9 @@ private final class TabBarWidgetInstance: NSObject, UIKitHostedWidgetInstance, U
     var view: UIView { tabBar }
 
     /// UITabBar's iOS 26 Liquid Glass pill sits inset inside its layout frame
-    /// (21pt on each horizontal side, 10.5pt on top and bottom).
+    /// (21pt on each horizontal side, 7pt on top, and 21pt on bottom).
     var visualInsets: UIEdgeInsets {
-        UIEdgeInsets(top: 10.5, left: 21, bottom: 10.5, right: 21)
+        UIEdgeInsets(top: 7, left: 21, bottom: 21, right: 21)
     }
 
     init(emit: @escaping (_ event: String, _ payload: [String: Any]) -> Void) {
