@@ -11,9 +11,9 @@ pub fn post_message_to_webview(
         let sender_label = webview.label().to_string();
         let js = format!(
             "if (window.__tauri_ipc_dispatch_message_event) {{ window.__tauri_ipc_dispatch_message_event({}, '{}'); }} else {{ window.postMessage({}, '*'); }}",
-            message.to_string(),
+            message,
             sender_label,
-            message.to_string()
+            message
         );
         target_webview.eval(&js).map_err(|e| e.to_string())?;
     }

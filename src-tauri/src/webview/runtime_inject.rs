@@ -125,7 +125,9 @@ async fn apply_apple_runtime_script<R: Runtime>(
     webview
         .with_webview(move |platform_webview| {
             let result = (|| -> Result<(), String> {
-                let controller_ptr = platform_webview.controller().cast::<WKUserContentController>();
+                let controller_ptr = platform_webview
+                    .controller()
+                    .cast::<WKUserContentController>();
                 if controller_ptr.is_null() {
                     return Err("WKUserContentController is unavailable".to_string());
                 }
@@ -139,7 +141,11 @@ async fn apply_apple_runtime_script<R: Runtime>(
                         Vec::with_capacity(existing_scripts.len());
 
                     for script in existing_scripts.iter() {
-                        if !script.source().to_string().starts_with(RUNTIME_INJECT_MARKER) {
+                        if !script
+                            .source()
+                            .to_string()
+                            .starts_with(RUNTIME_INJECT_MARKER)
+                        {
                             kept_scripts.push(script);
                         }
                     }
@@ -152,12 +158,13 @@ async fn apply_apple_runtime_script<R: Runtime>(
                     if let Some(script_source) = marked_script {
                         let mtm = MainThreadMarker::new_unchecked();
                         let source = NSString::from_str(&script_source);
-                        let new_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
-                            WKUserScript::alloc(mtm),
-                            &source,
-                            WKUserScriptInjectionTime::AtDocumentStart,
-                            false,
-                        );
+                        let new_script =
+                            WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                                WKUserScript::alloc(mtm),
+                                &source,
+                                WKUserScriptInjectionTime::AtDocumentStart,
+                                false,
+                            );
                         controller.addUserScript(&new_script);
                     }
                 }
@@ -195,9 +202,9 @@ async fn apply_windows_runtime_script<R: Runtime>(
 
                 if let Some(old_id) = previous_script_id {
                     let old_id_hstring = HSTRING::from(old_id);
-                    if let Err(err) =
-                        unsafe { core_webview.RemoveScriptToExecuteOnDocumentCreated(&old_id_hstring) }
-                    {
+                    if let Err(err) = unsafe {
+                        core_webview.RemoveScriptToExecuteOnDocumentCreated(&old_id_hstring)
+                    } {
                         log::warn!("Failed to remove previous WebView2 runtime script: {err}");
                     }
                 }

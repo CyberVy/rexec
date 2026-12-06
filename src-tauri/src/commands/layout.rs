@@ -31,7 +31,8 @@ pub async fn create_child_webview(
             window.label()
         );
         webview_builder = webview_builder.initialization_script(&label_script);
-        webview_builder = crate::webview::inject::inject_child_webview_scripts(&app, webview_builder);
+        webview_builder =
+            crate::webview::inject::inject_child_webview_scripts(&app, webview_builder);
 
         log::info!("Creating child webview: label={}, url={}", label, url);
         window
