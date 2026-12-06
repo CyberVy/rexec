@@ -44,7 +44,7 @@ export type { ActionSheetAction, ActionSheetProps } from "./presentation/ActionS
 export { FullscreenSheet } from "./presentation/FullscreenSheet"
 export type { FullscreenSheetProps } from "./presentation/FullscreenSheet"
 export { Popover } from "./presentation/Popover"
-export type { PopoverProps } from "./presentation/Popover"
+export type { PopoverPosition, PopoverProps } from "./presentation/Popover"
 export { ContextMenu } from "./presentation/ContextMenu"
 export type { ContextMenuProps } from "./presentation/ContextMenu"
 

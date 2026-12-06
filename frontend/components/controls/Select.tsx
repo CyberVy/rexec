@@ -10,6 +10,7 @@ import { Menu } from "./Menu"
 
 import type { ReactNode, Ref } from "react"
 import type { UIKitSymbolSpec } from "@/infra"
+import type { PopoverPosition } from "../presentation/Popover"
 import type { MenuItem } from "./Menu"
 
 export type SelectOption<T extends string = string> = {
@@ -37,24 +38,12 @@ export type SelectProps<T extends string = string> = {
     disabled?: boolean
     /** Whether to use native iOS popover menu when available (defaults to true) */
     native?: boolean
-    align?: "left" | "right"
-    placement?: "bottom" | "top"
+    position?: PopoverPosition
     menu_class_name?: string
     trigger_class_name?: string
     className?: string
     aria_label?: string
     ref?: Ref<HTMLDivElement>
-}
-
-const PANEL_POSITION_CLASS: Record<"bottom" | "top", Record<"left" | "right", string>> = {
-    bottom: {
-        left: "top-full left-0 mt-1.5 origin-top-left",
-        right: "top-full right-0 mt-1.5 origin-top-right"
-    },
-    top: {
-        left: "bottom-full left-0 mb-1.5 origin-bottom-left",
-        right: "bottom-full right-0 mb-1.5 origin-bottom-right"
-    }
 }
 
 function resolve_native_text(override: string | undefined, node: ReactNode): string | null {
@@ -79,8 +68,7 @@ function Select<T extends string = string>({
     selected_indicator,
     disabled = false,
     native = true,
-    align = "right",
-    placement = "bottom",
+    position = "bottom-right",
     menu_class_name,
     trigger_class_name,
     className,
@@ -182,8 +170,9 @@ function Select<T extends string = string>({
             ref={ref}
             open={!can_use_native_menu && is_open && !disabled}
             on_close={() => set_is_open(false)}
+            position={position}
+            offset={6}
             className={className}
-            panel_class_name={PANEL_POSITION_CLASS[placement][align]}
             trigger={
                 <Button
                     ref={trigger_ref}

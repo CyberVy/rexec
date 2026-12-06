@@ -151,7 +151,7 @@ export function TerminalTopBar({
                     <Popover
                         open={is_actions_menu_open}
                         on_close={() => set_is_actions_menu_open(false)}
-                        panel_class_name="right-0 top-full mt-1.5 w-44 origin-top-right"
+                        panel_class_name="w-44"
                         trigger={
                             <Button
                                 variant="ghost"
