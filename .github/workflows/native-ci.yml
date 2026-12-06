@@ -42,7 +42,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-latest, ubuntu-22.04]
+        include:
+          - os: macos-26
+            platform: macos
+            bundles: app
+          - os: windows-latest
+            platform: windows
+            bundles: nsis
+          - os: ubuntu-22.04
+            platform: linux
+            bundles: deb
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -72,9 +81,32 @@ jobs:
         shell: bash
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Build desktop app (CI compile check)
+      - name: Build desktop app (CI debug bundle)
         shell: bash
-        run: npm run tauri build -- --ci --debug --no-bundle
+        run: npm run tauri build -- --ci --debug --bundles ${{ matrix.bundles }}
+
+      - name: Collect desktop artifact
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p desktop-artifact
+          BUNDLE_DIR="$([[ -d target/debug/bundle ]] && echo target/debug/bundle || echo src-tauri/target/debug/bundle)"
+          if [[ "${{ matrix.platform }}" == "macos" ]]; then
+            APP_PATHS=("$BUNDLE_DIR"/macos/*.app)
+            test ${#APP_PATHS[@]} -gt 0
+            ditto -c -k --sequesterRsrc --keepParent "${APP_PATHS[0]}" desktop-artifact/macos-debug-app.zip
+          else
+            find "$BUNDLE_DIR" -maxdepth 2 -type f \( -name "*.exe" -o -name "*.deb" \) -exec cp {} desktop-artifact/ \;
+          fi
+          ls -lah desktop-artifact
+          test -n "$(ls -A desktop-artifact)"
+
+      - name: Upload desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-debug-${{ matrix.platform }}
+          path: desktop-artifact/*
+          retention-days: 7
 
   android:
     if: >-
@@ -101,8 +133,22 @@ jobs:
       - name: Init Android project (CI)
         run: npm run tauri android init -- --ci
 
-      - name: Build Android app (CI compile check)
+      - name: Build Android app (CI debug APK)
         run: npm run tauri android build -- --ci --debug --target aarch64
+
+      - name: Collect Android debug APK
+        run: |
+          mkdir -p android-artifact
+          find src-tauri/gen/android/app/build/outputs -type f -name "*.apk" -exec cp {} android-artifact/ \;
+          ls -lah android-artifact
+          test -n "$(ls -A android-artifact)"
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: android-artifact/*.apk
+          retention-days: 7
 
   ios:
     if: >-
@@ -117,28 +163,41 @@ jobs:
       - name: Setup frontend
         uses: ./.github/actions/setup-frontend
 
-      - name: Select simulator target
-        id: target
-        run: |
-          if [[ "$(uname -m)" == "arm64" ]]; then
-            echo "ios_target=aarch64-sim" >> "$GITHUB_OUTPUT"
-            echo "rust_target=aarch64-apple-ios-sim" >> "$GITHUB_OUTPUT"
-          else
-            echo "ios_target=x86_64" >> "$GITHUB_OUTPUT"
-            echo "rust_target=x86_64-apple-ios" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Align iOS simulator arch with runner
-        run: |
-          if [[ "$(uname -m)" == "arm64" ]]; then
-            perl -0777 -i -pe 's/ARCHS = \(\s*arm64,\s*x86_64,\s*\);/ARCHS = arm64;/g; s/VALID_ARCHS = "arm64  x86_64";/VALID_ARCHS = arm64;/g' src-tauri/gen/apple/app.xcodeproj/project.pbxproj
-          fi
-
       - name: Setup Tauri
         uses: ./.github/actions/setup-tauri
         with:
-          targets: ${{ steps.target.outputs.rust_target }}
+          targets: aarch64-apple-ios
           cache-key: ios-ci
 
-      - name: Build iOS app for simulator (CI compile check)
-        run: npm run tauri ios build -- --ci --debug --target "${{ steps.target.outputs.ios_target }}"
+      - name: Build unsigned iOS device app (CI debug)
+        run: npm run tauri ios build -- --ci --debug --target aarch64 --no-sign
+
+      - name: Collect unsigned iOS device IPA
+        run: |
+          mkdir -p ios-artifact
+          SEARCH_DIRS=()
+          for dir in src-tauri/gen/apple target src-tauri/target; do
+            [[ -d "$dir" ]] && SEARCH_DIRS+=("$dir")
+          done
+          IPA_PATH="$(find "${SEARCH_DIRS[@]}" -type f -name '*.ipa' -print -quit)"
+          if [[ -n "$IPA_PATH" ]]; then
+            cp "$IPA_PATH" ios-artifact/ios-device-debug-unsigned.ipa
+          else
+            APP_PATH="$(find "${SEARCH_DIRS[@]}" -type d -name '*.app' -print -quit)"
+            if [[ -z "$APP_PATH" ]]; then
+              echo "No unsigned iOS device .ipa or .app generated."
+              exit 1
+            fi
+            PAYLOAD_DIR="$RUNNER_TEMP/ios-payload/Payload"
+            mkdir -p "$PAYLOAD_DIR"
+            cp -R "$APP_PATH" "$PAYLOAD_DIR/"
+            (cd "$RUNNER_TEMP/ios-payload" && zip -qry "$GITHUB_WORKSPACE/ios-artifact/ios-device-debug-unsigned.ipa" Payload)
+          fi
+          ls -lah ios-artifact
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-debug-unsigned-ipa
+          path: ios-artifact/ios-device-debug-unsigned.ipa
+          retention-days: 7
