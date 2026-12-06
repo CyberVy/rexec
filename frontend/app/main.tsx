@@ -1,8 +1,18 @@
 import { createRoot } from "react-dom/client"
 import "./globals.css"
 import App from "./App"
+import { consola } from "consola"
 import { is_in_native } from "@/infra/device"
 import { register_runtime_inject_script } from "@/infra/runtime_inject"
+import { service_worker_api_call } from "@/infra/service_worker"
+
+const logger = consola.withTag("App")
+
+function warm_static_cache(): void {
+    void service_worker_api_call<void>({ type: "static_cache_update" }).catch((err) => {
+        logger.warn("Failed to warm static resource cache", err)
+    })
+}
 
 async function init_runtime_inject(): Promise<void> {
     if (!is_in_native()) return
@@ -37,6 +47,8 @@ function bootstrap() {
     }
 
     if (navigator.serviceWorker && ["https:", "http:"].includes(location.protocol)) {
+        const is_first_launch = !navigator.serviceWorker.controller
+
         navigator.serviceWorker
             .register("/sw.js")
             .then(() => {
@@ -48,6 +60,12 @@ function bootstrap() {
 
         navigator.serviceWorker.ready.then(() => {
             mount()
+            if (!is_first_launch) return
+            if (navigator.serviceWorker.controller) {
+                warm_static_cache()
+            } else {
+                navigator.serviceWorker.addEventListener("controllerchange", warm_static_cache, { once: true })
+            }
         })
     } else {
         mount()
