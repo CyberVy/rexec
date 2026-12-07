@@ -98,8 +98,11 @@ function is_usable_rect(rect: UIKitRect, size_mode: UIKitSizeMode): boolean {
 
 /**
  * Synchronizes a declarative UIKit hosted view:
- * - `space: "viewport"`: native declarative `placement` resolved against `overlayView.bounds` & safe area.
+ * - `space: "viewport"`: native `placement` resolved against `overlayView.bounds` & safe area.
+ *   DOM measurement is intentionally disallowed here because iOS keyboard pan, rubber-banding,
+ *   and per-frame JS-to-native IPC cause coordinate drift and lag.
  * - `space: "document"`: DOM-anchored (`target_ref`) or explicit `rect` hosted in `webView.scrollView`.
+ *   Document coordinates stay invariant under scroll/keyboard pan, and UIKit drives scrolling natively.
  */
 export function useNativeSurface<K extends UIKitViewKind>(options: UseNativeSurfaceOptions<K>): void {
     const {

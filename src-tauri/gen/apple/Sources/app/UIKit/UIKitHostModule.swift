@@ -47,6 +47,9 @@ private struct UIKitNodeAppearance: Equatable {
     let transform: UIKitTransformSpec
 }
 
+/// Hosting geometry is intentionally split by coordinate ownership:
+/// - `.viewport` uses native `placement` against `overlayView.bounds` (immune to keyboard/overscroll DOM drift).
+/// - `.document` uses document-space `rect` inside `webView.scrollView` (scrolling/keyboard pan handled natively).
 private enum ManagedUIKitGeometry: Equatable {
     case viewport(UIKitViewportPlacementSpec)
     case document(rect: CGRect, anchor: UIKitAnchor)
