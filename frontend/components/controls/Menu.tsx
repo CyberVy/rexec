@@ -6,21 +6,14 @@ import { join_classes } from "../utils"
 import { Text } from "../views/Text"
 
 import type { CSSProperties, ReactNode, Ref } from "react"
-import type { UIKitSymbolSpec } from "@/infra"
 
 const DEFAULT_ACCENT_COLOR = "var(--ui-accent)"
 
 export type MenuItem = {
     key: string
     label: ReactNode
-    /** Plain-text label override used by iOS native menus */
-    native_label?: string
     description?: ReactNode
-    /** Plain-text subtitle override used by iOS native menus */
-    native_description?: string
     icon?: ReactNode
-    /** SF Symbol name or configuration used by iOS native menus */
-    native_icon?: UIKitSymbolSpec
     badge?: ReactNode
     trailing?: ReactNode
     disabled?: boolean
@@ -31,8 +24,6 @@ export type MenuItem = {
 export type MenuSection = {
     key?: string
     title?: ReactNode
-    /** Plain-text section title override used by iOS native menus */
-    native_title?: string
     caption?: ReactNode
     items: MenuItem[]
 }

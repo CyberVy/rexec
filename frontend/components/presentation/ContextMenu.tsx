@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { ios_uikit } from "@/infra"
 import { create_press_gesture } from "@/infra/gestures"
 import { Menu } from "../controls/Menu"
 import { useEscapeKey } from "../hooks"
@@ -9,7 +8,6 @@ import { Portal } from "./Portal"
 import { Transition } from "./Transition"
 
 import type { MouseEvent as ReactMouseEvent, PointerEvent, ReactNode, Ref } from "react"
-import type { UIKitMenuItem, UIKitMenuSection } from "@/infra"
 import type { MenuItem, MenuSection } from "../controls/Menu"
 
 export type ContextMenuProps = {
@@ -22,8 +20,6 @@ export type ContextMenuProps = {
     default_selected_key?: string
     enable_haptic?: boolean
     disabled?: boolean
-    /** Whether to use native iOS popover menu when available (defaults to true) */
-    native?: boolean
     long_press_ms?: number
     close_after_select?: boolean
     close_label?: string
@@ -32,46 +28,6 @@ export type ContextMenuProps = {
     // className and ref apply to the trigger wrapper, not to the menu panel.
     className?: string
     ref?: Ref<HTMLDivElement>
-}
-
-function resolve_native_text(override: string | undefined, node: ReactNode): string | null {
-    if (override !== undefined) return override
-    if (node == null || typeof node === "boolean") return ""
-    if (typeof node === "string") return node
-    if (typeof node === "number") return String(node)
-    return null
-}
-
-function build_native_sections(sections: MenuSection[]): UIKitMenuSection[] | null {
-    const result: UIKitMenuSection[] = []
-    for (const section of sections) {
-        const title =
-            section.title != null || section.native_title !== undefined
-                ? resolve_native_text(section.native_title, section.title)
-                : undefined
-        if (title === null) return null
-        const items: UIKitMenuItem[] = []
-        for (const item of section.items) {
-            const label = resolve_native_text(item.native_label, item.label)
-            const description =
-                item.description != null || item.native_description !== undefined
-                    ? resolve_native_text(item.native_description, item.description)
-                    : undefined
-            if (label === null || description === null) return null
-            items.push({
-                key: item.key,
-                label,
-                description: description || undefined,
-                icon: item.native_icon,
-                disabled: item.disabled,
-                tone: item.tone
-            })
-        }
-        if (items.length > 0) {
-            result.push({ title: title || undefined, items })
-        }
-    }
-    return result
 }
 
 function get_context_menu_render_point(
@@ -90,7 +46,6 @@ function get_context_menu_render_point(
 function ContextMenu({
     children,
     disabled = false,
-    native = true,
     long_press_ms = 300,
     close_after_select = true,
     close_label = "Close",
@@ -113,9 +68,7 @@ function ContextMenu({
     const [show_context_menu, set_show_context_menu] = useState(false)
     const [context_menu_point, set_context_menu_point] = useState<[number, number]>([0, 0])
     const [context_menu_render_point, set_context_menu_render_point] = useState<[number, number]>([0, 0])
-    const [inner_selected_key, set_inner_selected_key] = useState(default_selected_key)
 
-    const current_selected_key = selected_key ?? inner_selected_key
     const has_context_menu = Boolean(sections && sections.length > 0)
 
     const context_menu_enter_from = useMemo(() => ({ transform: "scale(0.0)" }), [])
@@ -141,52 +94,11 @@ function ContextMenu({
                 final_y = Math.round(rect.top + rect.height / 2)
             }
 
-            if (native && close_after_select !== false && ios_uikit.modals.supports("menu")) {
-                const native_sections = build_native_sections(sections)
-                if (native_sections && native_sections.length > 0) {
-                    ios_uikit.modals
-                        .open("menu", {
-                            anchor_rect: { x: final_x, y: final_y, width: 1, height: 1 },
-                            props: {
-                                selected_key: current_selected_key,
-                                sections: native_sections,
-                                haptic: enable_haptic ? "selection" : false
-                            }
-                        })
-                        .result.then((result) => {
-                            if (result?.cancelled || !result?.key) return
-                            for (const section of sections) {
-                                const matched = section.items.find((item) => item.key === result.key)
-                                if (matched && !matched.disabled) {
-                                    if (selected_key === undefined) {
-                                        set_inner_selected_key(matched.key)
-                                    }
-                                    on_select?.(matched.key, matched)
-                                    matched.on_click?.()
-                                    break
-                                }
-                            }
-                        })
-                        .catch(() => {})
-                    return
-                }
-            }
-
             set_context_menu_point([final_x, final_y])
             set_context_menu_render_point([final_x, final_y])
             set_show_context_menu(true)
         },
-        [
-            close_after_select,
-            current_selected_key,
-            disabled,
-            enable_haptic,
-            has_context_menu,
-            native,
-            on_select,
-            sections,
-            selected_key
-        ]
+        [disabled, has_context_menu]
     )
 
     useLayoutEffect(() => {
@@ -338,14 +250,11 @@ function ContextMenu({
                                 className="overscroll-none overflow-auto w-full"
                                 header={header}
                                 footer={footer}
-                                selected_key={current_selected_key}
+                                selected_key={selected_key}
                                 default_selected_key={default_selected_key}
                                 sections={sections || []}
                                 enable_haptic={enable_haptic}
                                 on_select={(key, item) => {
-                                    if (selected_key === undefined) {
-                                        set_inner_selected_key(key)
-                                    }
                                     on_select?.(key, item)
                                     if (close_after_select === false) return
                                     close_context_menu()

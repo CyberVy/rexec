@@ -1,7 +1,5 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
-import { ios_uikit } from "@/infra"
 import { Button } from "../controls/Button"
 import { HapticContainer } from "../feedback/HapticContainer"
 import { join_classes } from "../utils"
@@ -9,13 +7,10 @@ import { Text } from "../views/Text"
 import { Modal } from "./Modal"
 
 import type { ReactNode, Ref } from "react"
-import type { UIKitAlertAction, UIKitAlertPresentProps, UIKitRect } from "@/infra"
 
 export type ActionSheetAction = {
     key: string
     label: ReactNode
-    /** Plain-text label override used by iOS native UIAlertController(.actionSheet) */
-    native_label?: string
     description?: ReactNode
     icon?: ReactNode
     badge?: ReactNode
@@ -31,17 +26,8 @@ export type ActionSheetProps = {
     on_close: () => void
     title?: ReactNode
     message?: ReactNode
-    /** Plain-text title override used by iOS native action sheet */
-    native_title?: string
-    /** Plain-text message override used by iOS native action sheet */
-    native_message?: string
     actions: ActionSheetAction[]
     cancel_label?: ReactNode
-    /** Plain-text cancel button label override used by iOS native action sheet */
-    native_cancel_label?: string
-    /** Whether to use native iOS UIAlertController(.actionSheet) when available (defaults to true) */
-    native?: boolean
-    anchor_rect?: UIKitRect
     close_label?: string
     unmount_on_exit?: boolean
     z_index?: number
@@ -54,135 +40,23 @@ const ENTER_TO = { transform: "translateY(0)", opacity: 1 }
 const EXIT_FROM = { transform: "translateY(0)", opacity: 1 }
 const EXIT_TO = { transform: "translateY(100%)", opacity: 1 }
 
-function resolve_native_text(override: string | undefined, node: ReactNode): string | null {
-    if (override !== undefined) return override
-    if (node == null || typeof node === "boolean") return ""
-    if (typeof node === "string") return node
-    if (typeof node === "number") return String(node)
-    return null
-}
-
 /**
  * Bottom action sheet presentation with a grabber handle, optional title/message header,
  * icon/description action rows with haptic feedback, and an optional cancel button.
- * Uses native UIAlertController(.actionSheet) on iOS when available and actions close on click.
  */
 function ActionSheet({
     open,
     on_close,
     title,
     message,
-    native_title,
-    native_message,
     actions,
     cancel_label,
-    native_cancel_label,
-    native = true,
-    anchor_rect,
     close_label,
     unmount_on_exit,
     z_index,
     className,
     ref
 }: ActionSheetProps) {
-    const plain_title = title != null || native_title !== undefined ? resolve_native_text(native_title, title) : ""
-    const plain_message =
-        message != null || native_message !== undefined ? resolve_native_text(native_message, message) : ""
-    const plain_cancel =
-        cancel_label != null || native_cancel_label !== undefined
-            ? resolve_native_text(native_cancel_label, cancel_label)
-            : ""
-    const plain_action_labels = actions.map((action) => resolve_native_text(action.native_label, action.label))
-    const has_stay_open_action = actions.some((action) => action.close_on_click === false)
-
-    const use_native =
-        native &&
-        ios_uikit.modals.supports("action_sheet") &&
-        !has_stay_open_action &&
-        plain_title !== null &&
-        plain_message !== null &&
-        plain_cancel !== null &&
-        plain_action_labels.every((label) => label !== null)
-
-    const latest_ref = useRef({
-        on_close,
-        actions,
-        anchor_rect,
-        plain_title,
-        plain_message,
-        plain_cancel,
-        plain_action_labels
-    })
-
-    useLayoutEffect(() => {
-        latest_ref.current = {
-            on_close,
-            actions,
-            anchor_rect,
-            plain_title,
-            plain_message,
-            plain_cancel,
-            plain_action_labels
-        }
-    })
-
-    useEffect(() => {
-        if (!use_native || !open) return
-
-        let disposed = false
-        const snapshot = latest_ref.current
-
-        const native_actions: UIKitAlertAction[] = snapshot.actions.map((action, index) => ({
-            key: action.key,
-            label: snapshot.plain_action_labels[index] ?? action.key,
-            style: action.tone === "destructive" ? "destructive" : "default",
-            disabled: Boolean(action.disabled)
-        }))
-
-        if (snapshot.plain_cancel) {
-            native_actions.push({
-                key: "__cancel__",
-                label: snapshot.plain_cancel,
-                style: "cancel",
-                is_cancel_result: true
-            })
-        }
-
-        const props: UIKitAlertPresentProps = {
-            title: snapshot.plain_title || undefined,
-            message: snapshot.plain_message || undefined,
-            actions: native_actions
-        }
-
-        const modal = ios_uikit.modals.open("action_sheet", {
-            anchor_rect: snapshot.anchor_rect,
-            props
-        })
-        modal.result
-            .then((result) => {
-                if (disposed) return
-                const current = latest_ref.current
-                if (!result?.cancelled && result?.action_key && result.action_key !== "__cancel__") {
-                    const matched = current.actions.find((item) => item.key === result.action_key)
-                    matched?.on_click?.()
-                }
-                current.on_close()
-            })
-            .catch(() => {
-                if (disposed) return
-                latest_ref.current.on_close()
-            })
-
-        return () => {
-            disposed = true
-            modal.dismiss().catch(() => {})
-        }
-    }, [open, use_native])
-
-    if (use_native) {
-        return null
-    }
-
     const handle_action = (action: ActionSheetAction) => {
         if (action.disabled) return
         if (action.close_on_click !== false) {
