@@ -48,6 +48,16 @@ export { keep_alive_for_once, auto_keep_alive_by_video_states } from "./keep_ali
 // storage
 export { LocalStorageMap } from "./storage/kv"
 export { LocalForageMap } from "./storage/db"
+export { inspect_storage_diagnostics, format_bytes } from "./storage/diagnostics"
+export type {
+    StorageDiagnostics,
+    StorageQuotaDiagnostics,
+    CacheStorageDiagnostics,
+    CacheStorageItemDiagnostics,
+    IndexedDbDiagnostics,
+    IndexedDbDatabaseDiagnostics,
+    IndexedDbStoreDiagnostics
+} from "./storage/diagnostics"
 
 // version.ts
 export { is_later_version } from "./version"
