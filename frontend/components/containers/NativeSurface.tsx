@@ -10,7 +10,6 @@ import type {
     UIKitNodeStyle,
     UIKitRect,
     UIKitSizeMode,
-    UIKitSpace,
     UIKitTransition,
     UIKitViewEvent,
     UIKitViewKind,
@@ -19,16 +18,11 @@ import type {
     UIKitViewportPlacement
 } from "@/infra"
 
-export interface UseNativeSurfaceOptions<K extends UIKitViewKind = UIKitViewKind> {
+interface UseNativeSurfaceBase<K extends UIKitViewKind> {
     id: string
     kind: K
     enabled: boolean
-    space?: UIKitSpace
-    target_ref?: RefObject<Element | null>
-    rect?: UIKitRect | null
-    placement?: UIKitViewportPlacement | null
     size_mode?: UIKitSizeMode
-    anchor?: UIKitAnchor
     style?: UIKitNodeStyle
     transition?: UIKitTransition
     enter_transition?: UIKitTransition | null
@@ -38,16 +32,48 @@ export interface UseNativeSurfaceOptions<K extends UIKitViewKind = UIKitViewKind
     on_event?: (event: UIKitViewEvent<K>) => boolean | void
 }
 
-export interface NativeSurfaceProps<K extends UIKitViewKind = UIKitViewKind> extends Omit<
-    UseNativeSurfaceOptions<K>,
-    "target_ref" | "enabled"
-> {
+export interface UseViewportNativeSurfaceOptions<
+    K extends UIKitViewKind = UIKitViewKind
+> extends UseNativeSurfaceBase<K> {
+    space: "viewport"
+    placement: UIKitViewportPlacement
+}
+
+export interface UseDocumentNativeSurfaceOptions<
+    K extends UIKitViewKind = UIKitViewKind
+> extends UseNativeSurfaceBase<K> {
+    space: "document"
+    target_ref?: RefObject<Element | null>
+    rect?: UIKitRect | null
+    anchor?: UIKitAnchor
+}
+
+export type UseNativeSurfaceOptions<K extends UIKitViewKind = UIKitViewKind> =
+    | UseViewportNativeSurfaceOptions<K>
+    | UseDocumentNativeSurfaceOptions<K>
+
+interface NativeSurfaceBaseProps<K extends UIKitViewKind> extends Omit<UseNativeSurfaceBase<K>, "enabled"> {
     enabled?: boolean
+    fallback?: ReactNode
+}
+
+export interface ViewportNativeSurfaceProps<K extends UIKitViewKind = UIKitViewKind> extends NativeSurfaceBaseProps<K> {
+    space: "viewport"
+    placement: UIKitViewportPlacement
+}
+
+export interface DocumentNativeSurfaceProps<K extends UIKitViewKind = UIKitViewKind> extends NativeSurfaceBaseProps<K> {
+    space: "document"
+    rect?: UIKitRect | null
+    anchor?: UIKitAnchor
     className?: string
     anchor_style?: CSSProperties
     children?: ReactNode
-    fallback?: ReactNode
 }
+
+export type NativeSurfaceProps<K extends UIKitViewKind = UIKitViewKind> =
+    | ViewportNativeSurfaceProps<K>
+    | DocumentNativeSurfaceProps<K>
 
 function round_half(value: number): number {
     return Math.round(value * 2) / 2
@@ -71,28 +97,30 @@ function is_usable_rect(rect: UIKitRect, size_mode: UIKitSizeMode): boolean {
 }
 
 /**
- * Synchronizes a declarative UIKit hosted view with a native viewport `placement`,
- * an explicit manual `rect`, or a measured DOM anchor (`target_ref`), in `viewport`
- * or `document` space.
+ * Synchronizes a declarative UIKit hosted view:
+ * - `space: "viewport"`: native declarative `placement` resolved against `overlayView.bounds` & safe area.
+ * - `space: "document"`: DOM-anchored (`target_ref`) or explicit `rect` hosted in `webView.scrollView`.
  */
-export function useNativeSurface<K extends UIKitViewKind>({
-    id,
-    kind,
-    enabled,
-    space = "viewport",
-    target_ref,
-    rect,
-    placement,
-    size_mode = "exact",
-    anchor = "center",
-    style,
-    transition,
-    enter_transition,
-    exit_transition,
-    exit_style,
-    props,
-    on_event
-}: UseNativeSurfaceOptions<K>): void {
+export function useNativeSurface<K extends UIKitViewKind>(options: UseNativeSurfaceOptions<K>): void {
+    const {
+        id,
+        kind,
+        enabled,
+        space,
+        size_mode = "exact",
+        style,
+        transition,
+        enter_transition,
+        exit_transition,
+        exit_style,
+        props,
+        on_event
+    } = options
+    const placement = space === "viewport" ? options.placement : undefined
+    const target_ref = space === "document" ? options.target_ref : undefined
+    const rect = space === "document" ? options.rect : undefined
+    const anchor = space === "document" ? (options.anchor ?? "center") : "center"
+
     const active = enabled && ios_uikit.views.supports(kind)
 
     const on_event_ref = useRef(on_event)
@@ -110,9 +138,9 @@ export function useNativeSurface<K extends UIKitViewKind>({
         id,
         kind,
         space,
+        placement,
         target_ref,
         rect,
-        placement,
         size_mode,
         anchor,
         style,
@@ -139,31 +167,6 @@ export function useNativeSurface<K extends UIKitViewKind>({
 
     const dispatch_sync = useRef((use_transition: boolean) => {
         const cfg = latest_config_ref.current
-        const active_placement = cfg.space === "viewport" ? (cfg.placement ?? undefined) : undefined
-
-        let resolved_rect: UIKitRect | undefined
-        if (!active_placement) {
-            const raw_rect =
-                cfg.rect ?? (cfg.target_ref?.current ? ios_uikit.measure_rect(cfg.target_ref.current, cfg.space) : null)
-            if (!raw_rect) return
-            resolved_rect = normalize_rect(raw_rect)
-            if (!is_usable_rect(resolved_rect, cfg.size_mode)) return
-        }
-
-        const snapshot = JSON.stringify({
-            id: cfg.id,
-            kind: cfg.kind,
-            space: cfg.space,
-            rect: resolved_rect ?? null,
-            placement: active_placement ?? null,
-            size_mode: cfg.size_mode,
-            anchor: cfg.anchor,
-            style: cfg.style ?? null,
-            props: cfg.props
-        })
-        if (last_snapshot_ref.current === snapshot) return
-        last_snapshot_ref.current = snapshot
-
         const is_first_sync = !mounted_ref.current?.synced
         const resolved_transition = !use_transition
             ? undefined
@@ -171,18 +174,64 @@ export function useNativeSurface<K extends UIKitViewKind>({
               ? (cfg.enter_transition ?? undefined)
               : cfg.transition
 
-        const payload: UIKitViewSyncParams<K> = {
-            id: cfg.id,
-            kind: cfg.kind,
-            space: cfg.space,
-            rect: resolved_rect,
-            placement: active_placement,
-            size_mode: cfg.size_mode,
-            anchor: cfg.anchor,
-            style: cfg.style,
-            transition: resolved_transition,
-            props: cfg.props
+        let payload: UIKitViewSyncParams<K>
+        let snapshot: string
+
+        if (cfg.space === "viewport") {
+            if (!cfg.placement) return
+            snapshot = JSON.stringify({
+                id: cfg.id,
+                kind: cfg.kind,
+                space: cfg.space,
+                placement: cfg.placement,
+                size_mode: cfg.size_mode,
+                style: cfg.style ?? null,
+                props: cfg.props
+            })
+            if (last_snapshot_ref.current === snapshot) return
+            payload = {
+                id: cfg.id,
+                kind: cfg.kind,
+                space: "viewport",
+                placement: cfg.placement,
+                size_mode: cfg.size_mode,
+                style: cfg.style,
+                transition: resolved_transition,
+                props: cfg.props
+            }
+        } else {
+            const raw_rect =
+                cfg.rect ??
+                (cfg.target_ref?.current ? ios_uikit.measure_rect(cfg.target_ref.current, "document") : null)
+            if (!raw_rect) return
+            const resolved_rect = normalize_rect(raw_rect)
+            if (!is_usable_rect(resolved_rect, cfg.size_mode)) return
+
+            snapshot = JSON.stringify({
+                id: cfg.id,
+                kind: cfg.kind,
+                space: cfg.space,
+                rect: resolved_rect,
+                size_mode: cfg.size_mode,
+                anchor: cfg.anchor,
+                style: cfg.style ?? null,
+                props: cfg.props
+            })
+            if (last_snapshot_ref.current === snapshot) return
+            payload = {
+                id: cfg.id,
+                kind: cfg.kind,
+                space: "document",
+                rect: resolved_rect,
+                size_mode: cfg.size_mode,
+                anchor: cfg.anchor,
+                style: cfg.style,
+                transition: resolved_transition,
+                props: cfg.props
+            }
         }
+
+        last_snapshot_ref.current = snapshot
         latest_sync_ref.current = payload
         if (mounted_ref.current) {
             mounted_ref.current.synced = true
@@ -200,9 +249,9 @@ export function useNativeSurface<K extends UIKitViewKind>({
             id,
             kind,
             space,
+            placement,
             target_ref,
             rect,
-            placement,
             size_mode,
             anchor,
             style,
@@ -238,7 +287,7 @@ export function useNativeSurface<K extends UIKitViewKind>({
     }, [])
 
     useEffect(() => {
-        if (!active || placement != null || rect != null) return
+        if (!active || space !== "document" || rect != null) return
         const element = target_ref?.current
         if (!element) return
 
@@ -248,75 +297,77 @@ export function useNativeSurface<K extends UIKitViewKind>({
 
         const resize_observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resync_geometry) : null
         resize_observer?.observe(element)
-        if (space === "document" && typeof document !== "undefined") {
+        if (typeof document !== "undefined") {
             resize_observer?.observe(document.documentElement)
         }
 
-        window.addEventListener("resize", resync_geometry)
-        window.addEventListener("orientationchange", resync_geometry)
+        window.addEventListener("resize", resync_geometry, { passive: true })
+        window.addEventListener("orientationchange", resync_geometry, { passive: true })
 
         return () => {
             resize_observer?.disconnect()
             window.removeEventListener("resize", resync_geometry)
             window.removeEventListener("orientationchange", resync_geometry)
         }
-    }, [active, placement, rect, space, target_ref])
+    }, [active, rect, space, target_ref])
 }
 
 /**
- * Declarative wrapper that renders an invisible CSS layout anchor when the target
- * iOS UIKit view is available (or runs headless when a `placement` or explicit `rect`
- * is given), and falls back cleanly to web UI otherwise.
+ * Declarative UIKit surface wrapper:
+ * - `space="viewport"`: runs headless via native `placement`, falling back to `fallback` when unavailable.
+ * - `space="document"`: renders an invisible CSS layout anchor in the root document (or runs headless with `rect`),
+ *   falling back to `fallback ?? children` when unavailable.
  */
-function NativeSurface<K extends UIKitViewKind>({
-    id,
-    kind,
-    enabled = true,
-    space = "viewport",
-    rect,
-    placement,
-    size_mode = "exact",
-    anchor = "center",
-    style,
-    transition,
-    enter_transition,
-    exit_transition,
-    exit_style,
-    props,
-    on_event,
-    className,
-    anchor_style,
-    children,
-    fallback
-}: NativeSurfaceProps<K>) {
+function NativeSurface<K extends UIKitViewKind>(props: NativeSurfaceProps<K>) {
     const anchor_ref = useRef<HTMLDivElement | null>(null)
-    const is_native_active = enabled && ios_uikit.views.supports(kind)
-    const is_headless = placement != null || rect != null
+    const enabled = props.enabled ?? true
+    const is_native_active = enabled && ios_uikit.views.supports(props.kind)
 
-    useNativeSurface({
-        id,
-        kind,
-        enabled: is_native_active,
-        space,
-        target_ref: is_headless ? undefined : anchor_ref,
-        rect,
-        placement,
-        size_mode,
-        anchor,
-        style,
-        transition,
-        enter_transition,
-        exit_transition,
-        exit_style,
-        props,
-        on_event
-    })
+    useNativeSurface(
+        props.space === "viewport"
+            ? {
+                  id: props.id,
+                  kind: props.kind,
+                  enabled: is_native_active,
+                  space: "viewport",
+                  placement: props.placement,
+                  size_mode: props.size_mode,
+                  style: props.style,
+                  transition: props.transition,
+                  enter_transition: props.enter_transition,
+                  exit_transition: props.exit_transition,
+                  exit_style: props.exit_style,
+                  props: props.props,
+                  on_event: props.on_event
+              }
+            : {
+                  id: props.id,
+                  kind: props.kind,
+                  enabled: is_native_active,
+                  space: "document",
+                  target_ref: props.rect != null ? undefined : anchor_ref,
+                  rect: props.rect,
+                  size_mode: props.size_mode,
+                  anchor: props.anchor,
+                  style: props.style,
+                  transition: props.transition,
+                  enter_transition: props.enter_transition,
+                  exit_transition: props.exit_transition,
+                  exit_style: props.exit_style,
+                  props: props.props,
+                  on_event: props.on_event
+              }
+    )
 
-    if (!is_native_active) {
-        return <>{fallback !== undefined ? fallback : children}</>
+    if (props.space === "viewport") {
+        return is_native_active ? null : <>{props.fallback ?? null}</>
     }
 
-    if (is_headless) {
+    if (!is_native_active) {
+        return <>{props.fallback !== undefined ? props.fallback : props.children}</>
+    }
+
+    if (props.rect != null) {
         return null
     }
 
@@ -324,10 +375,10 @@ function NativeSurface<K extends UIKitViewKind>({
         <div
             ref={anchor_ref}
             aria-hidden="true"
-            style={anchor_style}
-            className={join_classes("invisible pointer-events-none select-none", className)}
+            style={props.anchor_style}
+            className={join_classes("invisible pointer-events-none select-none", props.className)}
         >
-            {children}
+            {props.children}
         </div>
     )
 }

@@ -286,18 +286,29 @@ export type UIKitViewEvent<K extends UIKitViewKind> = {
     }
 }[UIKitViewEventName<K>]
 
-export interface UIKitViewSyncParams<K extends UIKitViewKind = UIKitViewKind> {
+interface UIKitViewSyncBase<K extends UIKitViewKind> {
     id: string
     kind: K
-    space?: UIKitSpace
-    rect?: UIKitRect
-    placement?: UIKitViewportPlacement
     size_mode?: UIKitSizeMode
-    anchor?: UIKitAnchor
     style?: UIKitNodeStyle
     transition?: UIKitTransition
     props: UIKitViewProps<K>
 }
+
+export interface UIKitViewportViewSyncParams<K extends UIKitViewKind = UIKitViewKind> extends UIKitViewSyncBase<K> {
+    space: "viewport"
+    placement: UIKitViewportPlacement
+}
+
+export interface UIKitDocumentViewSyncParams<K extends UIKitViewKind = UIKitViewKind> extends UIKitViewSyncBase<K> {
+    space: "document"
+    rect: UIKitRect
+    anchor?: UIKitAnchor
+}
+
+export type UIKitViewSyncParams<K extends UIKitViewKind = UIKitViewKind> =
+    | UIKitViewportViewSyncParams<K>
+    | UIKitDocumentViewSyncParams<K>
 
 export interface UIKitViewRemoveParams {
     id: string

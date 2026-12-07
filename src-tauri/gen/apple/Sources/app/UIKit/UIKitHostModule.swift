@@ -5,6 +5,8 @@ import WebKit
 /// Touches on empty background pass straight through to the underlying WKWebView.
 private final class UIKitOverlayPassthroughView: UIView {
     var onLayoutChange: (() -> Void)?
+    private var lastBounds: CGRect = .zero
+    private var lastSafeAreaInsets: UIEdgeInsets = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -19,11 +21,18 @@ private final class UIKitOverlayPassthroughView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        onLayoutChange?()
+        notifyLayoutChangeIfNeeded()
     }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
+        notifyLayoutChangeIfNeeded()
+    }
+
+    private func notifyLayoutChangeIfNeeded() {
+        guard bounds != lastBounds || safeAreaInsets != lastSafeAreaInsets else { return }
+        lastBounds = bounds
+        lastSafeAreaInsets = safeAreaInsets
         onLayoutChange?()
     }
 
@@ -38,13 +47,26 @@ private struct UIKitNodeAppearance: Equatable {
     let transform: UIKitTransformSpec
 }
 
+private enum ManagedUIKitGeometry: Equatable {
+    case viewport(UIKitViewportPlacementSpec)
+    case document(rect: CGRect, anchor: UIKitAnchor)
+
+    var space: UIKitSpace {
+        switch self {
+        case .viewport:
+            return .viewport
+        case .document:
+            return .document
+        }
+    }
+}
+
 private final class ManagedUIKitNode {
     let id: String
     let kind: String
     let instance: any UIKitHostedWidgetInstance
-    var space: UIKitSpace
+    var geometry: ManagedUIKitGeometry
     var sizeMode: UIKitSizeMode = .exact
-    var placement: UIKitViewportPlacementSpec?
     var zIndex: CGFloat = 0
     var animator: UIViewPropertyAnimator?
     var startAlpha: CGFloat = 1
@@ -55,10 +77,12 @@ private final class ManagedUIKitNode {
     var removalToken: UInt64 = 0
     var isRemoving = false
 
-    init(id: String, kind: String, space: UIKitSpace, instance: any UIKitHostedWidgetInstance) {
+    var space: UIKitSpace { geometry.space }
+
+    init(id: String, kind: String, geometry: ManagedUIKitGeometry, instance: any UIKitHostedWidgetInstance) {
         self.id = id
         self.kind = kind
-        self.space = space
+        self.geometry = geometry
         self.instance = instance
     }
 }
@@ -226,14 +250,21 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         }
 
         let space = UIKitCodec.parseSpace(payload["space"])
-        let rect = UIKitCodec.parseRect(payload["rect"])
-        let placement = space == .viewport ? UIKitCodec.parseViewportPlacement(payload["placement"]) : nil
-        guard rect != nil || placement != nil else {
-            return ("INVALID_PAYLOAD", "Missing rect or viewport placement for uikit.sync")
+        let geometry: ManagedUIKitGeometry
+        switch space {
+        case .viewport:
+            guard let placement = UIKitCodec.parseViewportPlacement(payload["placement"]) else {
+                return ("INVALID_PAYLOAD", "Missing viewport placement for uikit.sync")
+            }
+            geometry = .viewport(placement)
+        case .document:
+            guard let rect = UIKitCodec.parseRect(payload["rect"]) else {
+                return ("INVALID_PAYLOAD", "Missing or invalid document rect for uikit.sync")
+            }
+            geometry = .document(rect: rect, anchor: UIKitCodec.parseAnchor(payload["anchor"]))
         }
 
         let sizeMode = UIKitCodec.parseSizeMode(payload["size_mode"])
-        let anchor = UIKitCodec.parseAnchor(payload["anchor"])
         let style = UIKitCodec.parseNodeStyle(payload["style"])
         let transition = UIKitCodec.parseTransition(payload["transition"])
         let props = payload["props"] as? [String: Any] ?? [:]
@@ -255,7 +286,6 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
                 existing.isRemoving = false
             }
             if existing.space != space {
-                existing.space = space
                 existing.targetFrame = nil
                 existing.targetClipRect = nil
                 existing.instance.view.removeFromSuperview()
@@ -284,7 +314,7 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
             view.translatesAutoresizingMaskIntoConstraints = true
             container.addSubview(view)
 
-            node = ManagedUIKitNode(id: id, kind: kind, space: space, instance: instance)
+            node = ManagedUIKitNode(id: id, kind: kind, geometry: geometry, instance: instance)
             nodes[id] = node
             isNewlyCreated = true
             wasRemoving = false
@@ -292,15 +322,13 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
 
         // Apply widget-specific props first so intrinsicContentSize reflects latest content.
         node.instance.apply(props: props)
+        node.geometry = geometry
         node.sizeMode = sizeMode
-        node.placement = placement
 
         let view = node.instance.view
         let targetFrame = resolveNodeFrame(
-            rect: rect,
-            placement: placement,
+            geometry: geometry,
             sizeMode: sizeMode,
-            anchor: anchor,
             in: container,
             for: node
         )
@@ -511,13 +539,11 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
 
     private func relayoutPlacementNodes() {
         guard let overlayView else { return }
-        for node in nodes.values where node.space == .viewport {
-            guard let placement = node.placement else { continue }
+        for node in nodes.values {
+            guard case .viewport = node.geometry else { continue }
             let frame = resolveNodeFrame(
-                rect: nil,
-                placement: placement,
+                geometry: node.geometry,
                 sizeMode: node.sizeMode,
-                anchor: placement.anchor,
                 in: overlayView,
                 for: node
             )
@@ -526,10 +552,8 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
     }
 
     private func resolveNodeFrame(
-        rect: CGRect?,
-        placement: UIKitViewportPlacementSpec?,
+        geometry: ManagedUIKitGeometry,
         sizeMode: UIKitSizeMode,
-        anchor: UIKitAnchor,
         in container: UIView,
         for node: ManagedUIKitNode
     ) -> CGRect {
@@ -537,7 +561,8 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
         let targetSize: CGSize
         let resolvedAnchor: UIKitAnchor
 
-        if let placement {
+        switch geometry {
+        case .viewport(let placement):
             let insetBounds = container.bounds.inset(by: placement.totalInsets(for: container.safeAreaInsets))
             containerRect = CGRect(
                 x: insetBounds.minX,
@@ -550,12 +575,10 @@ final class UIKitHostModule: NSObject, IOSBridgeModule {
                 height: placement.height ?? containerRect.height
             )
             resolvedAnchor = placement.anchor
-        } else if let rect {
+        case .document(let rect, let anchor):
             containerRect = rect
             targetSize = rect.size
             resolvedAnchor = anchor
-        } else {
-            return .zero
         }
 
         let visualRect = resolveVisualRect(

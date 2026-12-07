@@ -219,7 +219,11 @@ export function useMergedRef<T>(ref_a: Ref<T> | undefined, ref_b: Ref<T> | undef
 }
 
 export { useNativeSurface } from "./containers/NativeSurface"
-export type { UseNativeSurfaceOptions } from "./containers/NativeSurface"
+export type {
+    UseDocumentNativeSurfaceOptions,
+    UseNativeSurfaceOptions,
+    UseViewportNativeSurfaceOptions
+} from "./containers/NativeSurface"
 
 export function useEscapeKey(enabled: boolean, on_escape?: () => void): void {
     const on_escape_ref = useRef(on_escape)

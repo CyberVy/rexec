@@ -123,6 +123,8 @@ export type {
     UIKitViewProps,
     UIKitViewEventName,
     UIKitViewEvent,
+    UIKitViewportViewSyncParams,
+    UIKitDocumentViewSyncParams,
     UIKitViewSyncParams,
     UIKitViewRemoveParams,
     UIKitViewBatchOp,
