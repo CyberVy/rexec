@@ -3,6 +3,7 @@
 import { router } from "@/sw/infra/router"
 import { handle_fetch_for_static_resource, update_static_resource_cache } from "@/sw/infra/static_cache"
 import { SERVICE_WORKER_API_PATH, type ServiceWorkerApiRequestEnvelope } from "@/infra/service_worker"
+import { is_dev } from "@/infra/version"
 import { HUB_ROUTES } from "@core/protocol"
 
 const sw = self as unknown as ServiceWorkerGlobalScope
@@ -98,5 +99,7 @@ router.intercept((request, url) => {
 
 router.listen()
 
-sw.addEventListener("install", () => sw.skipWaiting())
+if (is_dev) {
+    sw.addEventListener("install", () => sw.skipWaiting())
+}
 sw.addEventListener("activate", (event) => event.waitUntil(sw.clients.claim()))
