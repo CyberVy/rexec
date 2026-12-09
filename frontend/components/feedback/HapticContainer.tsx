@@ -24,6 +24,22 @@ export function trigger_non_ios_haptic() {
     vibrate()
 }
 
+/**
+ * Click-triggered haptic wrapper.
+ *
+ * iOS Safari / WebKit constraints:
+ * - Haptics fire only via native `<label>` activation of `<input switch>` on the synthesized
+ *   `click` event, which arrives asynchronously (~50ms after `pointerup`/`touchend`) and is
+ *   not synthesized for long-press, multi-touch, or drag/pointer-capture gestures.
+ * - Between `pointerdown`/`touchstart` and `click`, revealing hidden interactive DOM
+ *   (`display: none` -> visible, triggering WebKit's `ContentChangeObserver`), changing scroll
+ *   position (`window.scrollTo`), or mutating `disabled`, `pointer-events`, or target visibility
+ *   can cause WebKit to cancel the synthesized `click` and skip haptics. Pure visual press
+ *   feedback (`transform`, color) is safe.
+ * - Because the wrapper uses `display: contents`, at least one descendant inside `children`
+ *   must accept pointer hits (not `pointer-events: none`) to route `click` through `<label>`.
+ * - Only use on click-driven controls that commit state/navigation side effects in `onClick`.
+ */
 function HapticContainer({ children, disabled }: HapticContainerProps) {
     if (IS_IOS_DEVICE) {
         return (
