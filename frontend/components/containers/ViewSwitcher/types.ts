@@ -101,5 +101,5 @@ export interface ViewSwitcherToolbarProps<T extends string> {
     visible: boolean
     interactive: boolean
     active_color: ResolvedToolbarColor | null
-    on_view_select: (view_id: T) => void
+    on_view_select: (view_id: T) => boolean
 }

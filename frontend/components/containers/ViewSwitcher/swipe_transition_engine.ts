@@ -4,14 +4,16 @@ import { view_switcher_controller } from "./ViewSwitcherController"
 import type { View } from "./types"
 
 const RELEASE_TRANSITION_CSS = "transform 300ms cubic-bezier(0.4, 0, 0.2, 1)"
-const OVERSCROLL_TOLERANCE_PX = 2
 const COMMIT_SYNC_FRAMES = 3
 
 export { RELEASE_TRANSITION_CSS }
 
-export function is_in_overscroll(): boolean {
-    const max_scroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-    return window.scrollY < -OVERSCROLL_TOLERANCE_PX || window.scrollY > max_scroll + OVERSCROLL_TOLERANCE_PX
+function get_max_scroll_y(): number {
+    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+}
+
+function clamp_scroll_y(scroll_y: number): number {
+    return Math.max(0, Math.min(get_max_scroll_y(), scroll_y))
 }
 
 /**
@@ -287,7 +289,7 @@ export class SwipeTransitionEngine<T extends string> {
 
     public record_scroll(view_id: T, remember_scroll: boolean): void {
         if (!remember_scroll) return
-        this.scroll_positions.set(view_id, window.scrollY)
+        this.scroll_positions.set(view_id, clamp_scroll_y(window.scrollY))
     }
 
     public get_restore_scroll_y(view_id: T, remember_scroll: boolean): number {
@@ -301,8 +303,7 @@ export class SwipeTransitionEngine<T extends string> {
         const swipe_gesture = create_swipe_gesture({
             enabled: (direction) => {
                 if (this.state.phase !== "idle" || shared_scroll_barrier.is_active()) return false
-                if (view_switcher_controller.is_transition_locked()) return false
-                if (is_in_overscroll()) return false
+                if (!view_switcher_controller.can_switch()) return false
                 if (is_virtual_keyboard_open()) return false
 
                 const { views, active_view_id } = this.host.get_snapshot()
@@ -417,7 +418,7 @@ export class SwipeTransitionEngine<T extends string> {
         // Single synchronous read pass before ANY DOM writes
         const active_scroll_y = window.scrollY
         if (resolve_remember_scroll(active_view, keep_alive_default, remember_scroll_default)) {
-            this.scroll_positions.set(active_view.id, active_scroll_y)
+            this.scroll_positions.set(active_view.id, clamp_scroll_y(active_scroll_y))
         }
 
         const active_rect = active_el.getBoundingClientRect()

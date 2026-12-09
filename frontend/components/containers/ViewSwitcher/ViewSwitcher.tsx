@@ -15,11 +15,10 @@ import { flushSync } from "react-dom"
 import type { ReactNode } from "react"
 import { useController, useMergedRef } from "../../hooks"
 import { join_classes } from "../../utils"
-import { INITIAL_VIEW_SWITCHER_STATE, resolve_host_status, view_switcher_controller } from "./ViewSwitcherController"
+import { resolve_host_status, view_switcher_controller } from "./ViewSwitcherController"
 import { ViewSwitcherToolbarHost } from "./ViewSwitcherToolbar"
-import { SwipeTransitionEngine, is_in_overscroll, resolve_remember_scroll } from "./swipe_transition_engine"
+import { SwipeTransitionEngine, resolve_remember_scroll } from "./swipe_transition_engine"
 import type { SwitchViewEventDetail, ViewSwitcherProps } from "./types"
-import styles from "./ViewSwitcher.module.css"
 
 interface HostContextValue {
     switcher_id: string | null
@@ -51,11 +50,11 @@ function RootOverscrollLock({
     host_view_id: string | null
     overscroll_enabled: boolean
 }) {
-    const controller_state = useController(view_switcher_controller, {
+    const is_host_visible = useController(view_switcher_controller, {
         events: "change",
-        server_snapshot: INITIAL_VIEW_SWITCHER_STATE
+        selector: (state) => resolve_host_status(state, host_switcher_id, host_view_id).is_host_visible,
+        server_snapshot: true
     })
-    const { is_host_visible } = resolve_host_status(controller_state, host_switcher_id, host_view_id)
     const disabled = is_host_visible && !overscroll_enabled
 
     useEffect(() => {
@@ -246,8 +245,7 @@ export function ViewSwitcher<T extends string = string>({
     const switch_view_instant = useCallback(
         (target_view_id: T, block_on_overscroll: boolean): boolean => {
             const engine = get_engine()
-            if (engine.is_busy() || view_switcher_controller.is_transition_locked()) return false
-            if (block_on_overscroll && is_in_overscroll()) return false
+            if (engine.is_busy() || !view_switcher_controller.can_switch(block_on_overscroll)) return false
 
             const latest = latest_props_ref.current
             if (target_view_id === latest.current_active_view_id) return false
@@ -331,7 +329,7 @@ export function ViewSwitcher<T extends string = string>({
             })}
 
             {/* Spacer held by SwipeTransitionEngine during Step 3-5 to prevent document height collapse */}
-            <div ref={spacer_element_ref} className={styles.spacer} aria-hidden="true" />
+            <div ref={spacer_element_ref} className="hidden w-full" aria-hidden="true" />
 
             <RootOverscrollLock
                 switcher_id={switcher_instance_id}
@@ -388,7 +386,11 @@ function ViewSwitcherPanel<T extends string>({
 
     return (
         <ViewSwitcherHostContext value={host_context}>
-            <div ref={attach_panel_ref} data-active={is_active ? "true" : "false"} className={styles.panel}>
+            <div
+                ref={attach_panel_ref}
+                data-active={is_active ? "true" : "false"}
+                className="block w-full data-[active=false]:not-data-[transition-visible=true]:hidden"
+            >
                 {children}
             </div>
         </ViewSwitcherHostContext>

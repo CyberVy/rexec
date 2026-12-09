@@ -8,6 +8,14 @@ import type {
 } from "./types"
 
 const GLOBAL_COLOR_SCOPE = "*"
+const OVERSCROLL_TOLERANCE_PX = 2
+
+function is_in_overscroll(): boolean {
+    if (typeof window === "undefined" || typeof document === "undefined") return false
+    const scroll_y = window.scrollY
+    const max_scroll_y = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    return scroll_y < -OVERSCROLL_TOLERANCE_PX || scroll_y > max_scroll_y + OVERSCROLL_TOLERANCE_PX
+}
 
 export const INITIAL_VIEW_SWITCHER_STATE: ViewSwitcherControllerState = {
     instances: {},
@@ -39,6 +47,20 @@ function are_colors_equal(a: ResolvedToolbarColor | undefined, b: ResolvedToolba
     return a.light === b.light && a.dark === b.dark
 }
 
+export function resolve_toolbar_color_override(
+    state: Readonly<ViewSwitcherControllerState>,
+    switcher_id: string,
+    view_id: string
+): ResolvedToolbarColor | null {
+    return (
+        state.view_active_color_overrides[view_color_key(view_id, switcher_id)] ??
+        state.view_active_color_overrides[view_color_key(view_id)] ??
+        state.active_color_overrides[switcher_id] ??
+        state.active_color_overrides[GLOBAL_COLOR_SCOPE] ??
+        null
+    )
+}
+
 export function resolve_toolbar_active_color(
     state: Readonly<ViewSwitcherControllerState>,
     switcher_id: string,
@@ -47,10 +69,7 @@ export function resolve_toolbar_active_color(
     toolbar_default?: ToolbarColor
 ): ResolvedToolbarColor | null {
     return (
-        state.view_active_color_overrides[view_color_key(view_id, switcher_id)] ??
-        state.view_active_color_overrides[view_color_key(view_id)] ??
-        state.active_color_overrides[switcher_id] ??
-        state.active_color_overrides[GLOBAL_COLOR_SCOPE] ??
+        resolve_toolbar_color_override(state, switcher_id, view_id) ??
         normalize_toolbar_color(view_default) ??
         normalize_toolbar_color(toolbar_default) ??
         null
@@ -163,6 +182,12 @@ class ViewSwitcherController extends BaseController<ViewSwitcherControllerState,
 
     public is_transition_locked(exclude_id?: string): boolean {
         return this.transition_lock_id !== null && this.transition_lock_id !== exclude_id
+    }
+
+    public can_switch(block_on_overscroll = true): boolean {
+        if (this.is_transition_locked()) return false
+        if (block_on_overscroll && is_in_overscroll()) return false
+        return true
     }
 
     public claim_transition(id: string): boolean {
