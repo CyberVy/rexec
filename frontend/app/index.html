@@ -24,13 +24,80 @@
                     background-color: #000000;
                 }
             }
+            .boot-spinner {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                pointer-events: none;
+                opacity: 0;
+                animation: boot_fade_in 0.25s ease-out 0.5s forwards;
+            }
+            .boot-spinner-icon {
+                position: relative;
+                width: 28px;
+                height: 28px;
+                color: rgba(0, 0, 0, 0.55);
+            }
+            @media (prefers-color-scheme: dark) {
+                .boot-spinner-icon {
+                    color: rgba(255, 255, 255, 0.7);
+                }
+            }
+            .boot-spinner-icon span {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: 2.5px;
+                height: 7.5px;
+                margin-left: -1.25px;
+                margin-top: -3.75px;
+                border-radius: 9999px;
+                background-color: currentColor;
+                transform: rotate(calc(var(--i) * 30deg)) translateY(-9.5px);
+                animation: boot_spoke 1s linear calc((var(--i) - 12) / 12 * 1s) infinite;
+            }
+            @keyframes boot_fade_in {
+                from {
+                    opacity: 0;
+                }
+                to {
+                    opacity: 1;
+                }
+            }
+            @keyframes boot_spoke {
+                0% {
+                    opacity: 0.9;
+                }
+                100% {
+                    opacity: 0.15;
+                }
+            }
         </style>
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" href="/favicon.ico" sizes="256x256" type="image/x-icon" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     </head>
     <body class="antialiased">
-        <div id="root"></div>
+        <div id="root">
+            <div class="boot-spinner" aria-hidden="true">
+                <div class="boot-spinner-icon">
+                    <span style="--i: 0"></span>
+                    <span style="--i: 1"></span>
+                    <span style="--i: 2"></span>
+                    <span style="--i: 3"></span>
+                    <span style="--i: 4"></span>
+                    <span style="--i: 5"></span>
+                    <span style="--i: 6"></span>
+                    <span style="--i: 7"></span>
+                    <span style="--i: 8"></span>
+                    <span style="--i: 9"></span>
+                    <span style="--i: 10"></span>
+                    <span style="--i: 11"></span>
+                </div>
+            </div>
+        </div>
         <script type="module" src="./main.tsx"></script>
     </body>
 </html>
