@@ -29,7 +29,9 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                             Terminal Sessions
                         </Text>
                         <Badge tone="subtle" shape="pill" mono className="border border-ui-border px-2 text-[11px]">
-                            {pty_state.sessions.length} Available
+                            {pty_state.is_listing && pty_state.sessions.length === 0
+                                ? "Checking..."
+                                : `${pty_state.sessions.length} Available`}
                         </Badge>
                     </div>
                     <div className="flex items-center gap-2">
@@ -60,7 +62,9 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                 {/* List */}
                 <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
                     <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-4 space-y-2.5 font-mono text-xs">
-                        {pty_state.sessions.length === 0 ? (
+                        {pty_state.is_listing && pty_state.sessions.length === 0 ? (
+                            <EmptyState title="Checking remote sessions..." glow className="font-mono" />
+                        ) : pty_state.sessions.length === 0 ? (
                             <EmptyState
                                 title="No active or detached sessions on remote agent."
                                 className="rounded-xl border border-dashed border-ui-border font-mono"

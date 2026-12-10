@@ -1,6 +1,6 @@
 "use client"
 
-import { Play } from "lucide-react"
+import { Loader2, Play } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Button, ListRow, SectionHeader, Text, view_switcher_controller } from "@/components"
@@ -30,6 +30,7 @@ export function TerminalView() {
 
     const is_connected = pty_state.status === "connected"
     const detached_sessions = pty_state.sessions.filter((s) => s.status === "detached")
+    const is_checking_sessions = session_state.agent_online && pty_state.is_listing && detached_sessions.length === 0
 
     const handle_open_sessions_modal = useCallback(() => {
         void pty_controller.refresh_sessions()
@@ -76,10 +77,6 @@ export function TerminalView() {
 
                 {pty_state.status === "disconnected" && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center bg-ui-surface-sheet backdrop-blur-xs gap-3.5 z-10 p-4">
-                        <Text as="div" variant="body" weight="medium" mono>
-                            Interactive Remote Terminal (PTY)
-                        </Text>
-
                         {detached_sessions.length > 0 ? (
                             <div className="flex flex-col items-center gap-2.5 max-w-sm w-full">
                                 <SectionHeader
@@ -137,6 +134,24 @@ export function TerminalView() {
                                         New Shell Session
                                     </Button>
                                 </div>
+                            </div>
+                        ) : is_checking_sessions ? (
+                            <div className="flex flex-col items-center gap-2.5">
+                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ui-border bg-ui-fill-subtle text-ui-label-secondary font-mono">
+                                    <Loader2 className="size-3.5 animate-spin shrink-0" />
+                                    <Text variant="caption" weight="medium" tone="inherit" mono>
+                                        Checking Remote Sessions...
+                                    </Text>
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    shape="none"
+                                    onClick={handle_connect}
+                                    className="rounded-lg font-mono"
+                                >
+                                    New Shell Session
+                                </Button>
                             </div>
                         ) : (
                             <Button

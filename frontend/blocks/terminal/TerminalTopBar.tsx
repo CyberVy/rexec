@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, Play, Trash2, Keyboard, Folder, Copy, Check, MoreHorizontal, Power } from "lucide-react"
+import { ChevronDown, Loader2, Play, Trash2, Keyboard, Folder, Copy, Check, MoreHorizontal, Power } from "lucide-react"
 import { useState } from "react"
 import { useController } from "@/components/hooks"
 import { Button, Menu, Popover, Text } from "@/components"
@@ -72,7 +72,9 @@ export function TerminalTopBar({
                     title={
                         pty_state.session_id
                             ? `Status: ${pty_state.status} • Session: ${pty_state.session_id}`
-                            : `Status: ${pty_state.status} • ${pty_state.sessions.length} sessions`
+                            : pty_state.is_listing && pty_state.sessions.length === 0
+                              ? `Status: ${pty_state.status} • Checking sessions...`
+                              : `Status: ${pty_state.status} • ${pty_state.sessions.length} sessions`
                     }
                     className="h-7 px-2 rounded-md text-[11px] shrink-0 text-ui-label-secondary hover:text-ui-label-strong"
                 >
@@ -91,9 +93,15 @@ export function TerminalTopBar({
                                 ? "Connecting"
                                 : pty_state.session_id
                                   ? pty_state.session_id.slice(0, 6)
-                                  : `Sessions (${pty_state.sessions.length})`}
+                                  : pty_state.is_listing && pty_state.sessions.length === 0
+                                    ? "Sessions (...)"
+                                    : `Sessions (${pty_state.sessions.length})`}
                         </Text>
-                        <ChevronDown className="size-3 shrink-0 text-ui-label-tertiary" />
+                        {pty_state.is_listing && !pty_state.session_id && pty_state.status !== "connecting" ? (
+                            <Loader2 className="size-3 shrink-0 animate-spin text-ui-label-tertiary" />
+                        ) : (
+                            <ChevronDown className="size-3 shrink-0 text-ui-label-tertiary" />
+                        )}
                     </span>
                 </Button>
 
