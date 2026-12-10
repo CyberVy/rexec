@@ -1,6 +1,6 @@
 import * as net from "node:net"
 import * as vscode from "vscode"
-import { RexecCaller, type ForwardTunnelClient } from "@core/caller"
+import { RexecCaller, type ForwardTunnelClient } from "@caller/sdk"
 import type { PortForwardInfo } from "./types"
 
 interface ManagedTunnel {

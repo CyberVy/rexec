@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process"
 import net from "node:net"
 import path from "node:path"
-import { RexecCaller } from "@core/caller"
-import { parse_cli_args } from "@core/caller/terminal/args"
-import { run_tty } from "@core/caller/terminal/tty"
+import { RexecCaller } from "@caller/sdk"
+import { parse_cli_args } from "@caller/cli/args"
+import { run_tty } from "@caller/cli/tty"
 import { CLI_BIN, DEBUG_TOKEN, read_debug_config, record_history, repo_root } from "./helpers"
 
 interface ActiveSocketHandle {
@@ -467,8 +467,8 @@ async function run(): Promise<void> {
         console.log("[test:tty] Checking run_tty auto-reconnect with incremental resume...")
         const tsx_bin = path.join(repo_root, "node_modules", ".bin", "tsx")
         const reconnect_script = `
-            import { RexecCaller } from "./core/caller"
-            import { run_tty } from "./core/caller/terminal/tty"
+            import { RexecCaller } from "./caller/sdk"
+            import { run_tty } from "./caller/cli/tty"
             const caller = new RexecCaller({ hub_url: ${JSON.stringify(config.hub_url)}, token: ${JSON.stringify(DEBUG_TOKEN)} })
             const hub_port = Number(new URL(${JSON.stringify(config.hub_url)}).port || 80)
             let dropped = false

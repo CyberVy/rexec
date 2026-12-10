@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run build:agent
-          npm run build:caller-terminal
+          npm run build:caller-cli
           npm run build:vscode
           npm run build:installers
           log="$RUNNER_TEMP/debug-serve.log"

@@ -1,7 +1,7 @@
 import { BaseController } from "@/infra/base_controller"
 import { LocalStorageMap } from "@/infra/storage/kv"
 import { consola } from "consola"
-import { RexecCaller, type HubChannelHealth, type HubStatus } from "@core/caller/core"
+import { RexecCaller, type HubChannelHealth, type HubStatus } from "@caller/sdk"
 
 const logger = consola.withTag("SessionController")
 

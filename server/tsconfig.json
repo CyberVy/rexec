@@ -15,8 +15,7 @@
         "allowImportingTsExtensions": true,
         "incremental": true,
         "paths": {
-            "@/*": ["../*"],
-            "@core/*": ["../*"]
+            "@core/*": ["../core/*"]
         }
     },
     "include": ["./**/*.ts", "./**/*.mts"]

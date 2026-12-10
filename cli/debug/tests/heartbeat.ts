@@ -156,7 +156,7 @@ async function listen_peer(mode: PeerMode): Promise<{ peer: Peer; port: number }
 function spawn_agent(port: number, env: Record<string, string>): ChildProcess {
     return spawn(
         tsx_bin,
-        ["core/agent/index.ts", "--hub", `http://127.0.0.1:${port}`, "--token", "heartbeat-token", "--node-id", "hb"],
+        ["agent/index.ts", "--hub", `http://127.0.0.1:${port}`, "--token", "heartbeat-token", "--node-id", "hb"],
         {
             cwd: repo_root,
             env: { ...process.env, ...env },

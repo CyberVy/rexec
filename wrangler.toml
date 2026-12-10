@@ -1,5 +1,5 @@
 name = "rexec"
-main = "core/server/index.ts"
+main = "server/index.ts"
 compatibility_date = "2025-10-12"
 workers_dev = true
 preview_urls = true

@@ -1,5 +1,5 @@
 import net from "node:net"
-import type { RexecCaller } from "@core/caller"
+import type { RexecCaller } from "../sdk"
 import { format_bytes } from "./ui"
 
 export interface ForwardOptions {

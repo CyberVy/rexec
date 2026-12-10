@@ -1,7 +1,7 @@
 import { Terminal } from "@xterm/xterm"
 import { BaseController } from "@/infra/base_controller"
 import { consola } from "consola"
-import { type PtyConnection, type PtySessionInfo } from "@core/caller/core"
+import { type PtyConnection, type PtySessionInfo } from "@caller/sdk"
 import {
     DARK_TERMINAL_THEME,
     LIGHT_TERMINAL_THEME,

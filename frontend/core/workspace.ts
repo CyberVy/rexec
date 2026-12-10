@@ -1,4 +1,4 @@
-import type { RexecCaller } from "@core/caller/core"
+import type { RexecCaller } from "@caller/sdk"
 
 export interface WorkspaceEntry {
     name: string

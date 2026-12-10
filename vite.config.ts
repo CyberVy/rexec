@@ -174,7 +174,8 @@ export default defineConfig({
     resolve: {
         alias: {
             "@": path.resolve(import.meta.dirname, "./frontend"),
-            "@core": path.resolve(import.meta.dirname, "./core")
+            "@core": path.resolve(import.meta.dirname, "./core"),
+            "@caller": path.resolve(import.meta.dirname, "./caller")
         }
     },
     server: {

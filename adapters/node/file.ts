@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { Readable } from "node:stream"
-import type { FileSink, FileSource } from "../types"
+import type { FileSink, FileSource } from "@core/file"
 
 /**
  * Creates a readable file/directory source from a local path on Node.js runtime.

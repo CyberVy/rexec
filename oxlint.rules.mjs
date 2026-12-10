@@ -147,7 +147,9 @@ const layeringRestrictionsRule = {
             noUiInNonUi:
                 "Layering violation: Non-UI file '{{file}}' must not import UI-related directory '{{imported}}'.",
             noCoreInInfra: "Layering violation: infra must not depend on core.",
-            noFrontendInCore: "Layering violation: core must not depend on frontend."
+            noNodeBuiltinInUniversal:
+                "Layering violation: universal module '{{file}}' must not import Node.js built-in '{{imported}}'.",
+            noForbiddenLayerImport: "Layering violation: '{{file}}' must not import from '{{imported}}'."
         }
     },
     create(context) {
@@ -163,12 +165,20 @@ const layeringRestrictionsRule = {
         const isUiFile = UI_DIRS.some((dir) => is_in_directory(relativeFile, dir))
 
         function get_resolved_import(importPath) {
+            if (importPath.startsWith("@caller/")) {
+                return importPath.replace("@caller/", "caller/")
+            }
             if (importPath.startsWith("@core/")) {
                 return importPath.replace("@core/", "core/")
             }
+            if (importPath.startsWith("@adapters/")) {
+                return importPath.replace("@adapters/", "adapters/")
+            }
+            if (importPath.startsWith("@agent/")) {
+                return importPath.replace("@agent/", "agent/")
+            }
             if (importPath.startsWith("@/")) {
-                const prefix = relativeFile.startsWith("frontend/") ? "frontend/" : "core/"
-                return importPath.replace("@/", prefix)
+                return importPath.replace("@/", "frontend/")
             }
             if (importPath.startsWith(".") || importPath.startsWith("/")) {
                 const dirname = path.dirname(filename)
@@ -191,24 +201,111 @@ const layeringRestrictionsRule = {
 
         function check_import(node, importSource) {
             if (!importSource || typeof importSource !== "string") return
+
+            // 0a. Universal layers (core/, caller/sdk/) must NEVER import Node.js built-ins
+            if (
+                importSource.startsWith("node:") &&
+                (is_in_directory(relativeFile, "core") || is_in_directory(relativeFile, "caller/sdk"))
+            ) {
+                context.report({
+                    node,
+                    messageId: "noNodeBuiltinInUniversal",
+                    data: {
+                        file: relativeFile,
+                        imported: importSource
+                    }
+                })
+                return
+            }
+
             // Skip 3rd party libraries directly
             if (
                 !importSource.startsWith(".") &&
                 !importSource.startsWith("/") &&
                 !importSource.startsWith("@/") &&
-                !importSource.startsWith("@core/")
+                !importSource.startsWith("@core/") &&
+                !importSource.startsWith("@adapters/") &&
+                !importSource.startsWith("@agent/") &&
+                !importSource.startsWith("@caller/")
             ) {
                 return
             }
 
             const resolved = get_resolved_import(importSource)
 
-            // 0. core/ must NEVER import anything from frontend/
-            if (is_in_directory(relativeFile, "core") && is_in_directory(resolved, "frontend")) {
+            const report_forbidden = () => {
                 context.report({
                     node,
-                    messageId: "noFrontendInCore"
+                    messageId: "noForbiddenLayerImport",
+                    data: {
+                        file: relativeFile,
+                        imported: importSource
+                    }
                 })
+            }
+
+            // 0b. Top-level runtime & shared layer isolation
+            if (is_in_directory(relativeFile, "core")) {
+                if (
+                    is_in_directory(resolved, "adapters") ||
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "caller") ||
+                    is_in_directory(resolved, "frontend") ||
+                    is_in_directory(resolved, "extensions")
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "adapters")) {
+                if (
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "caller") ||
+                    is_in_directory(resolved, "frontend") ||
+                    is_in_directory(resolved, "extensions")
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "server")) {
+                if (
+                    is_in_directory(resolved, "adapters/node") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "caller") ||
+                    is_in_directory(resolved, "frontend")
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "agent")) {
+                if (
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "caller") ||
+                    is_in_directory(resolved, "frontend")
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "caller")) {
+                if (
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "frontend")
+                ) {
+                    report_forbidden()
+                }
+                if (
+                    is_in_directory(relativeFile, "caller/sdk") &&
+                    (is_in_directory(resolved, "adapters/node") || is_in_directory(resolved, "caller/cli"))
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "frontend")) {
+                if (
+                    is_in_directory(resolved, "adapters/node") ||
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "caller/cli")
+                ) {
+                    report_forbidden()
+                }
             }
 
             // 1. Non-UI files must NEVER import modules from UI-related directories

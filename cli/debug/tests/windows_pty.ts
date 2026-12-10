@@ -2,7 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { PtyManager } from "@core/agent/pty_manager"
+import { PtyManager } from "@agent/pty_manager"
 import type { AgentToHubMessage } from "@core/protocol"
 import { decode_pty_frame } from "@core/transport"
 

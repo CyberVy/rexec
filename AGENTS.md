@@ -1,22 +1,23 @@
 ## Project Structure
 
-- `core/`: Core remote execution engine.
+- `core/`: Universal environment-agnostic shared engine primitives runnable in any JavaScript runtime (Browser, Cloudflare Workers, Node.js). Must NOT import `node:*` or runtime-specific modules.
     - `protocol.ts`: Shared protocol types and message envelopes across Server, Agent, and Caller.
     - `transport/`: Shared byte channel. WebSocket connection and binary frame envelope. Payloads stay opaque.
         - `framing.ts`: Channel domain binary packet multiplexing (Transfer 0x01, Forward 0x02, PTY 0x03).
         - `ws.ts`: WebSocket client channel (`WsClient`).
-    - `file/`: File & directory filesystem archiving and streaming.
-        - `types.ts`: Universal stream contracts (`FileSource`, `FileSink`, `ProgressInfo`).
-        - `adapters/node.ts`: Node.js filesystem and streaming `tar` packaging adapter (`create_node_source`, `create_node_sink`).
-    - `server/`: Cloudflare Workers & Durable Objects implementation (`RexecHub`).
-    - `agent/`: Remote worker node daemon running on target servers (Node.js).
-        - `task.ts`: Subprocess execution and lifecycle management (`TaskManager`).
-        - `forward_manager.ts`: Multiplexed TCP socket forwarding manager (`ForwardManager`).
-        - `transfer_manager.ts`: Multiplexed WebSocket transfer session management (`TransferManager`).
-        - `pty_manager.ts`: Remote pseudoterminal session manager (`PtyManager`).
-    - `caller/`: Calling client domain.
-        - `core/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_http`, `push_http`, `open_forward_tunnel`, `open_pty_session`).
-        - `terminal/`: Local command-line interface client for terminal users (`rexec`).
+    - `file/`: Universal file & directory streaming contracts (`FileSource`, `FileSink`, `ProgressInfo`).
+- `adapters/`: Runtime-specific shared adapters outside `core/`.
+    - `node/`: Node.js shared adapters used by both `agent/` and `caller/cli/`.
+        - `file.ts`: Node.js filesystem and streaming `tar` packaging adapter (`create_node_source`, `create_node_sink`).
+- `server/`: Cloudflare Workers & Durable Objects relay hub (`RexecHub`; isolated via `server/tsconfig.json`).
+- `agent/`: Remote worker node daemon running on target servers (Node.js, builds `dist/rexec-agent.mjs`).
+    - `task.ts`: Subprocess execution and lifecycle management (`TaskManager`).
+    - `forward_manager.ts`: Multiplexed TCP socket forwarding manager (`ForwardManager`).
+    - `transfer_manager.ts`: Multiplexed WebSocket transfer session management (`TransferManager`).
+    - `pty_manager.ts`: Remote pseudoterminal session manager (`PtyManager`).
+- `caller/`: Calling client domain (universal SDK + CLI entry).
+    - `sdk/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_http`, `push_http`, `open_forward_tunnel`, `open_pty_session`), consumed by `caller/cli/`, `frontend/`, and `extensions/vscode/`.
+    - `cli/`: Local command-line interface caller for terminal users (Node.js, builds `dist/rexec.mjs`).
 - `frontend/`: Application frontend GUI and Web UI (React, Vite, Tailwind; isolated via `frontend/tsconfig.json`).
     - `app/`: Application UI entry points and shells.
         - `index.html`: SPA HTML shell entry.
@@ -174,7 +175,7 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 - Variables, parameters, refs, and local state values: `snake_case` (e.g. `task_id`, `auth_token`, `current_session_id`).
 - Constants: `SCREAMING_SNAKE_CASE` for module-level immutable values / semantic constants; use `snake_case` for local values and function bindings.
 - Type imports: use `import type` when importing only types.
-- Path aliases: prefer `@/` for imports within `frontend/`, and `@core/` for imports from `core/`.
+- Path aliases: prefer `@/` for imports within `frontend/`, `@core/` for imports from `core/`, `@adapters/` for imports from `adapters/`, and `@caller/` for imports from `caller/`.
 - WebView injection scripts: entry point is `frontend/inject/index.ts`, bundled via Vite's `virtual:inject` plugin and registered at startup through native `set_runtime_inject_script`. Sub-modules under `frontend/inject/` may use `*.inject.ts` naming.
 - Type Definitions: Follow the proximity principle (define types close to where they are used). Avoid creating separate type files (like `types.ts` or `*.types.ts`) unless the type declarations are highly complex or repeatedly reused across multiple files.
 - Descriptive Naming: All variable, function, component, and file names must clearly reflect their purpose and responsibility. Use readable, self-explanatory names and strictly avoid generic, vague, or obscure names (e.g. prefer `is_sidebar_open` over `temp` or `flag`).
@@ -198,8 +199,9 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 
 ## Layering Rules
 
-- **Core Engine Isolation**: `core/` must NEVER import from `frontend/`.
-- **UI vs Non-UI Directories**: React UI components, UI-specific React hooks, and JSX rendered by the main application may exist only in `frontend/app/`, `frontend/blocks/`, and `frontend/components/`. All other directories under `frontend/` (such as `frontend/core/`, `frontend/infra/`, `frontend/inject/`, and `frontend/sw/`) as well as `core/` are Non-UI environments.
+- **Universal Core Isolation**: `core/` must remain 100% environment-agnostic — it must NEVER import `node:*` built-ins or anything from `adapters/`, `server/`, `agent/`, `caller/`, `frontend/`, or `extensions/`.
+- **Runtime & Endpoint Isolation**: `server/`, `agent/`, and `caller/` must NEVER import from each other or from `frontend/`. `caller/sdk/` must remain environment-agnostic (no `node:*`, `adapters/node/`, or `caller/cli/`). Non-Node environments (`server/`, `frontend/`) must NEVER import from `adapters/node/`.
+- **UI vs Non-UI Directories**: React UI components, UI-specific React hooks, and JSX rendered by the main application may exist only in `frontend/app/`, `frontend/blocks/`, and `frontend/components/`. All other directories under `frontend/` (such as `frontend/core/`, `frontend/infra/`, `frontend/inject/`, and `frontend/sw/`) as well as `core/`, `adapters/`, `server/`, `agent/`, and `caller/` are Non-UI environments.
 - **Non-UI Isolation**: Non-UI environments must NEVER import modules from `frontend/app/`, `frontend/blocks/`, or `frontend/components/`.
 - **Component Isolation**: `frontend/components/` must NEVER import from `frontend/app/`, `frontend/blocks/`, or `frontend/core/`. Keep business UI and domain dependencies out of reusable components.
 - **Infrastructure Isolation**: `frontend/infra/` must NEVER import from `frontend/core/`.

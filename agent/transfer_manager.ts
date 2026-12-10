@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import path from "node:path"
 import type { FileSink, FileSource } from "@core/file"
-import { create_node_sink, create_node_source } from "@core/file/adapters/node"
+import { create_node_sink, create_node_source } from "@adapters/node"
 import type {
     AgentToHubMessage,
     FilePullStartMessage,

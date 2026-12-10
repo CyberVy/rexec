@@ -1,4 +1,4 @@
-import type { AgentChannelName } from "../protocol"
+import type { AgentChannelName } from "@core/protocol"
 
 export interface Env {
     REXEC_HUB: DurableObjectNamespace
