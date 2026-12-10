@@ -2,128 +2,86 @@
 
 Ultra-lightweight edge-routed remote execution engine.
 
-`rexec` allows you to execute shell commands on any remote machine (GPU instances, cloud VMs, or containers) directly from your local terminal. Powered by Cloudflare Workers and Durable Objects, it routes traffic through the edge, eliminating the need for public IP addresses, inbound firewall rules, or complex reverse proxy setups.
+`rexec` lets you run shell commands on any remote machine (GPU instances, cloud VMs, or containers) directly from your local terminal. It routes traffic through Cloudflare's edge, so you don't need public IP addresses, inbound firewall rules, or a reverse proxy.
 
 ---
 
 ## Features
 
-- **Serverless Edge Relay**: Built on Cloudflare Workers and Durable Objects, providing global low-latency routing without maintaining self-hosted relays.
-- **Zero-Dependency Runtimes**: Both the remote worker agent and local terminal caller run on standard Node.js without any third-party npm dependencies.
-- **Three-Tier Architecture**:
-  - **Caller** (`rexec` CLI & universal `RexecCaller` SDK): Initiates command executions, file transfers, multiplexed PTY sessions, and TCP tunnels using 100% Web standard APIs.
-  - **Hub** (Cloudflare Worker & Durable Object): Edge routing and streaming relay between callers and worker nodes, featuring zero-parse `client_id` passthrough (`TunnelRelay`) for interactive PTY and port-forwarding channels.
-  - **Agent** (`rexec-agent`): Remote daemon running on target worker nodes that maintains **4 dedicated persistent WebSocket channels** (`pty`, `forward`, `exec`, `file`) grouped by a process-level `instance_id` to eliminate head-of-line blocking across domains.
-- **Real-Time Streaming & Process Fidelity**: Chunked execution output streamed via dedicated `exec` WebSocket and Server-Sent Events (SSE). Clean process termination and signal forwarding on `Ctrl+C` (SIGINT).
-- **Multiplexed Interactive PTY**: `rexec tty` opens remote pseudoterminals (defaulting to the remote login shell), supports detach/re-attach (`Ctrl-]`), byte-offset incremental replay on reconnect, and multiplexes all concurrent sessions and management RPCs (`list`, `kill`, `persist`) over a single `/ws/pty` connection.
-- **Full-Duplex Port Forwarding**: Multiplexed TCP tunneling over a single shared `/ws/forward` WebSocket (`rexec forward [local_port:]remote_port`), seamlessly routing local ports to remote web services (Jupyter, Gradio, ComfyUI, TensorBoard) without public IP or inbound firewalls.
-- **Streaming File & Directory Transfers**: Bi-directional file and directory transfers over the dedicated `file` channel, powered by WHATWG Web Streams and streaming `tar` pipelines with real-time transfer progress bars.
+- **Serverless Edge Relay**: Built on Cloudflare Workers and Durable Objects, with global low-latency routing and no self-hosted relay to maintain.
+- **Zero Dependencies**: The remote agent and the local CLI run on standard Node.js with no third-party npm packages.
+- **Real-Time Streaming**: Command output streams live, and `Ctrl+C` is forwarded to the remote process for a clean shutdown.
+- **Interactive Terminal**: `rexec tty` opens a remote pseudoterminal. Detach and re-attach with `Ctrl-]`, and reconnect after a network drop without losing output.
+- **Port Forwarding**: Expose remote web services (Jupyter, Gradio, ComfyUI, TensorBoard) on your local machine with `rexec forward`.
+- **File & Directory Transfers**: Upload and download files or whole directories with live progress bars.
+- **Multiple Clients**: Use the command line, the Web UI, or the VS Code extension.
 
 ---
 
-## Architecture
+## How It Works
 
 ```mermaid
 flowchart LR
-    subgraph Client["Caller (CLI / Web / VS Code)"]
-        Caller["RexecCaller\n(rexec CLI / Web UI / Extension)"]
-    end
-
-    subgraph Edge["Cloudflare Edge Network"]
-        Hub["RexecHub (Durable Object)\nTunnelRelay · TaskRelay · TransferRelay"]
-    end
-
-    subgraph Remote["Remote Node (GPU VM / Container)"]
-        Agent["rexec-agent (Node.js)\ninstance_id group"]
-        PTY["PtyManager\n(RingBuffer & PTYs)"]
-        Fwd["ForwardManager\n(Local TCP Sockets)"]
-        Task["TaskManager\n(Subprocesses)"]
-        FS["TransferManager\n(Files & tar Streams)"]
-    end
-
-    Caller -- "1a. /ws/pty (Multiplexed PTY + RPCs)\n1b. /ws/forward (Multiplexed TCP Tunnels)" <--> Hub
-    Caller -- "1c. POST /exec (HTTP SSE)\n1d. GET/POST /file/* (Web Streams)" <--> Hub
-
-    Hub -- "2a. /ws/agent/pty (client_id passthrough)" <--> Agent
-    Hub -- "2b. /ws/agent/forward (client_id passthrough)" <--> Agent
-    Hub -- "2c. /ws/agent/exec" <--> Agent
-    Hub -- "2d. /ws/agent/file" <--> Agent
-
-    Agent <--> PTY
-    Agent <--> Fwd
-    Agent <--> Task
-    Agent <--> FS
+    Caller["Caller<br/>rexec CLI / Web UI / VS Code"] <--> Hub["Hub<br/>Cloudflare Worker + Durable Object"] <--> Agent["Agent<br/>rexec-agent on the remote node"]
 ```
+
+- **Caller** sends commands, terminal sessions, port forwards, and file transfers.
+- **Hub** relays traffic between callers and agents at the edge.
+- **Agent** runs on the remote machine and executes the work. It connects outbound to the Hub, so the machine needs no open inbound ports.
+
+Callers and agents are paired by a shared token.
+
+For component and protocol details, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
 ## Getting Started
 
-### 1. Install Local CLI (`rexec`)
+### 1. Install the CLI (`rexec`)
 
-Install the `rexec` command-line tool on your local machine with a single command (requires Node.js 20+):
+Install on your local machine with a single command (requires Node.js 20+):
 
 ```bash
 curl -fsSL https://rexec.edgetool.workers.dev/install/caller | bash
 ```
 
-*(This automatically downloads the standalone client to `~/.local/bin/rexec` or `/usr/local/bin/rexec` and sets executable permissions).*
+The script installs `rexec` to `~/.local/bin` or `/usr/local/bin`.
 
 ---
 
-### 2. Setup the Hub (optional)
+### 2. Choose a Hub
 
-You can connect to the official public Hub directly, or deploy your own relay server to Cloudflare Workers.
+Use the public Hub, or deploy your own to Cloudflare Workers.
 
-- **Public Hub**:
+- **Public Hub** (ready to use, no deployment required):
   ```text
   https://rexec.edgetool.workers.dev
   ```
-  *(Ready to use out-of-the-box — no deployment required)*
 
-- **Self-Hosted Hub (Cloudflare Workers)**:
-  Deploy your own isolated relay server with zero configuration:
+- **Self-hosted Hub**:
   ```bash
   npm run deploy
   ```
-  No environment variables or secrets are required at deployment time. Static distribution assets (`/install/*`, `/agent`, and standalone bundles) are bundled and deployed automatically.
+  No environment variables or secrets are needed.
 
 ---
 
-### 3. Start the Remote Agent (`rexec-agent`)
+### 3. Start the Agent (`rexec-agent`)
 
-On your target machine (e.g., remote GPU VM, or container), install and start `rexec-agent`:
-
-#### Install `rexec-agent`
+On the machine you want to control (a GPU VM, container, etc.):
 
 ```bash
+# Install
 curl -fsSL https://rexec.edgetool.workers.dev/install/agent | bash
-```
 
-*(This automatically installs the standalone daemon to `~/.local/bin/rexec-agent` or `/usr/local/bin/rexec-agent`).*
-
-#### Run the Daemon
-
-```bash
-# Auto-generate a session token on startup
+# Run with an auto-generated session token
 rexec-agent --hub https://rexec.edgetool.workers.dev
 
-# Or specify a custom static token
+# Or run with your own token
 rexec-agent --hub <hub-url> --token <custom-secret>
 ```
 
-The agent opens 4 independent WebSocket channels (`pty`, `forward`, `exec`, `file`) grouped under a single process `instance_id`. Each channel independently sends link-level pings answered directly by the Hub (`pong`) and reconnects with the same `instance_id` if pings go unanswered or the socket sits in `CLOSING` — replacing only that single channel without disturbing the other 3 channels. Starting a new `rexec-agent` process with the same token generates a new `instance_id` and cleanly takes over all 4 channels. `GET /health` returns both overall `agent_connected` status and per-channel health (`channels: { pty, forward, exec, file }`).
-
-Timers are milliseconds. `0` disables that one check. Defaults are in parentheses.
-
-- `REXEC_HEARTBEAT_INTERVAL_MS` — application ping interval (`20000`)
-- `REXEC_HEARTBEAT_TIMEOUT_MS` — reconnect if no Hub frame arrives (`60000`, or 3× the ping interval when only the interval is set)
-- `REXEC_RECONNECT_DELAY_MS` — wait before the next attempt (`3000`)
-- `REXEC_CONNECT_TIMEOUT_MS` — handshake deadline for every attempt (`10000`)
-
-`rexec-agent --help` prints the same list.
-
-When started without `--token`, `rexec-agent` automatically generates a secure session token and outputs ready-to-use local execution commands:
+Without `--token`, the agent generates a session token and prints ready-to-use commands:
 
 ```text
 [rexec-agent] Connected to hub. Node ID: gpu-vm-01
@@ -140,11 +98,22 @@ Or set environment variables:
 ======================================================
 ```
 
+The agent reconnects automatically if the connection drops. Starting a new agent with the same token replaces the previous one.
+
+Optional connection tuning (milliseconds; `0` disables that check):
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `REXEC_HEARTBEAT_INTERVAL_MS` | Ping interval | `20000` |
+| `REXEC_HEARTBEAT_TIMEOUT_MS` | Reconnect if the Hub is silent for this long | `60000` |
+| `REXEC_RECONNECT_DELAY_MS` | Wait before the next reconnect attempt | `3000` |
+| `REXEC_CONNECT_TIMEOUT_MS` | Connection handshake deadline | `10000` |
+
 ---
 
 ### 4. Run Remote Commands (`rexec`)
 
-On your local machine, set your environment variables (e.g., in `~/.bashrc` or `~/.zshrc`):
+On your local machine, set the Hub URL and token (e.g. in `~/.bashrc` or `~/.zshrc`):
 
 ```bash
 export REXEC_HUB=<hub-url>
@@ -157,8 +126,6 @@ export REXEC_TOKEN=<your-secret-token>
 rexec status
 ```
 
-Example output:
-
 ```text
 Hub Status: ok
 Node ID: gpu-vm-01
@@ -170,93 +137,93 @@ Active Tasks: 0
 #### Execute Commands
 
 ```bash
-# Run remote command (default fallback)
+# Run a remote command
 rexec "nvidia-smi"
 
 # Explicit subcommand syntax
 rexec run python train.py --epochs 10 --batch-size 32
 
-# Specify a working directory relative to the remote workspace
+# Set a working directory relative to the remote workspace
 rexec --cwd backend "pytest tests/"
 
-# Override execution timeout in milliseconds (default: 300000 / 5 minutes)
+# Override the timeout in milliseconds (default: 300000 / 5 minutes)
 rexec --timeout 600000 "make build"
 
-# Use shell pipes and complex commands
+# Pipes and complex commands
 rexec "cat /proc/cpuinfo | grep 'model name' | head -n 1"
 
-# Escape commands matching subcommands
+# Escape commands that collide with subcommand names
 rexec -- pull origin main
 ```
 
 #### Interactive Terminal
 
-`rexec tty` opens a remote pseudoterminal (defaulting to the remote user's login shell when no command is given, or executing argv directly) and attaches your local terminal. Keystrokes (including `Ctrl-C`) and window resizes go directly to the remote process. Press `Ctrl-]` to detach while leaving the remote session running.
+`rexec tty` opens a remote pseudoterminal and attaches your local terminal to it. With no command it starts the remote login shell. Keystrokes (including `Ctrl-C`) and window resizes go straight to the remote process. Press `Ctrl-]` to detach and leave the session running.
 
 ```bash
-# Open the remote default login shell ($SHELL -l)
+# Open the remote login shell
 rexec tty
 
-# Run an interactive command in a PTY
+# Run an interactive command
 rexec tty codex
 rexec tty bash -lc "htop"
 
-# Open a persistent session (no orphan TTL after detach)
+# Keep the session alive after you detach
 rexec tty --persistent bash
 
-# List, re-attach, toggle persistence, or kill remote PTY sessions
+# List, re-attach, toggle persistence, or kill remote sessions
 rexec tty list
 rexec tty attach <session_id>
 rexec tty persist <session_id> on
 rexec tty kill <session_id>
 ```
 
-All concurrent PTY sessions and management RPCs (`list`, `kill`, `persist`) within a caller instance are multiplexed over a single shared `/ws/pty` connection. If the connection drops, `rexec tty` automatically reconnects and performs byte-offset incremental replay from the agent's ring buffer without losing output. If another caller attaches to the same `session_id`, only that specific session is detached (`pty:detached`) on the previous caller without dropping its WebSocket or affecting its other open terminals.
+If the connection drops, `rexec tty` reconnects automatically and replays missed output. Attaching to a session from another terminal detaches the previous one without affecting its other sessions.
 
-The first session makes the agent download the platform PTY native module from the Hub (`/install/pty/`) into `~/.cache/rexec`. Linux, macOS, and Windows (x64 and arm64) are supported. `/exec` is unchanged and still runs one-shot commands without a PTY.
+The first terminal session downloads a small platform-specific PTY module from the Hub into `~/.cache/rexec`. Linux, macOS, and Windows (x64 and arm64) are supported.
 
 #### Transfer Files and Directories
 
 ```bash
-# Download a file from remote agent to local directory
+# Download a file to the current directory
 rexec pull loss.png
 
-# Download to a specific local path (or directory)
+# Download to a specific local path
 rexec pull /content/loss.png ./plots/loss.png
 
-# Download an entire directory recursively (streaming tar)
+# Download a directory recursively
 rexec pull -r /content/sample_data ./sample_data
 
-# Overwrite existing local file
+# Overwrite an existing local file
 rexec pull -f model.pt ./checkpoints/best.pt
 
-# Upload a local file to remote workspace
+# Upload a file to the remote workspace
 rexec push config.yaml
 
-# Upload a local directory recursively (streaming tar)
+# Upload a directory recursively
 rexec push -r ./my_module /content/my_module
 
-# Upload to a specific remote destination
+# Upload to a specific remote path
 rexec push ./dataset.zip /content/dataset.zip
 ```
 
-#### Port Forwarding (WebUI & TCP Tunnels)
+#### Port Forwarding
 
 ```bash
 # Forward remote port 8080 to localhost:8080
 rexec forward 8080
 
-# Forward remote port 8000 to localhost:9000 (e.g., Gradio, ComfyUI, TensorBoard, Jupyter)
+# Forward remote port 8000 to localhost:9000
 rexec forward 9000:8000
 ```
 
-`rexec forward` multiplexes all port-forwarding rules and concurrent TCP streams over a shared `/ws/forward` WebSocket (`ForwardMuxClient`), sending link-level pings every 20 seconds. Each local TCP connection is assigned a caller-generated `session_id` and routed by the Hub via `client_id` passthrough (`${client_id}:${session_id}` on the agent). If the tunnel socket closes or no Hub frame arrives for 60 seconds, the caller closes active local TCP sockets from the broken transport so local clients can dial again over a reconnected WebSocket.
+All forwarded ports share a single connection to the Hub. If that connection drops, local clients can simply connect again once it is re-established.
 
 ---
 
 ## CLI Reference
 
-### Local Invoker Client: `rexec`
+### `rexec`
 
 ```text
 Usage:
@@ -278,13 +245,13 @@ Options:
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace
   --timeout <ms>     Command execution timeout in milliseconds (default: 300000)
-  -r, --recursive    Transfer directories recursively via streaming tar
+  -r, --recursive    Transfer directories recursively
   -f, --force        Overwrite local target file when pulling
   --persistent       Keep a new PTY session after the local client detaches
   -h, --help         Show this help message
 ```
 
-### Remote Worker Agent: `rexec-agent`
+### `rexec-agent`
 
 ```text
 Usage:
@@ -300,21 +267,12 @@ Options:
 
 ---
 
-## Development & Testing
+## Development
 
 ```bash
-# Build standalone distributions (dist/rexec.mjs and dist/rexec-agent.mjs)
-npm run build
-
-# Start local black-box debug harness (Hub + Agent logging to .debug/engine/)
-npm run debug:serve
-
-# Run automated end-to-end test matrix (in another terminal)
-npm run debug:test
-
-# Lint and typecheck
-npm run format
-npm run check
+npm run build   # Build the CLI, agent, VS Code extension, and frontend
+npm test        # Run the end-to-end test suite
+npm run check   # Lint and typecheck
 ```
 
 ---

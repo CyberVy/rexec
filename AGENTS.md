@@ -58,6 +58,7 @@
 - `dist/`: Standalone build distribution outputs and binary entries (`rexec`, `rexec-agent`, frontend assets).
 - `public/`: Static assets, icons, and `manifest.json`.
 - `draft/`: Temporary sandboxes and development draft files.
+- `ARCHITECTURE.md`: Internal design of the Hub, Agent, and Caller (components, channels, PTY, forwarding, transfers). See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Data Architecture (Event-Driven Producer-Consumer)
 
