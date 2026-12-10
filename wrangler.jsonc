@@ -1,0 +1,32 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "rexec",
+    "main": "server/index.ts",
+    "compatibility_date": "2025-10-12",
+    "workers_dev": true,
+    "preview_urls": true,
+    "assets": {
+        "directory": "./dist"
+    },
+    "durable_objects": {
+        "bindings": [
+            {
+                "name": "REXEC_HUB",
+                "class_name": "RexecHub"
+            }
+        ]
+    },
+    "migrations": [
+        {
+            "tag": "v1",
+            "new_sqlite_classes": ["RexecHub"]
+        }
+    ],
+    "observability": {
+        "logs": {
+            "enabled": true,
+            "head_sampling_rate": 1,
+            "invocation_logs": true
+        }
+    }
+}
