@@ -11,3 +11,6 @@ draft/
 target
 *.tsbuildinfo
 /buildServer.json
+
+# agent plans
+/.agent

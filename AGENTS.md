@@ -227,6 +227,23 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 - **Zero-Dependency Target Runtimes**: Agent and Caller CLI runtimes must remain zero-dependency on target machines.
 - **Local Verification**: After editing TypeScript or TSX files, run `npm run check`. Also run the relevant build or Cargo verification when modifying build configuration, generated entry sources, IPC boundaries, or Rust code.
 
+## Heavy Task Workflow
+
+Tasks that are too large to finish reliably in one pass must be split and recorded on disk before any implementation starts.
+
+- **Trigger**: Treat a task as heavy if any of these applies: it has multiple interdependent phases where later steps depend on earlier results, it spans several architectural layers that each need separate verification, its requirements are ambiguous and need design decisions first, or it is unlikely to finish within one session. Touching roughly 10 or more files is a hint, not a trigger by itself; mechanical bulk edits (renames, formatting, uniform replacements) do not count. Small, clear tasks skip this workflow.
+- **Plan on Disk**: Do not start implementing a heavy task. First split it into ordered subtasks and write them under `.agent/plans/<task_name>/` (git-ignored).
+    - `index.md`: overview maintained only by the main agent. Contains the goal and a subtask table with ID, status (`todo` / `doing` / `done` / `blocked`), and dependencies.
+    - `T<n>.md`: one file per subtask, fully self-contained for a cold start. Contains goal, files involved, constraints, acceptance criteria, and handoff notes (decisions made, pitfalls, interface agreements).
+- **Confirm First**: After the first split, stop and show the plan to the developer. Execute only after approval.
+- **Execution**: The plan files are the only interface between executors. Every cold-start executor (sub agent or new session) follows the same entry procedure: read `.agent/plans/`, take the assigned subtask (or, if none is assigned, the first `todo` subtask whose dependencies are done), mark it `doing`, execute it, then update its handoff notes. Resume an unfinished plan instead of re-planning. Dispatch with a pointer prompt instead of copying content, e.g. `Read .agent/plans/<task_name>/T3.md, execute it, and update its handoff notes.`
+    - If several unfinished plans exist and the target is unclear, ask the developer which one; do not guess.
+    - If a subtask is already `doing`, assume a previous executor was interrupted: inspect `git status` / `git diff` first, then continue or redo it.
+    - If the plan conflicts with reality (an assumption in `T<n>.md` does not hold, or the work would need a change beyond the subtask scope), do not improvise a workaround: mark the subtask `blocked`, record the reason in `T<n>.md`, and stop so the developer can revise the plan.
+    - If sub agents are supported, subtasks with non-overlapping write sets may run in parallel; subtasks with overlapping write sets (including shared lockfiles and config files) must run serially or share one sub agent. One sub agent may take one or several related subtasks depending on complexity.
+    - If sub agents are not supported, execute at most one or two subtasks, then stop and report progress; the developer resumes by starting a new session.
+- **Sub Agent Contract**: A sub agent returns only a short summary (what was done, files changed, verification result, open issues) and records details in its own `T<n>.md`. The main agent acts as scheduler: it verifies the result (e.g. `npm run check`) before marking a subtask `done` in `index.md`, and does not trust a completion report alone.
+
 ## AI Debugging & Autonomous Troubleshooting
 
 ### 1. Engine & Protocol Troubleshooting (Local Black-Box Debug Harness)
