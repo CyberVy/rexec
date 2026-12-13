@@ -138,9 +138,7 @@ export function NodesView() {
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span
                                                 className={`size-2 rounded-full shrink-0 ${
-                                                    agent.is_online
-                                                        ? "bg-emerald-500 animate-pulse"
-                                                        : "bg-foreground/20"
+                                                    agent.is_online ? "bg-ui-success animate-pulse" : "bg-foreground/20"
                                                 }`}
                                             />
                                             <Text variant="body" weight="semibold" truncate>

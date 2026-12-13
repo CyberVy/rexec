@@ -8,8 +8,8 @@ import { join_classes } from "../utils"
 
 import type { CSSProperties, ReactNode, Ref } from "react"
 
-const DEFAULT_TRACK_COLOR = "var(--ui-switch-track)"
-const DEFAULT_CHECKED_COLOR = "var(--ui-switch-checked)"
+const DEFAULT_TRACK_COLOR = "var(--ui-fill-strong)"
+const DEFAULT_CHECKED_COLOR = "var(--ui-success)"
 const IS_IOS_DEVICE = typeof window !== "undefined" && is_ios_device()
 
 function attach_switch_input(node: HTMLInputElement | null) {
@@ -91,19 +91,19 @@ function Switch({
                     className={join_classes(
                         "pointer-events-none absolute inset-0 rounded-full border",
                         "transition-all duration-200 ease-out",
-                        "peer-focus-visible:shadow-[0_0_0_3px_var(--ui-focus-ring),inset_0_1px_0_rgba(255,255,255,0.98),0_0.5px_1px_rgba(0,0,0,0.16),0_3px_8px_rgba(0,0,0,0.08)]",
+                        "peer-focus-visible:shadow-[0_0_0_3px_var(--ui-focus-ring),var(--ui-edge-highlight),var(--ui-shadow-drop-sm)]",
                         disabled
-                            ? "border-ui-separator bg-ui-switch-disabled-track shadow-none"
+                            ? "border-ui-separator bg-ui-fill-subtle shadow-none"
                             : is_checked
                               ? "border-(--switch-active-color) bg-(--switch-active-color) shadow-[inset_0_0_0_1px_var(--switch-active-shadow-color)]"
-                              : "border-ui-separator bg-(--switch-background-color) shadow-[inset_0_0_0_1px_rgba(0,0,0,0.04),inset_0_1px_2px_rgba(0,0,0,0.08)]"
+                              : "border-ui-separator bg-(--switch-background-color) shadow-[var(--ui-edge-sunken),var(--ui-edge-hairline)]"
                     )}
                 />
                 <span
                     aria-hidden="true"
                     className={join_classes(
-                        "pointer-events-none absolute left-0.5 top-0.5 h-6.75 w-6.75 rounded-full bg-ui-switch-thumb",
-                        "shadow-[0_1px_3px_rgba(0,0,0,0.24),0_0.5px_1px_rgba(0,0,0,0.12)]",
+                        "pointer-events-none absolute left-0.5 top-0.5 h-6.75 w-6.75 rounded-full bg-ui-label-overlay",
+                        "shadow-ui-drop-xs",
                         "transition-transform duration-300 ease-in-out",
                         is_checked ? "translate-x-5" : "translate-x-0"
                     )}

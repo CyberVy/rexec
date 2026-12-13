@@ -31,6 +31,7 @@
     "local/naming-conventions": "error",
     "local/no-sync-set-state-in-effect": "error",
     "local/no-effects-in-blocks": "error",
-    "local/jsx-text-indent": "error"
+    "local/jsx-text-indent": "error",
+    "local/no-raw-colors": "warn"
   }
 }

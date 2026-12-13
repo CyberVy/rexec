@@ -10,15 +10,11 @@
 }
 
 .bottom-toolbar-shell {
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(245, 245, 245, 0.42) 100%);
+    border: 1px solid var(--ui-border);
+    background: var(--ui-glass-gradient);
     -webkit-backdrop-filter: blur(14px) saturate(1.65);
     backdrop-filter: blur(14px) saturate(1.65);
-    box-shadow:
-        0 12px 30px -6px rgba(0, 0, 0, 0.14),
-        0 2px 8px -1px rgba(0, 0, 0, 0.08),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.88),
-        inset 0 -0.5px 0.5px rgba(0, 0, 0, 0.04);
+    box-shadow: var(--ui-shadow-drop-lg), var(--ui-shadow-drop-sm), var(--ui-edge-highlight), var(--ui-edge-shade);
     -webkit-touch-callout: none;
 }
 
@@ -34,43 +30,13 @@
 }
 
 .bottom-toolbar-indicator-pill {
-    background-color: rgba(0, 0, 0, 0.13);
-    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+    background-color: var(--ui-fill-hover);
+    box-shadow: var(--ui-edge-hairline);
 }
 
 .bottom-toolbar-indicator-glow {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(240, 240, 240, 0.44) 100%);
+    background: var(--ui-glass-gradient-raised);
     box-shadow:
-        0 6px 18px -2px rgba(0, 0, 0, 0.14),
-        0 1px 4px rgba(0, 0, 0, 0.08),
-        inset 0 1px 1px rgba(255, 255, 255, 0.92),
-        inset 0 -1px 1px rgba(0, 0, 0, 0.07),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.68);
-}
-
-@media (prefers-color-scheme: dark) {
-    .bottom-toolbar-shell {
-        border-color: rgba(255, 255, 255, 0.07);
-        background: linear-gradient(180deg, rgba(30, 30, 30, 0.5) 0%, rgba(16, 16, 16, 0.42) 100%);
-        box-shadow:
-            0 14px 34px -4px rgba(0, 0, 0, 0.62),
-            0 2px 8px rgba(0, 0, 0, 0.38),
-            inset 0 1px 0.5px rgba(255, 255, 255, 0.09),
-            inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.03);
-    }
-
-    .bottom-toolbar-indicator-pill {
-        background-color: rgba(255, 255, 255, 0.15);
-        box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-    }
-
-    .bottom-toolbar-indicator-glow {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 100%);
-        box-shadow:
-            0 4px 12px -2px rgba(0, 0, 0, 0.34),
-            0 1px 3px rgba(0, 0, 0, 0.22),
-            inset 0 1px 1px rgba(255, 255, 255, 0.18),
-            inset 0 -1px 1px rgba(255, 255, 255, 0.04),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-    }
+        var(--ui-shadow-drop-md), var(--ui-shadow-drop-sm), var(--ui-edge-highlight), var(--ui-edge-shade),
+        var(--ui-edge-ring);
 }

@@ -643,6 +643,46 @@ const noEffectsInBlocksRule = {
     }
 }
 
+const COLOR_FUNCTION_REGEX = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i
+const HEX_COLOR_REGEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})\b/i
+const PALETTE_CLASS_REGEX =
+    /(?:^|[\s:!])-?(?:bg|text|border|border-[xytblrse]|fill|stroke|ring|ring-offset|outline|shadow|divide|accent|caret|decoration|placeholder|from|via|to)-(?:white|black|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)(?:-\d{2,3})?)(?:\/\d+)?(?=$|[\s:])/
+
+const noRawColorsRule = {
+    meta: {
+        type: "suggestion",
+        docs: {
+            description: "Enforce semantic color tokens in TSX instead of raw colors"
+        },
+        messages: {
+            noRawColor:
+                "Do not write raw colors ({{found}}). Use semantic tokens from frontend/components/tokens.css (e.g. bg-ui-fill-subtle, text-ui-accent, ui-decorative-*)."
+        }
+    },
+    create(context) {
+        const filename = context.filename ?? ""
+        if (!filename.endsWith(".tsx")) return {}
+
+        function check_text(node, text) {
+            if (!text || typeof text !== "string") return
+            const match =
+                text.match(COLOR_FUNCTION_REGEX) ?? text.match(HEX_COLOR_REGEX) ?? text.match(PALETTE_CLASS_REGEX)
+            if (match) {
+                context.report({ node, messageId: "noRawColor", data: { found: match[0].trim() } })
+            }
+        }
+
+        return {
+            Literal(node) {
+                if (typeof node.value === "string") check_text(node, node.value)
+            },
+            TemplateElement(node) {
+                if (node.value && typeof node.value.cooked === "string") check_text(node, node.value.cooked)
+            }
+        }
+    }
+}
+
 const plugin = {
     meta: {
         name: "local"
@@ -653,7 +693,8 @@ const plugin = {
         "layering-restrictions": layeringRestrictionsRule,
         "naming-conventions": namingConventionsRule,
         "no-sync-set-state-in-effect": noSyncSetStateInEffectRule,
-        "no-effects-in-blocks": noEffectsInBlocksRule
+        "no-effects-in-blocks": noEffectsInBlocksRule,
+        "no-raw-colors": noRawColorsRule
     }
 }
 

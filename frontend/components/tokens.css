@@ -41,19 +41,52 @@
     --ui-label-tertiary: rgba(0, 0, 0, 0.4);
     --ui-label-inverse: #ffffff;
     --ui-label-overlay: #ffffff;
+    --ui-static-black: #000000;
+    --ui-static-white: #ffffff;
 
     /* Semantic control colors */
     --ui-accent: #0a84ff;
     --ui-destructive: #ff3b30;
     --ui-destructive-hover: #ff453a;
+    --ui-success: #34c759;
+    --ui-warning: #ff9f0a;
+    --ui-accent-subtle: color-mix(in srgb, var(--ui-accent) 15%, transparent);
+    --ui-destructive-subtle: color-mix(in srgb, var(--ui-destructive) 15%, transparent);
+    --ui-success-subtle: color-mix(in srgb, var(--ui-success) 15%, transparent);
+    --ui-warning-subtle: color-mix(in srgb, var(--ui-warning) 15%, transparent);
     --ui-focus-ring: color-mix(in srgb, var(--ui-accent) 22%, transparent);
-    --ui-switch-track: #e9e9ea;
-    --ui-switch-checked: #34c759;
-    --ui-switch-disabled-track: #f1f1f3;
-    --ui-switch-thumb: #ffffff;
+
+    /* Decorative colors (no semantic meaning; never use for state) */
+    --ui-decorative-blue: #0a84ff;
+    --ui-decorative-teal: #30b0c7;
+    --ui-decorative-green: #34c759;
+    --ui-decorative-orange: #ff9500;
+    --ui-decorative-pink: #ff2d55;
+    --ui-decorative-purple: #af52de;
+    --ui-decorative-blue-subtle: color-mix(in srgb, var(--ui-decorative-blue) 15%, transparent);
+    --ui-decorative-teal-subtle: color-mix(in srgb, var(--ui-decorative-teal) 15%, transparent);
+    --ui-decorative-green-subtle: color-mix(in srgb, var(--ui-decorative-green) 15%, transparent);
+    --ui-decorative-orange-subtle: color-mix(in srgb, var(--ui-decorative-orange) 15%, transparent);
+    --ui-decorative-pink-subtle: color-mix(in srgb, var(--ui-decorative-pink) 15%, transparent);
+    --ui-decorative-purple-subtle: color-mix(in srgb, var(--ui-decorative-purple) 15%, transparent);
 
     /* Elevation shadows */
     --ui-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+
+    /* Composable shadow layers (combine with commas in box-shadow) */
+    --ui-shadow-drop-xs: 0 1px 3px rgba(0, 0, 0, 0.24), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+    --ui-shadow-drop-sm: 0 2px 8px -1px rgba(0, 0, 0, 0.08);
+    --ui-shadow-drop-md: 0 6px 18px -2px rgba(0, 0, 0, 0.14);
+    --ui-shadow-drop-lg: 0 12px 30px -6px rgba(0, 0, 0, 0.14);
+    --ui-edge-highlight: inset 0 1px 1px rgba(255, 255, 255, 0.9);
+    --ui-edge-shade: inset 0 -1px 1px rgba(0, 0, 0, 0.05);
+    --ui-edge-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.68);
+    --ui-edge-hairline: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+    --ui-edge-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+
+    /* Glass gradients */
+    --ui-glass-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(245, 245, 245, 0.42) 100%);
+    --ui-glass-gradient-raised: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(240, 240, 240, 0.44) 100%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -96,15 +129,46 @@
         --ui-label-inverse: #000000;
 
         /* Semantic control colors */
-        --ui-switch-track: rgba(255, 255, 255, 0.22);
-        --ui-switch-disabled-track: rgba(255, 255, 255, 0.12);
+        --ui-success: #30d158;
+        --ui-warning: #ffd60a;
+
+        /* Decorative colors */
+        --ui-decorative-blue: #0a84ff;
+        --ui-decorative-teal: #40c8e0;
+        --ui-decorative-green: #30d158;
+        --ui-decorative-orange: #ff9f0a;
+        --ui-decorative-pink: #ff375f;
+        --ui-decorative-purple: #bf5af2;
 
         /* Elevation shadows */
         --ui-shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+        /* Composable shadow layers */
+        --ui-shadow-drop-xs: 0 1px 3px rgba(0, 0, 0, 0.5), 0 0.5px 1px rgba(0, 0, 0, 0.3);
+        --ui-shadow-drop-sm: 0 2px 8px rgba(0, 0, 0, 0.38);
+        --ui-shadow-drop-md: 0 4px 12px -2px rgba(0, 0, 0, 0.34);
+        --ui-shadow-drop-lg: 0 14px 34px -4px rgba(0, 0, 0, 0.62);
+        --ui-edge-highlight: inset 0 1px 1px rgba(255, 255, 255, 0.12);
+        --ui-edge-shade: inset 0 -1px 1px rgba(255, 255, 255, 0.04);
+        --ui-edge-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+        --ui-edge-hairline: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+        --ui-edge-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+
+        /* Glass gradients */
+        --ui-glass-gradient: linear-gradient(180deg, rgba(30, 30, 30, 0.5) 0%, rgba(16, 16, 16, 0.42) 100%);
+        --ui-glass-gradient-raised: linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.055) 0%,
+            rgba(255, 255, 255, 0.015) 100%
+        );
     }
 }
 
 @theme inline {
+    --color-*: initial;
+    --color-transparent: transparent;
+    --color-current: currentColor;
+
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --font-sans: var(--font-sans);
@@ -141,14 +205,35 @@
     --color-ui-label-tertiary: var(--ui-label-tertiary);
     --color-ui-label-inverse: var(--ui-label-inverse);
     --color-ui-label-overlay: var(--ui-label-overlay);
+    --color-ui-static-black: var(--ui-static-black);
+    --color-ui-static-white: var(--ui-static-white);
 
     --color-ui-accent: var(--ui-accent);
     --color-ui-destructive: var(--ui-destructive);
     --color-ui-destructive-hover: var(--ui-destructive-hover);
-    --color-ui-switch-track: var(--ui-switch-track);
-    --color-ui-switch-checked: var(--ui-switch-checked);
-    --color-ui-switch-disabled-track: var(--ui-switch-disabled-track);
-    --color-ui-switch-thumb: var(--ui-switch-thumb);
+    --color-ui-success: var(--ui-success);
+    --color-ui-warning: var(--ui-warning);
+    --color-ui-accent-subtle: var(--ui-accent-subtle);
+    --color-ui-destructive-subtle: var(--ui-destructive-subtle);
+    --color-ui-success-subtle: var(--ui-success-subtle);
+    --color-ui-warning-subtle: var(--ui-warning-subtle);
+
+    --color-ui-decorative-blue: var(--ui-decorative-blue);
+    --color-ui-decorative-blue-subtle: var(--ui-decorative-blue-subtle);
+    --color-ui-decorative-teal: var(--ui-decorative-teal);
+    --color-ui-decorative-teal-subtle: var(--ui-decorative-teal-subtle);
+    --color-ui-decorative-green: var(--ui-decorative-green);
+    --color-ui-decorative-green-subtle: var(--ui-decorative-green-subtle);
+    --color-ui-decorative-orange: var(--ui-decorative-orange);
+    --color-ui-decorative-orange-subtle: var(--ui-decorative-orange-subtle);
+    --color-ui-decorative-pink: var(--ui-decorative-pink);
+    --color-ui-decorative-pink-subtle: var(--ui-decorative-pink-subtle);
+    --color-ui-decorative-purple: var(--ui-decorative-purple);
+    --color-ui-decorative-purple-subtle: var(--ui-decorative-purple-subtle);
 
     --shadow-ui-elevated: var(--ui-shadow-elevated);
+    --shadow-ui-drop-xs: var(--ui-shadow-drop-xs);
+    --shadow-ui-drop-sm: var(--ui-shadow-drop-sm);
+    --shadow-ui-drop-md: var(--ui-shadow-drop-md);
+    --shadow-ui-drop-lg: var(--ui-shadow-drop-lg);
 }

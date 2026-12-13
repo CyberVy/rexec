@@ -85,7 +85,7 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                                         leading={
                                             <span
                                                 className={`size-2 rounded-full ${
-                                                    s.status === "attached" ? "bg-emerald-500" : "bg-amber-400"
+                                                    s.status === "attached" ? "bg-ui-success" : "bg-ui-warning"
                                                 }`}
                                             />
                                         }
@@ -98,7 +98,7 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                                                     ({s.session_id.slice(0, 8)})
                                                 </Text>
                                                 {is_current && (
-                                                    <Badge tone="custom" className="bg-emerald-500/20 text-emerald-400">
+                                                    <Badge tone="custom" className="bg-ui-success/20 text-ui-success">
                                                         Active
                                                     </Badge>
                                                 )}
@@ -181,7 +181,7 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                                                     shape="none"
                                                     onClick={() => void pty_controller.kill_session(s.session_id)}
                                                     title="Kill session process"
-                                                    className="size-7 rounded-lg text-ui-label-secondary hover:bg-red-500/10! hover:text-red-400"
+                                                    className="size-7 rounded-lg text-ui-label-secondary hover:bg-ui-destructive/10! hover:text-ui-destructive"
                                                 >
                                                     <Trash2 className="size-3.5" />
                                                 </Button>
@@ -189,7 +189,7 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                                         }
                                         className={
                                             is_current
-                                                ? "border border-emerald-500/40 bg-emerald-500/5 hover:bg-emerald-500/10! dark:bg-emerald-500/10"
+                                                ? "border border-ui-success/40 bg-ui-success/5 hover:bg-ui-success/10!"
                                                 : "border border-ui-border"
                                         }
                                     />

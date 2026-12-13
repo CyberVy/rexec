@@ -82,9 +82,9 @@ export function TerminalTopBar({
                         <span
                             className={`size-2 rounded-full shrink-0 ${
                                 pty_state.status === "connected"
-                                    ? "bg-emerald-500 animate-pulse"
+                                    ? "bg-ui-success animate-pulse"
                                     : pty_state.status === "connecting"
-                                      ? "bg-amber-400 animate-pulse"
+                                      ? "bg-ui-warning animate-pulse"
                                       : "bg-foreground/40"
                             }`}
                         />
@@ -130,7 +130,7 @@ export function TerminalTopBar({
                             onClick={handle_connect}
                             disabled={!session_state.agent_online}
                             title="Connect terminal session"
-                            className="h-7 px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-[11px]"
+                            className="h-7 px-2 rounded-md bg-ui-success hover:bg-ui-success/85 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-[11px]"
                         >
                             <span className="inline-flex items-center gap-1">
                                 <Play className="size-3" />
@@ -247,12 +247,12 @@ export function TerminalTopBar({
             {(pty_state.exit_code !== null || pty_state.error) && (
                 <div className="flex items-center gap-2 px-1.5 pt-1 border-t border-ui-separator min-w-0">
                     {pty_state.exit_code !== null && (
-                        <Text variant="footnote" tone="inherit" mono className="text-amber-500 shrink-0">
+                        <Text variant="footnote" tone="inherit" mono className="text-ui-warning shrink-0">
                             Exited with code {pty_state.exit_code}
                         </Text>
                     )}
                     {pty_state.error && (
-                        <Text variant="footnote" tone="inherit" mono truncate className="text-red-400">
+                        <Text variant="footnote" tone="inherit" mono truncate className="text-ui-destructive">
                             {pty_state.error}
                         </Text>
                     )}

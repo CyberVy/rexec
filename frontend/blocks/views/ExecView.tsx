@@ -127,7 +127,7 @@ export function ExecView() {
             {/* Command Input Bar */}
             <div className="flex flex-col gap-2 p-3 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2">
-                    <Text variant="body" weight="bold" tone="inherit" mono className="text-emerald-500 pl-1">
+                    <Text variant="body" weight="bold" tone="inherit" mono className="text-ui-decorative-green pl-1">
                         {">"}
                     </Text>
                     <TextField
@@ -149,7 +149,7 @@ export function ExecView() {
                         <Button
                             variant="unstyled"
                             onClick={() => exec_controller.abort()}
-                            className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-ui-label-overlay font-medium text-xs font-mono"
+                            className="px-4 py-1.5 rounded-lg bg-ui-destructive hover:bg-ui-destructive/85 text-ui-label-overlay font-medium text-xs font-mono"
                         >
                             <span className="inline-flex items-center gap-1.5">
                                 <Square className="size-3" />
@@ -163,7 +163,7 @@ export function ExecView() {
                             variant="unstyled"
                             onClick={() => handle_run()}
                             disabled={!cmd_input.trim()}
-                            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
+                            className="px-4 py-1.5 rounded-lg bg-ui-success hover:bg-ui-success/85 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
                         >
                             <span className="inline-flex items-center gap-1.5">
                                 <Play className="size-3" />
@@ -209,8 +209,8 @@ export function ExecView() {
             <div className="flex items-center justify-between text-xs px-1 shrink-0">
                 <div className="flex items-center gap-2 font-mono">
                     {exec_state.is_running && (
-                        <Text variant="footnote" tone="inherit" mono className="text-amber-500 flex items-center gap-1">
-                            <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        <Text variant="footnote" tone="inherit" mono className="text-ui-accent flex items-center gap-1">
+                            <span className="size-1.5 rounded-full bg-ui-accent animate-pulse" />
                             Streaming...
                         </Text>
                     )}
@@ -220,8 +220,8 @@ export function ExecView() {
                             mono
                             className={
                                 exec_state.exit_code === 0
-                                    ? "border border-emerald-500/20 bg-emerald-500/10 font-semibold text-emerald-500"
-                                    : "border border-red-500/20 bg-red-500/10 font-semibold text-red-500"
+                                    ? "border border-ui-success/20 bg-ui-success/10 font-semibold text-ui-success"
+                                    : "border border-ui-destructive/20 bg-ui-destructive/10 font-semibold text-ui-destructive"
                             }
                         >
                             Exit: {exec_state.exit_code}
@@ -289,7 +289,7 @@ export function ExecView() {
                         style={build_run_style(run)}
                         className={
                             run.stream === "stderr" && !run.fg
-                                ? "text-amber-700 dark:text-amber-400 whitespace-pre-wrap"
+                                ? "text-ui-warning whitespace-pre-wrap"
                                 : "whitespace-pre-wrap"
                         }
                     >
@@ -303,7 +303,7 @@ export function ExecView() {
                         variant="caption"
                         tone="inherit"
                         mono
-                        className="mt-2 text-red-700 dark:text-red-400 p-2 rounded bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 dark:border-red-900/50"
+                        className="mt-2 text-ui-destructive p-2 rounded bg-ui-destructive/10 border border-ui-destructive/30"
                     >
                         Error: {exec_state.error}
                     </Text>

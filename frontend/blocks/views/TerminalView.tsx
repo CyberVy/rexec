@@ -90,7 +90,7 @@ export function TerminalView() {
                                             key={s.session_id}
                                             size="sm"
                                             variant="filled"
-                                            leading={<span className="size-2 rounded-full bg-amber-400" />}
+                                            leading={<span className="size-2 rounded-full bg-ui-warning" />}
                                             title={
                                                 <span className="inline-flex max-w-full items-center gap-2">
                                                     <Text
@@ -113,7 +113,7 @@ export function TerminalView() {
                                                     onClick={() =>
                                                         void pty_controller.connect({ session_id: s.session_id })
                                                     }
-                                                    className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-ui-label-overlay font-medium text-xs shrink-0"
+                                                    className="px-2.5 py-1 rounded bg-ui-success hover:bg-ui-success/85 text-ui-label-overlay font-medium text-xs shrink-0"
                                                 >
                                                     Resume
                                                 </Button>
@@ -158,7 +158,7 @@ export function TerminalView() {
                                 variant="unstyled"
                                 onClick={handle_connect}
                                 disabled={!session_state.agent_online}
-                                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-lg"
+                                className="px-4 py-2 rounded-lg bg-ui-success hover:bg-ui-success/85 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-lg"
                             >
                                 <span className="inline-flex items-center gap-2">
                                     <Play className="size-3" />
