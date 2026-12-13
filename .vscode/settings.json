@@ -16,5 +16,8 @@
         "package.json": "package-lock.json, tsconfig.json, tsconfig.*.json, vite.config.ts, postcss.config.*, .oxlintrc.json, .oxfmtrc.json, oxlint.rules.*, lingui.config.ts",
         "README.md": "*.md"
     },
-    "js/ts.tsdk.path": "node_modules/typescript"
+    "js/ts.tsdk.path": "node_modules/typescript",
+    "files.associations": {
+        "*.css": "tailwindcss"
+    }
 }
