@@ -61,6 +61,7 @@ function PhotoBrowser({
             ref={ref}
             open={open}
             on_close={on_close}
+            swipe_to_close={false}
             z_index={z_index}
             className={join_classes("flex flex-col", className)}
         >

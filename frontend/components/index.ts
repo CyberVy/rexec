@@ -94,7 +94,7 @@ export type { AlertAction, AlertProps, AlertTextField } from "./presentation/Ale
 export { ActionSheet } from "./presentation/ActionSheet"
 export type { ActionSheetAction, ActionSheetProps } from "./presentation/ActionSheet"
 export { FullscreenSheet } from "./presentation/FullscreenSheet"
-export type { FullscreenSheetProps } from "./presentation/FullscreenSheet"
+export type { FullscreenSheetProps, FullscreenSheetSwipeClose } from "./presentation/FullscreenSheet"
 export { Popover } from "./presentation/Popover"
 export type { PopoverPosition, PopoverProps } from "./presentation/Popover"
 export { ContextMenu } from "./presentation/ContextMenu"
