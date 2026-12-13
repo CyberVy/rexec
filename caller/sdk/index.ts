@@ -24,9 +24,58 @@ import {
     type TransferSource
 } from "./types"
 
-export * from "./types"
-export * from "./forward"
-export * from "./pty"
+export { HUB_ROUTES } from "./types"
+export type {
+    CallerOptions,
+    AgentChannelName,
+    ApiErrorResponse,
+    ApiSuccessResponse,
+    ExecKillRequestPayload,
+    ExecKillResponse,
+    ExecRequestPayload,
+    FilePushResponse,
+    HubChannelHealth,
+    HubHealthResponse,
+    HubRouteKey,
+    HubRoutePath,
+    HubStatus,
+    PtySessionInfo,
+    PtyOptions,
+    ExecOptions,
+    ProgressInfo,
+    FileSource,
+    FileSink,
+    PullOptions,
+    PushOptions,
+    PullResult,
+    PushResult,
+    TransferSource,
+    TransferSink
+} from "./types"
+
+export { ForwardMuxClient, open_forward_tunnel } from "./forward"
+export type { ForwardMuxOptions, ForwardClientOptions, ForwardTunnelClient } from "./forward"
+
+export {
+    PTY_CALLER_REPLACED_REASON,
+    PtySocketClosed,
+    PtySessionError,
+    pty_taken_by_another_caller,
+    pty_session_missing,
+    PtyMuxClient,
+    open_pty_session,
+    connect_pty_session
+} from "./pty"
+export type {
+    PtyMuxOptions,
+    PtyClientOptions,
+    PtyExitStatus,
+    PtyReplayInfo,
+    PtyClient,
+    PtyConnectionStatus,
+    PtyStatusEvent,
+    PtyConnection
+} from "./pty"
 
 export function format_http_url(url_str: string): string {
     let http_url = url_str.trim()

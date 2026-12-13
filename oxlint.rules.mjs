@@ -683,6 +683,32 @@ const noRawColorsRule = {
     }
 }
 
+const noWildcardExportsRule = {
+    meta: {
+        type: "suggestion",
+        docs: {
+            description: "Disallow wildcard re-exports (`export *`) in favor of explicit named exports"
+        },
+        messages: {
+            noWildcardExport:
+                "Do not use wildcard re-export (`export *` from '{{source}}'). Use explicit named exports (`export { ... }` / `export type { ... }`) instead."
+        }
+    },
+    create(context) {
+        return {
+            ExportAllDeclaration(node) {
+                context.report({
+                    node,
+                    messageId: "noWildcardExport",
+                    data: {
+                        source: node.source ? node.source.value : ""
+                    }
+                })
+            }
+        }
+    }
+}
+
 const plugin = {
     meta: {
         name: "local"
@@ -694,7 +720,8 @@ const plugin = {
         "naming-conventions": namingConventionsRule,
         "no-sync-set-state-in-effect": noSyncSetStateInEffectRule,
         "no-effects-in-blocks": noEffectsInBlocksRule,
-        "no-raw-colors": noRawColorsRule
+        "no-raw-colors": noRawColorsRule,
+        "no-wildcard-exports": noWildcardExportsRule
     }
 }
 

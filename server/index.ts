@@ -2,7 +2,7 @@ import type { Env } from "./types"
 import { get_cors_headers, missing_token_response } from "./utils"
 
 export { RexecHub } from "./hub"
-export * from "./types"
+export type { Env, AgentGroup } from "./types"
 
 export default {
     async fetch(request: Request, env: Env): Promise<Response> {

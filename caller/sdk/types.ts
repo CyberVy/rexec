@@ -43,4 +43,14 @@ export interface ExecOptions {
     signal?: AbortSignal
 }
 
-export type * from "@core/file/types"
+export type {
+    ProgressInfo,
+    FileSource,
+    FileSink,
+    PullOptions,
+    PushOptions,
+    PullResult,
+    PushResult,
+    TransferSource,
+    TransferSink
+} from "@core/file/types"
