@@ -3,7 +3,7 @@
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
 import { useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
 import type { CSSProperties } from "react"
-import { Badge, Button, EmptyState, Text } from "@/components"
+import { Badge, Button, EmptyState, Text, TextField } from "@/components"
 import { useController } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
@@ -110,13 +110,6 @@ export function ExecView() {
         exec_controller.run(cmd, cwd_input.trim() || undefined)
     }
 
-    const handle_key_down = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault()
-            handle_run()
-        }
-    }
-
     const handle_copy_output = async () => {
         const text = strip_ansi(exec_state.chunks.map((c) => c.data).join(""))
         if (!text) return
@@ -137,20 +130,19 @@ export function ExecView() {
                     <Text variant="body" weight="bold" tone="inherit" mono className="text-emerald-500 pl-1">
                         {">"}
                     </Text>
-                    <input
-                        type="text"
+                    <TextField
                         value={cmd_input}
-                        onChange={(e) => {
-                            set_cmd_input(e.target.value)
-                            exec_controller.set_command(e.target.value)
+                        on_change={(value) => {
+                            set_cmd_input(value)
+                            exec_controller.set_command(value)
                         }}
-                        onKeyDown={handle_key_down}
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
+                        on_submit={(value) => handle_run(value)}
                         placeholder="Command to execute (e.g. uname -a, ls -la)"
                         disabled={exec_state.is_running}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-background border border-ui-border text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-50"
+                        shape="none"
+                        padded={false}
+                        input_text_class_name="text-sm font-mono text-foreground"
+                        className="flex-1 rounded-lg py-1.5 bg-background"
                     />
 
                     {exec_state.is_running ? (
@@ -187,19 +179,19 @@ export function ExecView() {
                     <Text variant="footnote" tone="secondary" mono>
                         cwd:
                     </Text>
-                    <input
-                        type="text"
+                    <TextField
                         value={cwd_input}
-                        onChange={(e) => {
-                            set_cwd_input(e.target.value)
-                            exec_controller.set_cwd(e.target.value)
+                        on_change={(value) => {
+                            set_cwd_input(value)
+                            exec_controller.set_cwd(value)
                         }}
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
                         placeholder="Optional working directory (e.g. /workspace)"
                         disabled={exec_state.is_running}
-                        className="flex-1 max-w-sm px-2 py-0.5 rounded bg-background/50 border border-ui-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500/50 disabled:opacity-50"
+                        shape="none"
+                        padded={false}
+                        input_padding_class_name="px-2"
+                        input_text_class_name="text-xs font-mono text-foreground"
+                        className="flex-1 max-w-sm rounded py-0.5 bg-background/50"
                     />
                 </div>
             </div>

@@ -3,7 +3,7 @@
 import { X, ArrowLeft, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, Text, view_switcher_controller } from "@/components"
+import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, view_switcher_controller } from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
 export function NodesView() {
     const session = useController(session_controller, {
@@ -333,12 +333,12 @@ export function NodesView() {
                                 <Text as="label" variant="caption" tone="secondary" mono>
                                     Name (optional)
                                 </Text>
-                                <input
-                                    type="text"
+                                <TextField
                                     value={new_name}
-                                    onChange={(e) => set_new_name(e.target.value)}
+                                    on_change={set_new_name}
                                     placeholder="e.g. Colab GPU, AWS Node"
-                                    className="px-3.5 py-2 rounded-xl bg-background border border-ui-border text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+                                    input_text_class_name="text-sm font-mono text-foreground"
+                                    className="bg-background"
                                 />
                             </div>
 
@@ -346,13 +346,12 @@ export function NodesView() {
                                 <Text as="label" variant="caption" tone="secondary" mono>
                                     Hub URL
                                 </Text>
-                                <input
-                                    type="text"
-                                    required
+                                <TextField
                                     value={new_hub}
-                                    onChange={(e) => set_new_hub(e.target.value)}
+                                    on_change={set_new_hub}
                                     placeholder="e.g. https://hub.example.com"
-                                    className="px-3.5 py-2 rounded-xl bg-background border border-ui-border text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+                                    input_text_class_name="text-sm font-mono text-foreground"
+                                    className="bg-background"
                                 />
                             </div>
 
@@ -360,12 +359,12 @@ export function NodesView() {
                                 <Text as="label" variant="caption" tone="secondary" mono>
                                     Session Token
                                 </Text>
-                                <input
-                                    type="text"
+                                <TextField
                                     value={new_token}
-                                    onChange={(e) => set_new_token(e.target.value)}
+                                    on_change={set_new_token}
                                     placeholder="Session token (optional)"
-                                    className="px-3.5 py-2 rounded-xl bg-background border border-ui-border text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+                                    input_text_class_name="text-sm font-mono text-foreground"
+                                    className="bg-background"
                                 />
                             </div>
 

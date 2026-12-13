@@ -32,9 +32,6 @@ export function ShortcutEditorField({ label, children }: { label: string; childr
     )
 }
 
-export const SHORTCUT_INPUT_CLASS =
-    "px-3.5 py-2 rounded-xl bg-background border border-ui-border text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-
 export function ShortcutEditorModal({
     title,
     open,

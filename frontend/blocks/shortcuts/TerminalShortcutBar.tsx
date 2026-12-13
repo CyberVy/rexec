@@ -2,10 +2,10 @@
 
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, Text, view_switcher_controller } from "@/components"
+import { Button, Segmented, Text, TextField, view_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { pty_shortcut_controller, type PtyShortcutKind } from "@/core/controllers/pty_shortcut_controller"
-import { SHORTCUT_INPUT_CLASS, ShortcutEditorField, ShortcutEditorModal } from "../modals"
+import { ShortcutEditorField, ShortcutEditorModal } from "../modals"
 import { ShortcutStrip } from "./ShortcutStrip"
 
 interface TerminalShortcutForm {
@@ -108,52 +108,41 @@ export function TerminalShortcutBar({ disabled = false }: TerminalShortcutBarPro
             >
                 <form onSubmit={handle_save} className="flex flex-col gap-3">
                     <ShortcutEditorField label="Label">
-                        <input
-                            type="text"
+                        <TextField
                             value={form.label}
-                            onChange={(event) => set_form((prev) => ({ ...prev, label: event.target.value }))}
+                            on_change={(label) => set_form((prev) => ({ ...prev, label }))}
                             placeholder="Shown on the chip. Defaults to the payload."
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            className={SHORTCUT_INPUT_CLASS}
+                            input_text_class_name="text-sm font-mono text-foreground"
+                            className="bg-background"
                         />
                     </ShortcutEditorField>
                     <div className="flex flex-col gap-1.5">
                         <Text variant="caption" tone="secondary" mono>
                             Send as
                         </Text>
-                        <div className="inline-flex rounded-lg border border-ui-border overflow-hidden w-fit">
-                            {(["command", "key"] as const).map((kind) => {
-                                const is_selected = form.kind === kind
-                                return (
-                                    <Button
-                                        key={kind}
-                                        variant="unstyled"
-                                        onClick={() => set_form((prev) => ({ ...prev, kind }))}
-                                        className={`px-3 py-1.5 text-xs font-mono ${
-                                            is_selected
-                                                ? "bg-foreground text-background"
-                                                : "text-ui-label-secondary hover:text-ui-label-strong"
-                                        }`}
-                                    >
-                                        {kind === "command" ? "Command" : "Keys"}
-                                    </Button>
-                                )
-                            })}
-                        </div>
+                        <Segmented
+                            options={[
+                                { value: "command", label: "Command" },
+                                { value: "key", label: "Keys" }
+                            ]}
+                            value={form.kind}
+                            on_change={(kind) => {
+                                if (kind !== "command" && kind !== "key") return
+                                set_form((prev) => ({ ...prev, kind }))
+                            }}
+                            track_class_name="rounded-lg border border-ui-border overflow-hidden w-fit"
+                            segment_class_name="px-3 py-1.5 text-xs font-mono"
+                            selected_class_name="bg-foreground text-background"
+                            idle_class_name="text-ui-label-secondary hover:text-ui-label-strong"
+                        />
                     </div>
                     <ShortcutEditorField label={form.kind === "command" ? "Command" : "Keys"}>
-                        <input
-                            type="text"
+                        <TextField
                             value={form.payload}
-                            onChange={(event) => set_form((prev) => ({ ...prev, payload: event.target.value }))}
+                            on_change={(payload) => set_form((prev) => ({ ...prev, payload }))}
                             placeholder={form.kind === "command" ? "ls -la" : "q"}
-                            required
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            className={SHORTCUT_INPUT_CLASS}
+                            input_text_class_name="text-sm font-mono text-foreground"
+                            className="bg-background"
                         />
                     </ShortcutEditorField>
                     <Text as="p" variant="footnote" tone="secondary" mono>

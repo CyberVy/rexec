@@ -2,9 +2,9 @@
 
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, view_switcher_controller } from "@/components"
+import { Button, TextField, view_switcher_controller } from "@/components"
 import { exec_shortcut_controller } from "@/core/controllers/exec_shortcut_controller"
-import { SHORTCUT_INPUT_CLASS, ShortcutEditorField, ShortcutEditorModal } from "../modals"
+import { ShortcutEditorField, ShortcutEditorModal } from "../modals"
 import { ShortcutStrip } from "./ShortcutStrip"
 
 interface ExecShortcutForm {
@@ -93,28 +93,21 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
             >
                 <form onSubmit={handle_save} className="flex flex-col gap-3">
                     <ShortcutEditorField label="Label">
-                        <input
-                            type="text"
+                        <TextField
                             value={form.label}
-                            onChange={(event) => set_form((prev) => ({ ...prev, label: event.target.value }))}
+                            on_change={(label) => set_form((prev) => ({ ...prev, label }))}
                             placeholder="Shown on the chip. Defaults to the command."
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            className={SHORTCUT_INPUT_CLASS}
+                            input_text_class_name="text-sm font-mono text-foreground"
+                            className="bg-background"
                         />
                     </ShortcutEditorField>
                     <ShortcutEditorField label="Command">
-                        <input
-                            type="text"
+                        <TextField
                             value={form.command}
-                            onChange={(event) => set_form((prev) => ({ ...prev, command: event.target.value }))}
+                            on_change={(command) => set_form((prev) => ({ ...prev, command }))}
                             placeholder="uname -a"
-                            required
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            className={SHORTCUT_INPUT_CLASS}
+                            input_text_class_name="text-sm font-mono text-foreground"
+                            className="bg-background"
                         />
                     </ShortcutEditorField>
                     <div className="flex items-center justify-end gap-3">
