@@ -1,0 +1,13 @@
+/* Indeterminate fill sweeps a bar that is one third of the track. Both poses sit fully outside it. */
+@keyframes progress-indeterminate {
+    0% {
+        transform: translateX(-110%);
+    }
+    100% {
+        transform: translateX(310%);
+    }
+}
+
+.indeterminate-motion {
+    animation: progress-indeterminate 1.15s linear infinite;
+}

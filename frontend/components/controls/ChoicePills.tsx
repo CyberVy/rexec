@@ -8,11 +8,11 @@ import type { ReactNode, Ref } from "react"
 export type ChoicePillItem = {
     key?: string
     value: string
-    content: ReactNode
+    label: ReactNode
 }
 
 export type ChoicePillsProps = {
-    items: ChoicePillItem[]
+    options: ChoicePillItem[]
     value?: string | null
     default_value?: string | null
     on_change?: (selected: string | null) => void
@@ -21,7 +21,7 @@ export type ChoicePillsProps = {
 }
 
 function ChoicePills({
-    items,
+    options,
     value: controlled_value,
     default_value = null,
     on_change,
@@ -52,7 +52,7 @@ function ChoicePills({
 
     return (
         <div ref={ref} className={join_classes("flex flex-wrap gap-1.5", className)}>
-            {items.map((item, index) => {
+            {options.map((item, index) => {
                 const is_selected = item.value === current_value
                 return (
                     <button
@@ -68,7 +68,7 @@ function ChoicePills({
                         )}
                     >
                         <HapticContainer>
-                            <span className="inline-flex items-center">{item.content}</span>
+                            <span className="inline-flex items-center">{item.label}</span>
                         </HapticContainer>
                     </button>
                 )
