@@ -50,7 +50,7 @@ export function NodesView() {
     }
 
     return (
-        <div className="flex flex-col px-4 pt-[calc(1rem+var(--ui-top-clearance))] pb-24 gap-3 min-h-0">
+        <div className="flex flex-col px-4 pt-ui-top-clearance pb-24 gap-3 min-h-0">
             {/* Header / Summary Bar */}
             <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2.5">
