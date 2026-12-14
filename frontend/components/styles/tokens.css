@@ -1,3 +1,5 @@
+@import "./palette.css";
+
 :root {
     /* Canvas & typography */
     --background: #ffffff;
@@ -55,20 +57,6 @@
     --ui-success-subtle: color-mix(in srgb, var(--ui-success) 15%, transparent);
     --ui-warning-subtle: color-mix(in srgb, var(--ui-warning) 15%, transparent);
     --ui-focus-ring: color-mix(in srgb, var(--ui-accent) 22%, transparent);
-
-    /* Decorative colors (no semantic meaning; never use for state) */
-    --ui-decorative-blue: #0a84ff;
-    --ui-decorative-teal: #30b0c7;
-    --ui-decorative-green: #34c759;
-    --ui-decorative-orange: #ff9500;
-    --ui-decorative-pink: #ff2d55;
-    --ui-decorative-purple: #af52de;
-    --ui-decorative-blue-subtle: color-mix(in srgb, var(--ui-decorative-blue) 15%, transparent);
-    --ui-decorative-teal-subtle: color-mix(in srgb, var(--ui-decorative-teal) 15%, transparent);
-    --ui-decorative-green-subtle: color-mix(in srgb, var(--ui-decorative-green) 15%, transparent);
-    --ui-decorative-orange-subtle: color-mix(in srgb, var(--ui-decorative-orange) 15%, transparent);
-    --ui-decorative-pink-subtle: color-mix(in srgb, var(--ui-decorative-pink) 15%, transparent);
-    --ui-decorative-purple-subtle: color-mix(in srgb, var(--ui-decorative-purple) 15%, transparent);
 
     /* Elevation shadows */
     --ui-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
@@ -132,14 +120,6 @@
         --ui-success: #30d158;
         --ui-warning: #ffd60a;
 
-        /* Decorative colors */
-        --ui-decorative-blue: #0a84ff;
-        --ui-decorative-teal: #40c8e0;
-        --ui-decorative-green: #30d158;
-        --ui-decorative-orange: #ff9f0a;
-        --ui-decorative-pink: #ff375f;
-        --ui-decorative-purple: #bf5af2;
-
         /* Elevation shadows */
         --ui-shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
@@ -165,7 +145,6 @@
 }
 
 @theme inline {
-    --color-*: initial;
     --color-transparent: transparent;
     --color-current: currentColor;
 
@@ -217,19 +196,6 @@
     --color-ui-destructive-subtle: var(--ui-destructive-subtle);
     --color-ui-success-subtle: var(--ui-success-subtle);
     --color-ui-warning-subtle: var(--ui-warning-subtle);
-
-    --color-ui-decorative-blue: var(--ui-decorative-blue);
-    --color-ui-decorative-blue-subtle: var(--ui-decorative-blue-subtle);
-    --color-ui-decorative-teal: var(--ui-decorative-teal);
-    --color-ui-decorative-teal-subtle: var(--ui-decorative-teal-subtle);
-    --color-ui-decorative-green: var(--ui-decorative-green);
-    --color-ui-decorative-green-subtle: var(--ui-decorative-green-subtle);
-    --color-ui-decorative-orange: var(--ui-decorative-orange);
-    --color-ui-decorative-orange-subtle: var(--ui-decorative-orange-subtle);
-    --color-ui-decorative-pink: var(--ui-decorative-pink);
-    --color-ui-decorative-pink-subtle: var(--ui-decorative-pink-subtle);
-    --color-ui-decorative-purple: var(--ui-decorative-purple);
-    --color-ui-decorative-purple-subtle: var(--ui-decorative-purple-subtle);
 
     --shadow-ui-elevated: var(--ui-shadow-elevated);
     --shadow-ui-drop-xs: var(--ui-shadow-drop-xs);

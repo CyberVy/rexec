@@ -130,7 +130,7 @@ export function TerminalTopBar({
                             onClick={handle_connect}
                             disabled={!session_state.agent_online}
                             title="Connect terminal session"
-                            className="h-7 px-2 rounded-md bg-ui-success hover:bg-ui-success/85 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-[11px]"
+                            className="h-7 px-2 rounded-md bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-[11px]"
                         >
                             <span className="inline-flex items-center gap-1">
                                 <Play className="size-3" />

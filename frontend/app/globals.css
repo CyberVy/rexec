@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "../components/index.css";
+@import "../components/styles/index.css";
 
 @layer base {
     :root {

@@ -127,7 +127,7 @@ export function ExecView() {
             {/* Command Input Bar */}
             <div className="flex flex-col gap-2 p-3 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2">
-                    <Text variant="body" weight="bold" tone="inherit" mono className="text-ui-decorative-green pl-1">
+                    <Text variant="body" weight="bold" tone="inherit" mono className="text-decorative-emerald-500 pl-1">
                         {">"}
                     </Text>
                     <TextField
@@ -163,7 +163,7 @@ export function ExecView() {
                             variant="unstyled"
                             onClick={() => handle_run()}
                             disabled={!cmd_input.trim()}
-                            className="px-4 py-1.5 rounded-lg bg-ui-success hover:bg-ui-success/85 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
+                            className="px-4 py-1.5 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
                         >
                             <span className="inline-flex items-center gap-1.5">
                                 <Play className="size-3" />
@@ -209,8 +209,13 @@ export function ExecView() {
             <div className="flex items-center justify-between text-xs px-1 shrink-0">
                 <div className="flex items-center gap-2 font-mono">
                     {exec_state.is_running && (
-                        <Text variant="footnote" tone="inherit" mono className="text-ui-accent flex items-center gap-1">
-                            <span className="size-1.5 rounded-full bg-ui-accent animate-pulse" />
+                        <Text
+                            variant="footnote"
+                            tone="inherit"
+                            mono
+                            className="text-decorative-amber-500 flex items-center gap-1"
+                        >
+                            <span className="size-1.5 rounded-full bg-decorative-amber-500 animate-pulse" />
                             Streaming...
                         </Text>
                     )}

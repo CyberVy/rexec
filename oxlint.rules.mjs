@@ -646,7 +646,7 @@ const noEffectsInBlocksRule = {
 const COLOR_FUNCTION_REGEX = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i
 const HEX_COLOR_REGEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})\b/i
 const PALETTE_CLASS_REGEX =
-    /(?:^|[\s:!])-?(?:bg|text|border|border-[xytblrse]|fill|stroke|ring|ring-offset|outline|shadow|divide|accent|caret|decoration|placeholder|from|via|to)-(?:white|black|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)(?:-\d{2,3})?)(?:\/\d+)?(?=$|[\s:])/
+    /(?:^|[\s:!])-?(?:bg|text|border|border-[xytblrse]|fill|stroke|ring|ring-offset|outline|shadow|divide|accent|caret|decoration|placeholder|from|via|to)-(?:white|black|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe)(?:-\d{2,3})?)(?:\/\d+)?(?=$|[\s:])/
 
 const noRawColorsRule = {
     meta: {
@@ -656,7 +656,7 @@ const noRawColorsRule = {
         },
         messages: {
             noRawColor:
-                "Do not write raw colors ({{found}}). Use semantic tokens from frontend/components/tokens.css (e.g. bg-ui-fill-subtle, text-ui-accent, ui-decorative-*)."
+                "Do not write raw colors ({{found}}). Use semantic tokens from frontend/components/styles/tokens.css (e.g. bg-ui-fill-subtle, text-ui-accent) or the decorative palette (e.g. text-decorative-green-700)."
         }
     },
     create(context) {
