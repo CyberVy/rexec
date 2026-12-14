@@ -123,7 +123,7 @@ export function ExecView() {
     }
 
     return (
-        <div className="flex flex-col h-[calc(100vh-env(safe-area-inset-top))] p-4 gap-3 pb-24 min-h-0">
+        <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-[calc(1rem+var(--ui-top-clearance))] pb-24 gap-3 min-h-0">
             {/* Command Input Bar */}
             <div className="flex flex-col gap-2 p-3 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2">

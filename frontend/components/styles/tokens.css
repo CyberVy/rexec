@@ -75,6 +75,21 @@
     /* Glass gradients */
     --ui-glass-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(245, 245, 245, 0.42) 100%);
     --ui-glass-gradient-raised: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(240, 240, 240, 0.44) 100%);
+
+    /* Safe area insets */
+    --ui-safe-top: env(safe-area-inset-top, 0px);
+    --ui-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --ui-safe-left: env(safe-area-inset-left, 0px);
+    --ui-safe-right: env(safe-area-inset-right, 0px);
+
+    /* Extra top clearance below safe-area-inset-top (e.g. iOS 27 PWA top scrim) */
+    --ui-top-clearance: 0px;
+}
+
+@media (orientation: portrait) {
+    :root {
+        --ui-top-clearance: clamp(0px, env(safe-area-inset-top, 0px) * 999, 20px);
+    }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -202,4 +217,10 @@
     --shadow-ui-drop-sm: var(--ui-shadow-drop-sm);
     --shadow-ui-drop-md: var(--ui-shadow-drop-md);
     --shadow-ui-drop-lg: var(--ui-shadow-drop-lg);
+
+    --spacing-ui-safe-top: var(--ui-safe-top);
+    --spacing-ui-safe-bottom: var(--ui-safe-bottom);
+    --spacing-ui-safe-left: var(--ui-safe-left);
+    --spacing-ui-safe-right: var(--ui-safe-right);
+    --spacing-ui-top-clearance: var(--ui-top-clearance);
 }

@@ -29,6 +29,7 @@ export type FullscreenSheetProps = {
     on_close?: () => void
     enable_escape?: boolean
     swipe_to_close?: FullscreenSheetSwipeClose
+    safe_inset?: boolean
     unmount_on_exit?: boolean
     z_index?: number
     duration?: number
@@ -114,6 +115,7 @@ function FullscreenSheet({
     on_close,
     enable_escape = true,
     swipe_to_close = "right",
+    safe_inset = false,
     unmount_on_exit = true,
     z_index = 50,
     duration = RELEASE_DURATION_MS,
@@ -351,7 +353,8 @@ function FullscreenSheet({
                         "relative w-full h-screen overflow-hidden overscroll-none",
                         // Keep 100vh as baseline in iOS containers without browser chrome (e.g. standalone/PWA).
                         IS_IN_BROWSER && "supports-[height:100dvh]:h-dvh",
-                        "bg-ui-surface-fullscreen text-ui-label backdrop-blur-2xl pt-[env(safe-area-inset-top)]",
+                        "bg-ui-surface-fullscreen text-ui-label backdrop-blur-2xl",
+                        safe_inset ? "safe-inset" : "pt-ui-safe-top",
                         className
                     )}
                 >

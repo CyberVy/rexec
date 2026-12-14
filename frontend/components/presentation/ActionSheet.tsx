@@ -80,9 +80,9 @@ function ActionSheet({
             enter_to={ENTER_TO}
             exit_from={EXIT_FROM}
             exit_to={EXIT_TO}
-            container_class_name="flex flex-col justify-end px-3 sm:px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            container_class_name="flex flex-col justify-end px-3 sm:px-4 pb-[calc(1rem+var(--ui-safe-bottom))]"
             className={join_classes(
-                "w-full max-w-md max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] mx-auto bg-ui-surface-sheet p-4 gap-2",
+                "w-full max-w-md max-h-[calc(100dvh-2rem-var(--ui-safe-bottom))] mx-auto bg-ui-surface-sheet p-4 gap-2",
                 className
             )}
         >

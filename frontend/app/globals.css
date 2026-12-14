@@ -17,7 +17,7 @@
     }
 
     body {
-        padding: env(safe-area-inset-top) 0 0 0;
+        padding: var(--ui-safe-top) 0 0 0;
         /**
          * iOS WebKit Fixed Positioning Fix:
          * When content height < 100% viewport,

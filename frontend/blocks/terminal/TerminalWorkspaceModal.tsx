@@ -17,12 +17,7 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
     })
 
     return (
-        <FullscreenSheet
-            open={open}
-            on_close={on_close}
-            duration={250}
-            className="pt-[max(env(safe-area-inset-top),10px)] pb-[max(env(safe-area-inset-bottom),10px)] pl-[max(env(safe-area-inset-left),10px)] pr-[max(env(safe-area-inset-right),10px)]"
-        >
+        <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">
                 {/* Header */}
                 <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 pt-2 pb-3 flex items-center justify-between border-b border-ui-border shrink-0">

@@ -89,7 +89,7 @@ function Panel({
             >
                 <div
                     className={join_classes(
-                        "flex shrink-0 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))]",
+                        "flex shrink-0 px-3 pt-[calc(0.75rem+var(--ui-safe-top)+var(--ui-top-clearance))]",
                         side === "left" ? "justify-end" : "justify-start"
                     )}
                 >
@@ -97,7 +97,7 @@ function Panel({
                         <X size={16} aria-hidden="true" />
                     </Button>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+var(--ui-safe-bottom))]">
                     {children}
                 </div>
             </Transition>

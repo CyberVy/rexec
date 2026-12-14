@@ -1,8 +1,5 @@
 .top-toolbar-offset {
-    top: calc(
-        12px + env(safe-area-inset-top, 0px) + clamp(0px, env(safe-area-inset-top, 0px) * 999, 12px) -
-            var(--switcher-top-offset, 0px)
-    );
+    top: calc(12px + var(--ui-safe-top) + var(--ui-top-clearance) - var(--switcher-top-offset, 0px));
 }
 
 .bottom-toolbar-offset {

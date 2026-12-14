@@ -305,7 +305,7 @@ export function ViewSwitcher<T extends string = string>({
     return (
         <div
             ref={set_container_element_ref}
-            className={join_classes("w-full min-h-[calc(100vh-env(safe-area-inset-top))]", className)}
+            className={join_classes("w-full min-h-[calc(100vh-var(--ui-safe-top))]", className)}
             {...props}
         >
             {views.map((view) => {

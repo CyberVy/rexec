@@ -183,7 +183,7 @@ function Sheet({ open, on_close, title, children, z_index = 50, close_label = "C
                         </div>
                     )}
 
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+var(--ui-safe-bottom))]">
                         {children}
                     </div>
                 </div>

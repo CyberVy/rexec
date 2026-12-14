@@ -65,7 +65,7 @@ function PhotoBrowser({
             z_index={z_index}
             className={join_classes("flex flex-col", className)}
         >
-            <div className="grid shrink-0 grid-cols-[2rem_1fr_2rem] items-center gap-3 px-3 py-3">
+            <div className="grid shrink-0 grid-cols-[2rem_1fr_2rem] items-center gap-3 px-3 pt-[calc(0.75rem+var(--ui-top-clearance))] pb-3">
                 <Button variant="ghost" size="icon" shape="pill" aria-label="Close" onClick={on_close}>
                     <X size={16} aria-hidden="true" />
                 </Button>
@@ -81,7 +81,7 @@ function PhotoBrowser({
                         if (!is_controlled) set_internal_index(next)
                         on_index_change?.(next)
                     }}
-                    className="h-full pb-[env(safe-area-inset-bottom)]"
+                    className="h-full pb-ui-safe-bottom"
                 >
                     {items.map((item) => (
                         <PhotoPage key={item.key} item={item} />
