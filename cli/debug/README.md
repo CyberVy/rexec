@@ -23,7 +23,6 @@ Communication runs purely on standard web protocols (Server-Sent Events & HTTP P
     - `dom/`: Framework-agnostic DOM/ARIA classification, occlusion/hit testing, locator resolution (`locator.ts`), and snapshot summaries (`snapshot.ts`).
     - `actions/`: Non-pointer form and input actions (`text_input.ts`, `keyboard.ts`, `native_control.ts`).
     - `gestures/`: Pointer, touch, hover, and scroll interaction runners (`pointer_common.ts`, `pointer_tap.ts`, `long_press.ts`, `hover.ts`, `swipe_drag.ts`, `scroll.ts`).
-- **`cli/debug/checks/`** (Frontend Page Checks): Automated frontend verification scripts built on `host/bridge_client.ts` (`lazy_container_dimensions.ts`).
 - **`.debug/frontend/`** (Git-Ignored Frontend Runtime Data): Contains `config.json` (active Vite port), `logs.jsonl` (captured console/errors), and `history.jsonl` (eval audit trail).
 
 ---
@@ -87,15 +86,3 @@ The raw time series is written to `.debug/frontend/traces/<timestamp>-<action>.j
 ```bash
 npm run debug:eval -- "document.title"
 ```
-
-### Automated Page Checks
-
-#### LazyContainer Dimension Check
-
-Open a page rendering `LazyContainer` instances (e.g., a long list with loaded content and placeholders), then run:
-
-```bash
-npm run debug:lazy-container
-```
-
-Groups visible `LazyContainer` instances by parent layout and compares rendered content vs placeholder dimensions (default tolerance `0`). Supports `--tolerance=0.5` and `--require-pair`.

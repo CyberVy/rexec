@@ -52,7 +52,7 @@
 - `cli/`: Local developer tools and debug channel.
     - `debug/`:
         - Remote engine black-box end-to-end debugging harness and automated test matrix (`serve.ts`, `tests/`).
-        - Frontend debug bridge (`plugin.ts`, `host/`, `browser/`, `shared/`, `checks/`) for host-to-browser agent communication and UI debugging.
+        - Frontend debug bridge (`plugin.ts`, `host/`, `browser/`, `shared/`) for host-to-browser agent communication and UI debugging.
     - `plan/`: Heavy-task plan CLI (`npm run plan -- <cmd>`) managing `.agent/plans/<name>/plan.json` state machines, recursive task splitting, conflict detection, and verification gates.
 - `extensions/`: Editor integrations.
     - `vscode/`: Visual Studio Code extension for Agent status, port forwarding, and terminal.
@@ -291,4 +291,4 @@ For non-trivial stateful, timing-sensitive, interactive, or multi-round bugs, do
 - **Probe-Driven Capture**: When the user hits an edge case that the current script does not catch, inject temporary diagnostic probes to record the exact state transitions, timing, or event sequence while the user reproduces it once.
 - **Codify & Verify Red First**: Append the newly captured trigger conditions and assertions into the same `.debug/scripts/<topic>.ts` file (preserving all prior cases to prevent regressions), and run it to confirm it reproduces the failure before editing production code.
 - **Autonomous Fix Loop**: Iterate on the root-cause fix against the accumulated repro script until every case passes reliably. Repeat the probe -> codify -> fix cycle for any remaining edge cases.
-- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and clean up the temporary script in `.debug/scripts/` (or ask the developer before promoting high-value checks into [cli/debug/checks/](cli/debug/checks) or permanent tests).
+- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and clean up the temporary script in `.debug/scripts/` (or ask the developer before promoting high-value checks into permanent tests).
