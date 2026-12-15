@@ -53,6 +53,7 @@
     - `debug/`:
         - Remote engine black-box end-to-end debugging harness and automated test matrix (`serve.ts`, `tests/`).
         - Frontend debug bridge (`plugin.ts`, `host/`, `browser/`, `shared/`, `checks/`) for host-to-browser agent communication and UI debugging.
+    - `plan/`: Heavy-task plan CLI (`npm run plan -- <cmd>`) managing `.agent/plans/<name>/plan.json` state machines, recursive task splitting, conflict detection, and verification gates.
 - `extensions/`: Editor integrations.
     - `vscode/`: Visual Studio Code extension for Agent status, port forwarding, and terminal.
 - `dist/`: Standalone build distribution outputs and binary entries (`rexec`, `rexec-agent`, frontend assets).
@@ -229,20 +230,23 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 
 ## Heavy Task Workflow
 
-Tasks that are too large to finish reliably in one pass must be split and recorded on disk before any implementation starts.
+Tasks that are too large to finish reliably in one pass must be split and tracked via the plan CLI (`npm run plan -- <cmd>`, source in [cli/plan/](cli/plan)) before any implementation starts.
 
 - **Trigger**: Treat a task as heavy if any of these applies: it has multiple interdependent phases where later steps depend on earlier results, it spans several architectural layers that each need separate verification, its requirements are ambiguous and need design decisions first, or it is unlikely to finish within one session. Touching roughly 10 or more files is a hint, not a trigger by itself; mechanical bulk edits (renames, formatting, uniform replacements) do not count. Small, clear tasks skip this workflow.
-- **Plan on Disk**: Do not start implementing a heavy task. First split it into ordered subtasks and write them under `.agent/plans/<task_name>/` (git-ignored).
-    - `index.md`: overview maintained only by the main agent. Contains the goal and a subtask table with ID, status (`todo` / `doing` / `done` / `blocked`), and dependencies.
-    - `T<n>.md`: one file per subtask, fully self-contained for a cold start. Contains goal, files involved, constraints, acceptance criteria, and handoff notes (decisions made, pitfalls, interface agreements).
-- **Confirm First**: After the first split, stop and show the plan to the developer. Execute only after approval.
-- **Execution**: The plan files are the only interface between executors. Every cold-start executor (sub agent or new session) follows the same entry procedure: read `.agent/plans/`, take the assigned subtask (or, if none is assigned, the first `todo` subtask whose dependencies are done), mark it `doing`, execute it, then update its handoff notes. Resume an unfinished plan instead of re-planning. Dispatch with a pointer prompt instead of copying content, e.g. `Read .agent/plans/<task_name>/T3.md, execute it, and update its handoff notes.`
+- **CLI as Single Interface**: Plan files live at `.agent/plans/<plan_name>/plan.json` (git-ignored). Always read and mutate plans exclusively through `npm run plan -- ...` — NEVER edit `.agent/plans/` JSON files directly.
+    - Core commands: `list`, `init <plan>` (stdin JSON or `--file`), `approve <plan>`, `status <plan>`, `next <plan>`, `get <plan> <task_id>`, `split <plan> <task_id>` (stdin JSON or `--file`), `start <plan> <task_id>`, `handoff <plan> <task_id>`, `done <plan> <task_id>`, `block <plan> <task_id> --reason "..."`, `unblock <plan> <task_id>`.
+    - Each task specifies `goal`, `write_set` (repo-relative paths/directories), `depends_on`, `constraints`, `acceptance`, and `verify` (shell commands executed as a gate by `done`; use `[]` when no command check applies).
+- **Confirm First**: Run `init <plan>` to create the initial plan (`approved: false`), then stop and present the plan to the developer. Only call `approve <plan>` and begin execution after explicit developer approval.
+- **Recursive Splitting**: Only leaf tasks are executable; container task statuses are derived from their leaves. If a `todo` or `doing` leaf task is still too large for one reliable session, break it down further with `split <plan> <task_id>` until every leaf is an atomic, verifiable unit.
+    - Splits whose child `write_set` stays within the parent's `write_set` are accepted automatically without pausing for re-approval.
+    - Splits that expand beyond the parent's `write_set` are rejected by default (pass `--reapprove` only when expanding scope intentionally, which resets `approved: false` for developer review).
+- **Execution**: Every cold-start executor (sub agent or new session) uses `npm run plan`: check `list` / `next <plan>` to find ready leaves, inspect the assigned leaf with `get <plan> <task_id>` (which includes ancestor constraints and dependency handoffs), transition it with `start`, execute it, record decisions/pitfalls with `handoff`, and finish via `done`. Resume an unfinished plan instead of re-planning. Dispatch sub agents with a pointer prompt instead of copying plan content, e.g. `Run npm run plan -- get <plan> T1.2, execute it, and record handoff via npm run plan -- handoff <plan> T1.2.`
     - If several unfinished plans exist and the target is unclear, ask the developer which one; do not guess.
-    - If a subtask is already `doing`, assume a previous executor was interrupted: inspect `git status` / `git diff` first, then continue or redo it.
-    - If the plan conflicts with reality (an assumption in `T<n>.md` does not hold, or the work would need a change beyond the subtask scope), do not improvise a workaround: mark the subtask `blocked`, record the reason in `T<n>.md`, and stop so the developer can revise the plan.
-    - If sub agents are supported, subtasks with non-overlapping write sets may run in parallel; subtasks with overlapping write sets (including shared lockfiles and config files) must run serially or share one sub agent. One sub agent may take one or several related subtasks depending on complexity.
-    - If sub agents are not supported, execute at most one or two subtasks, then stop and report progress; the developer resumes by starting a new session.
-- **Sub Agent Contract**: A sub agent returns only a short summary (what was done, files changed, verification result, open issues) and records details in its own `T<n>.md`. The main agent acts as scheduler: it verifies the result (e.g. `npm run check`) before marking a subtask `done` in `index.md`, and does not trust a completion report alone.
+    - If a task is already `doing`, assume a previous executor was interrupted: inspect `git status` / `git diff` first, then continue or redo it.
+    - If the plan conflicts with reality (an assumption does not hold, or the work requires changes beyond the task scope), do not improvise a workaround: run `block <plan> <task_id> --reason "..."` and stop so the developer can revise the plan.
+    - If sub agents are supported, non-overlapping ready leaves (see `parallel_groups` from `next <plan>`) may run in parallel; `start` enforces `write_set` conflict prevention against active `doing` tasks.
+    - If sub agents are not supported, execute at most one or two leaf tasks, then stop and report progress; the developer resumes by starting a new session.
+- **Sub Agent Contract**: A sub agent returns only a short summary (what was done, files changed, verification result, open issues) and records details via `handoff <plan> <task_id>`. The main agent acts as scheduler and calls `done <plan> <task_id>`, which executes the task's `verify` commands as a hard gate before marking the leaf `done`.
 
 ## AI Debugging & Autonomous Troubleshooting
 

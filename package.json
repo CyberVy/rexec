@@ -10,6 +10,7 @@
   },
   "scripts": {
     "tauri": "cargo tauri",
+    "plan": "tsx cli/plan/index.ts",
     "debug:eval": "tsx cli/debug/host/eval.ts",
     "debug:ui": "tsx cli/debug/host/ui.ts",
     "debug:lazy-container": "tsx cli/debug/checks/lazy_container_dimensions.ts",
