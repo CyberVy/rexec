@@ -74,7 +74,7 @@ find_matching_profile() {
     [ -e "$profile" ] || continue
     plist="$WORK_DIR/profile-$(basename "$profile").plist"
 
-    extract_mobileprovision_plist "$profile" "$plist" >/dev/null 2>&1
+    extract_mobileprovision_plist "$profile" "$plist"
 
     pattern="$(profile_bundle_pattern "$plist")"
     if [ "$pattern" = "$bundle_id" ]; then
@@ -220,7 +220,9 @@ else
   esac
 fi
 
+USER_SPECIFIED_PROFILE=true
 if [ -z "$PROFILE" ]; then
+  USER_SPECIFIED_PROFILE=false
   PROFILE="$(find_matching_profile "$BUNDLE_ID")"
   [ -n "$PROFILE" ] || die "no provisioning profile matches bundle id: $BUNDLE_ID"
 fi
@@ -231,9 +233,11 @@ SELECTED_PROFILE_PLIST="$WORK_DIR/selected-profile.plist"
 ENTITLEMENTS="$WORK_DIR/entitlements.plist"
 extract_mobileprovision_plist "$PROFILE" "$SELECTED_PROFILE_PLIST"
 
-PROFILE_PATTERN="$(profile_bundle_pattern "$SELECTED_PROFILE_PLIST")"
-if ! [[ "$PROFILE_PATTERN" == "$BUNDLE_ID" || "$PROFILE_PATTERN" == *"*"* && "$BUNDLE_ID" == $PROFILE_PATTERN ]]; then
-  die "profile bundle id ($PROFILE_PATTERN) does not match app bundle id ($BUNDLE_ID)"
+if [ "$USER_SPECIFIED_PROFILE" = true ]; then
+  PROFILE_PATTERN="$(profile_bundle_pattern "$SELECTED_PROFILE_PLIST")"
+  if ! [[ "$PROFILE_PATTERN" == "$BUNDLE_ID" || "$PROFILE_PATTERN" == *"*"* && "$BUNDLE_ID" == $PROFILE_PATTERN ]]; then
+    die "profile bundle id ($PROFILE_PATTERN) does not match app bundle id ($BUNDLE_ID)"
+  fi
 fi
 
 if [ -z "$IDENTITY" ]; then

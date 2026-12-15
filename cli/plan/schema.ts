@@ -36,11 +36,11 @@ export interface PlanFile {
 export interface TaskSpecInput {
     id?: string
     goal: string
-    write_set?: string[]
-    depends_on?: string[]
-    constraints?: string[]
-    acceptance?: string[]
-    verify?: string[]
+    write_set: string[]
+    depends_on: string[]
+    constraints: string[]
+    acceptance: string[]
+    verify: string[]
     subtasks?: TaskSpecInput[]
 }
 
@@ -203,7 +203,7 @@ export function parse_split_input(raw: unknown): SplitInput {
         throw new Error('split: payload must be a JSON object with "subtasks" or an array of subtasks.')
     }
 
-    const list = raw.subtasks ?? raw.tasks
+    const list = raw.subtasks
     if (!Array.isArray(list) || list.length < 2) {
         throw new Error('split: "subtasks" must be an array with at least 2 subtasks.')
     }

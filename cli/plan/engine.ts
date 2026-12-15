@@ -48,7 +48,7 @@ export interface NextTasksResult {
     approved: boolean
     plan_status: TaskStatus
     doing: Array<{ id: string; goal: string; write_set: string[] }>
-    blocked: Array<{ id: string; goal: string; reason: string }>
+    blocked: Array<{ id: string; goal: string; reason?: string }>
     ready: ReadyTaskCandidate[]
     parallel_groups: string[][]
 }
@@ -120,13 +120,20 @@ export function get_ancestor_ids(plan: PlanFile, task_id: string): string[] {
     return ancestors
 }
 
+function require_leaf_status(task: TaskNode): TaskStatus {
+    if (!task.status) {
+        throw new Error(`Leaf task "${task.id}" is missing status.`)
+    }
+    return task.status
+}
+
 function aggregate_leaf_statuses(plan: PlanFile, leaf_ids: string[]): TaskStatus {
     let has_blocked = false
     let has_doing = false
     let done_count = 0
 
     for (const leaf_id of leaf_ids) {
-        const leaf_status = plan.tasks[leaf_id].status
+        const leaf_status = require_leaf_status(plan.tasks[leaf_id])
         if (leaf_status === "blocked") has_blocked = true
         else if (leaf_status === "doing") has_doing = true
         else if (leaf_status === "done") done_count += 1
@@ -141,7 +148,7 @@ function aggregate_leaf_statuses(plan: PlanFile, leaf_ids: string[]): TaskStatus
 export function derive_task_status(plan: PlanFile, task_id: string): TaskStatus {
     const task = get_task_or_throw(plan, task_id)
     if (is_leaf_task(task)) {
-        return task.status ?? "todo"
+        return require_leaf_status(task)
     }
     return aggregate_leaf_statuses(plan, collect_leaf_ids(plan, task_id))
 }
@@ -271,14 +278,46 @@ export function find_out_of_scope_paths(child_write_set: string[], parent_write_
     )
 }
 
+interface ScopeViolation {
+    child_id: string
+    parent_id: string
+    out_of_scope: string[]
+    parent_scope: string[]
+}
+
+function collect_scope_violations(
+    specs: TaskSpecInput[],
+    parent_scope: string[] | null,
+    parent_label: string | null
+): ScopeViolation[] {
+    const violations: ScopeViolation[] = []
+    for (let i = 0; i < specs.length; i += 1) {
+        const spec = specs[i]
+        const id = spec.id ?? (parent_label ? `${parent_label}.${i + 1}` : `T${i + 1}`)
+        if (parent_scope !== null && parent_label !== null) {
+            const out_of_scope = find_out_of_scope_paths(spec.write_set, parent_scope)
+            if (out_of_scope.length > 0) {
+                violations.push({
+                    child_id: id,
+                    parent_id: parent_label,
+                    out_of_scope,
+                    parent_scope
+                })
+            }
+        }
+        if (spec.subtasks && spec.subtasks.length > 0) {
+            violations.push(...collect_scope_violations(spec.subtasks, spec.write_set, id))
+        }
+    }
+    return violations
+}
+
 function insert_task_specs(
     tasks: Record<string, TaskNode>,
     specs: TaskSpecInput[],
-    parent_id: string | null,
-    enforce_parent_scope: boolean
+    parent_id: string | null
 ): string[] {
     const inserted_ids: string[] = []
-    const parent_task = parent_id ? tasks[parent_id] : null
 
     for (let i = 0; i < specs.length; i += 1) {
         const spec = specs[i]
@@ -294,27 +333,17 @@ function insert_task_specs(
             throw new Error(`Root task ID "${id}" cannot contain "." (expected format like "T1").`)
         }
 
-        const write_set = spec.write_set ?? []
-        if (enforce_parent_scope && parent_task) {
-            const out_of_scope = find_out_of_scope_paths(write_set, parent_task.write_set)
-            if (out_of_scope.length > 0) {
-                throw new Error(
-                    `Subtask "${id}" write_set [${out_of_scope.join(", ")}] exceeds parent "${parent_task.id}" write_set [${parent_task.write_set.join(", ")}].`
-                )
-            }
-        }
-
         const has_subtasks = Boolean(spec.subtasks && spec.subtasks.length > 0)
         const node: TaskNode = {
             id,
             parent_id,
             children: [],
             goal: spec.goal,
-            write_set,
-            depends_on: spec.depends_on ?? [],
-            constraints: spec.constraints ?? [],
-            acceptance: spec.acceptance ?? [],
-            verify: spec.verify ?? [],
+            write_set: spec.write_set,
+            depends_on: spec.depends_on,
+            constraints: spec.constraints,
+            acceptance: spec.acceptance,
+            verify: spec.verify,
             handoff: [],
             ...(has_subtasks ? {} : { status: "todo" as const })
         }
@@ -323,7 +352,7 @@ function insert_task_specs(
         inserted_ids.push(id)
 
         if (spec.subtasks && spec.subtasks.length > 0) {
-            node.children = insert_task_specs(tasks, spec.subtasks, id, enforce_parent_scope)
+            node.children = insert_task_specs(tasks, spec.subtasks, id)
         }
     }
 
@@ -333,11 +362,19 @@ function insert_task_specs(
 export function create_plan(name: string, input: PlanInitInput): PlanFile {
     const timestamp = new Date().toISOString()
     const tasks: Record<string, TaskNode> = {}
-    const root_ids = insert_task_specs(tasks, input.tasks, null, true)
+    const root_ids = insert_task_specs(tasks, input.tasks, null)
+
+    const scope_violations = collect_scope_violations(input.tasks, null, null)
+    if (scope_violations.length > 0) {
+        const first = scope_violations[0]
+        throw new Error(
+            `Subtask "${first.child_id}" write_set [${first.out_of_scope.join(", ")}] exceeds parent "${first.parent_id}" write_set [${first.parent_scope.join(", ")}].`
+        )
+    }
 
     const plan: PlanFile = {
         version: 1,
-        name,
+        name: name.trim(),
         goal: input.goal,
         approved: false,
         created_at: timestamp,
@@ -366,34 +403,20 @@ export function split_task(
         throw new Error(`Task "${task_id}" is already split into [${parent.children.join(", ")}].`)
     }
 
-    const current_status = parent.status ?? "todo"
+    const current_status = require_leaf_status(parent)
     if (current_status !== "todo" && current_status !== "doing") {
         throw new Error(`Only "todo" or "doing" leaf tasks can be split; "${task_id}" is "${current_status}".`)
     }
 
-    let exceeds_scope = false
-    const scope_violations: string[] = []
-    const check_specs_scope = (specs: TaskSpecInput[], parent_scope: string[], parent_label: string): void => {
-        for (let i = 0; i < specs.length; i += 1) {
-            const spec = specs[i]
-            const label = spec.id ?? `${parent_label}.${i + 1}`
-            const write_set = spec.write_set ?? []
-            const out_of_scope = find_out_of_scope_paths(write_set, parent_scope)
-            if (out_of_scope.length > 0) {
-                exceeds_scope = true
-                scope_violations.push(`${label}: [${out_of_scope.join(", ")}]`)
-            }
-            if (spec.subtasks && spec.subtasks.length > 0) {
-                check_specs_scope(spec.subtasks, write_set, label)
-            }
-        }
-    }
-
-    check_specs_scope(input.subtasks, parent.write_set, parent.id)
+    const scope_violations = collect_scope_violations(input.subtasks, parent.write_set, parent.id)
+    const exceeds_scope = scope_violations.length > 0
 
     if (exceeds_scope && !options.allow_reapprove) {
+        const formatted_violations = scope_violations
+            .map((violation) => `${violation.child_id}: [${violation.out_of_scope.join(", ")}]`)
+            .join("; ")
         throw new Error(
-            `Split exceeds parent "${task_id}" write_set [${parent.write_set.join(", ")}]: ${scope_violations.join("; ")}. Pass --reapprove to apply and reset plan approval.`
+            `Split exceeds parent "${task_id}" write_set [${parent.write_set.join(", ")}]: ${formatted_violations}. Pass --reapprove to apply and reset plan approval.`
         )
     }
 
@@ -411,7 +434,7 @@ export function split_task(
         }
     }
 
-    const created_ids = insert_task_specs(cloned_tasks, input.subtasks, task_id, !exceeds_scope)
+    const created_ids = insert_task_specs(cloned_tasks, input.subtasks, task_id)
     cloned_tasks[task_id].children = created_ids
     delete cloned_tasks[task_id].status
     delete cloned_tasks[task_id].blocked_reason
@@ -463,7 +486,7 @@ export function start_task(plan: PlanFile, task_id: string): TaskNode {
         )
     }
 
-    const current_status = task.status ?? "todo"
+    const current_status = require_leaf_status(task)
     if (current_status === "doing") {
         throw new Error(
             `Task "${task_id}" is already "doing" (possibly interrupted). Inspect git status/diff before continuing or resetting.`
@@ -516,10 +539,9 @@ export function assert_can_complete_task(plan: PlanFile, task_id: string): TaskN
     if (!is_leaf_task(task)) {
         throw new Error(`Task "${task_id}" is a container node. Its status is derived from its subtasks.`)
     }
-    if (task.status !== "doing") {
-        throw new Error(
-            `Task "${task_id}" must be "doing" before marking done (current status: "${task.status ?? "todo"}").`
-        )
+    const current_status = require_leaf_status(task)
+    if (current_status !== "doing") {
+        throw new Error(`Task "${task_id}" must be "doing" before marking done (current status: "${current_status}").`)
     }
     return task
 }
@@ -545,7 +567,7 @@ export function block_task(plan: PlanFile, task_id: string, reason: string): Tas
         throw new Error(`Task "${task_id}" is a container node. Block a specific leaf task instead.`)
     }
 
-    const current_status = task.status ?? "todo"
+    const current_status = require_leaf_status(task)
     if (current_status !== "todo" && current_status !== "doing") {
         throw new Error(`Task "${task_id}" cannot be blocked from status "${current_status}".`)
     }
@@ -563,8 +585,9 @@ export function unblock_task(plan: PlanFile, task_id: string): TaskNode {
     if (!is_leaf_task(task)) {
         throw new Error(`Task "${task_id}" is a container node. Unblock a specific leaf task instead.`)
     }
-    if (task.status !== "blocked") {
-        throw new Error(`Task "${task_id}" is not blocked (current status: "${task.status ?? "todo"}").`)
+    const current_status = require_leaf_status(task)
+    if (current_status !== "blocked") {
+        throw new Error(`Task "${task_id}" is not blocked (current status: "${current_status}").`)
     }
 
     task.status = "todo"
@@ -599,7 +622,7 @@ export function build_plan_status(plan: PlanFile): PlanStatusSummary {
     }
 
     for (const leaf_id of leaves) {
-        const status = plan.tasks[leaf_id]?.status ?? "todo"
+        const status = require_leaf_status(plan.tasks[leaf_id])
         counts[status] += 1
     }
 
@@ -616,21 +639,22 @@ export function build_plan_status(plan: PlanFile): PlanStatusSummary {
 export function compute_next_tasks(plan: PlanFile): NextTasksResult {
     const all_leaves = collect_all_leaf_ids(plan)
     const doing: Array<{ id: string; goal: string; write_set: string[] }> = []
-    const blocked: Array<{ id: string; goal: string; reason: string }> = []
+    const blocked: NextTasksResult["blocked"] = []
 
     for (const leaf_id of all_leaves) {
         const task = plan.tasks[leaf_id]
-        if (task.status === "doing") {
+        const status = require_leaf_status(task)
+        if (status === "doing") {
             doing.push({ id: task.id, goal: task.goal, write_set: task.write_set })
-        } else if (task.status === "blocked") {
-            blocked.push({ id: task.id, goal: task.goal, reason: task.blocked_reason ?? "" })
+        } else if (status === "blocked") {
+            blocked.push({ id: task.id, goal: task.goal, reason: task.blocked_reason })
         }
     }
 
     const ready_tasks: TaskNode[] = []
     for (const leaf_id of all_leaves) {
         const task = plan.tasks[leaf_id]
-        if ((task.status ?? "todo") !== "todo") continue
+        if (require_leaf_status(task) !== "todo") continue
         if (find_unmet_dependencies(plan, leaf_id).length > 0) continue
 
         const conflicts_with_doing = doing.some(

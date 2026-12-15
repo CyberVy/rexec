@@ -31,18 +31,18 @@ export async function smart_fetch(input: string | URL | Request, init?: RequestI
         }
     }
 
-    let request_body: string | undefined = undefined
-    if (init && init.body) {
-        if (typeof init.body === "string") {
-            request_body = init.body
-        } else {
-            request_body = String(init.body)
-        }
-    }
-
     logger.debug("Executing smart_fetch", { url, method: request_method, is_native: is_in_native() && !cors_proxy })
 
     if (is_in_native() && !cors_proxy && window.__TAURI__?.core?.invoke) {
+        let request_body: string | undefined = undefined
+        if (init && init.body) {
+            if (typeof init.body === "string") {
+                request_body = init.body
+            } else {
+                request_body = String(init.body)
+            }
+        }
+
         const native_headers: Record<string, string | number> = {}
         headers.forEach((v, k) => {
             const lower_k = k.toLowerCase()
@@ -105,8 +105,7 @@ export async function smart_fetch(input: string | URL | Request, init?: RequestI
             ...init,
             cache: init?.cache ?? "no-store",
             method: request_method,
-            headers: fetch_headers,
-            body: request_body
+            headers: fetch_headers
         }
 
         if (typeof window !== "undefined") {

@@ -37,7 +37,10 @@ function build_target_summary(
     resolved_target: Extract<Awaited<ReturnType<typeof resolve_and_prepare_target>>, { ok: true }>["target"],
     hit_fallback: Element | null
 ): { summary: TargetElementSummary; point_hit: Element | null } {
-    const point_hit = document.elementFromPoint(resolved_target.point.x, resolved_target.point.y)
+    const point_hit =
+        resolved_target.hit_el !== undefined
+            ? resolved_target.hit_el
+            : document.elementFromPoint(resolved_target.point.x, resolved_target.point.y)
     const hit_el = point_hit || hit_fallback
     if (resolved_target.kind === "element" && resolved_target.el) {
         return {

@@ -158,7 +158,6 @@ export class LocalForageMap<V> {
 
         await this.run_idb_transaction(db_info, "readwrite", (store) => {
             for (const [key, value] of entries) {
-                if (value === undefined) continue
                 store.put(value === null ? undefined : value, key)
             }
         })

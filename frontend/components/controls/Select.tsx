@@ -62,16 +62,14 @@ function Select<T extends string = string>({
     const selected_option = options.find((opt) => opt.value === current_value)
 
     const handle_select = useCallback(
-        (key: string) => {
-            const matched = options.find((opt) => opt.value === key)
-            if (!matched || matched.disabled) return
+        (option: SelectOption<T>) => {
             if (controlled_value === undefined) {
-                set_internal_value(matched.value)
+                set_internal_value(option.value)
             }
-            on_change?.(matched.value, matched)
+            on_change?.(option.value, option)
             set_is_open(false)
         },
-        [controlled_value, on_change, options]
+        [controlled_value, on_change]
     )
 
     const menu_items: MenuItem[] = options.map((opt) => ({
@@ -88,7 +86,8 @@ function Select<T extends string = string>({
             </Text>
         ) : undefined,
         trailing: opt.value === current_value ? selected_indicator : undefined,
-        disabled: opt.disabled
+        disabled: opt.disabled,
+        on_click: () => handle_select(opt)
     }))
 
     return (
@@ -134,7 +133,6 @@ function Select<T extends string = string>({
                 )}
                 accent_color="var(--ui-label-strong)"
                 selected_key={current_value}
-                on_select={handle_select}
                 sections={[{ items: menu_items }]}
             />
         </Popover>

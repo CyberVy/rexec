@@ -138,8 +138,8 @@ export async function perform_fill(
     }
 
     const target_info = resolved.target
-    const { point, rect, el: target_el } = target_info
-    const hit_target = document.elementFromPoint(point.x, point.y)
+    const { point, rect, el: target_el, hit_el } = target_info
+    const hit_target = hit_el ?? null
     const candidate = target_el ?? hit_target
     if (!(candidate instanceof HTMLElement)) {
         return invalid_options("Target did not resolve to an HTML editable element.")

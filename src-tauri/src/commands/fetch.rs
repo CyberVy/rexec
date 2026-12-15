@@ -60,7 +60,11 @@ pub async fn fetch(_app: AppHandle, req: FetchRequest) -> Result<Response, Strin
         request = request.body(body);
     }
 
-    let resp = request.send().await.map_err(|e| e.to_string())?;
+    log::debug!("Native fetch: {} {}", req.method, req.url);
+    let resp = request.send().await.map_err(|e| {
+        log::warn!("Native fetch failed for {}: {}", req.url, e);
+        e.to_string()
+    })?;
     let status = resp.status().as_u16();
 
     let mut resp_headers = HashMap::new();

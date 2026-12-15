@@ -96,8 +96,8 @@ export async function perform_long_press(
     }
 
     const target_info = prepared.target
-    const { point, rect, el: target_el } = target_info
-    const down_target = document.elementFromPoint(point.x, point.y) || target_el || document.body
+    const { point, rect, el: target_el, hit_el } = target_info
+    const down_target = hit_el || target_el || document.body
     const target_summary: TargetElementSummary = {
         role: target_info.role,
         name: target_info.name,

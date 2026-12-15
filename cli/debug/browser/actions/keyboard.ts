@@ -319,8 +319,8 @@ export async function perform_press(
         }
 
         const target_info = resolved.target
-        const { point, rect, el: target_el } = target_info
-        const hit_target = document.elementFromPoint(point.x, point.y)
+        const { point, rect, el: target_el, hit_el } = target_info
+        const hit_target = hit_el ?? null
         const candidate = target_el ?? hit_target ?? document.body ?? document.documentElement
 
         if (target_info.kind === "point" && is_element_disabled(candidate)) {

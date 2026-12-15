@@ -246,6 +246,7 @@ export function trigger_click_action(target: Element, x: number, y: number): voi
 export interface PreparedTarget {
     kind: "element" | "point"
     el: Element | null
+    hit_el?: Element | null
     point: Point2D
     rect: RectBox
     role: string
@@ -296,6 +297,8 @@ export async function resolve_and_prepare_target(
           ? compute_anchor_point(rect, input.anchor)
           : target_info.point
 
+    let hit_el: Element | null | undefined = target_info.kind === "point" ? target_el : undefined
+
     if (target_el && target_info.kind === "element" && (options?.check_obscured ?? true)) {
         const hit = hit_test_point(target_el, point.x, point.y)
         if (!hit.ok) {
@@ -308,6 +311,7 @@ export async function resolve_and_prepare_target(
                 }
             }
         }
+        hit_el = hit.hit
     }
 
     return {
@@ -316,6 +320,7 @@ export async function resolve_and_prepare_target(
         target: {
             kind: target_info.kind,
             el: target_el,
+            hit_el,
             point,
             rect,
             role: target_info.role,

@@ -117,16 +117,13 @@ function Autocomplete({
                 className="min-w-56"
                 sections={[
                     {
-                        items: matches.map((item) => ({
-                            key: item.value,
-                            label: item.label
+                        items: matches.map((item, index) => ({
+                            key: `${index}-${item.value}`,
+                            label: item.label,
+                            on_click: () => select_item(item)
                         }))
                     }
                 ]}
-                on_select={(key) => {
-                    const item = options.find((entry) => entry.value === key)
-                    if (item) select_item(item)
-                }}
             />
         </Popover>
     )

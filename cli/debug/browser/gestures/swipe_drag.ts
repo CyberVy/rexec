@@ -517,7 +517,7 @@ export async function perform_swipe(
             t.kind === "element"
                 ? clip_rect_to_viewport(t.rect)
                 : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }
-        const hit_el = document.elementFromPoint(from.x, from.y) || t.el || document.body
+        const hit_el = t.hit_el || t.el || document.body
         start_el_fallback = hit_el
         target_summary = {
             role: t.role,
@@ -595,7 +595,7 @@ export async function perform_drag(
 
     const from_info = prepared_from.target
     const from = from_info.point
-    const start_hit = document.elementFromPoint(from.x, from.y) || from_info.el || document.body
+    const start_hit = from_info.hit_el || from_info.el || document.body
     const target_summary: TargetElementSummary = {
         role: from_info.role,
         name: from_info.name,
@@ -622,7 +622,10 @@ export async function perform_drag(
         }
         const dest_info = prepared_to.target
         to = dest_info.point
-        const dest_hit = document.elementFromPoint(to.x, to.y) || dest_info.el || document.body
+        const dest_hit =
+            (dest_info.hit_el !== undefined ? dest_info.hit_el : document.elementFromPoint(to.x, to.y)) ||
+            dest_info.el ||
+            document.body
         to_summary = {
             role: dest_info.role,
             name: dest_info.name,

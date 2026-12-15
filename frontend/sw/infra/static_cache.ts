@@ -73,13 +73,10 @@ async function update_static_resource_cache_content(): Promise<void> {
             // Do not check "/" here because it has already been checked.
             if (link === "/" || link.startsWith("/?")) return
 
-            await static_resource_cache
-                .delete(keys[index])
-                .then((deleted) => {
-                    if (deleted) return
-                    return static_resource_cache.delete(keys[index].url)
-                })
-                .then(() => logger.info("Deleted legacy asset", { link }))
+            const deleted = await static_resource_cache.delete(keys[index])
+            if (deleted) {
+                logger.info("Deleted legacy asset", { link })
+            }
         })
     }, 5000)
 }
@@ -103,8 +100,7 @@ export function handle_fetch_for_static_resource(event: FetchEvent): void {
     }
 
     const fetch_and_cache = async () => {
-        const cached =
-            (await static_resource_cache.get(event.request)) || (await static_resource_cache.get(event.request.url))
+        const cached = await static_resource_cache.get(event.request)
         if (cached) {
             return cached
         }

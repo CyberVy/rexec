@@ -15,7 +15,7 @@ import {
     start_task,
     unblock_task
 } from "./engine"
-import { parse_plan_init_input, parse_split_input, validate_plan_name, validate_task_id } from "./schema"
+import { parse_plan_init_input, parse_split_input, validate_task_id } from "./schema"
 import {
     get_plan_file_path,
     list_plan_names,
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
         .option("--overwrite", { description: "Overwrite an existing plan with the same name" })
         .action((ctx) => {
             assert_no_unknown_options(ctx)
-            const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+            const plan_name = require_arg(ctx.args, 0, "plan")
             const overwrite = ctx.options.overwrite === true
             const payload = parse_plan_init_input(parse_json_input(ctx.options.file))
 
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
 
     cli.command("approve", "Approve a plan so its leaf tasks can be started").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
 
         const summary = with_plan_lock(plan_name, () => {
             const plan = read_plan(plan_name)
@@ -202,14 +202,14 @@ async function main(): Promise<void> {
 
     cli.command("status", "Show full status tree and leaf progress counts for a plan").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
         const plan = read_plan(plan_name)
         print_json(build_plan_status(plan))
     })
 
     cli.command("next", "Compute ready leaf tasks and conflict-free parallel groups").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
         const plan = read_plan(plan_name)
         print_json(compute_next_tasks(plan))
     })
@@ -217,7 +217,7 @@ async function main(): Promise<void> {
     cli.command("get", "Fetch cold-start context for one task (including ancestors and dependency handoffs)").action(
         (ctx) => {
             assert_no_unknown_options(ctx)
-            const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+            const plan_name = require_arg(ctx.args, 0, "plan")
             const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
             const plan = read_plan(plan_name)
             print_json(build_task_context(plan, task_id))
@@ -229,7 +229,7 @@ async function main(): Promise<void> {
         .option("--reapprove", { description: "Allow expanding parent write_set and reset plan approval" })
         .action((ctx) => {
             assert_no_unknown_options(ctx)
-            const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+            const plan_name = require_arg(ctx.args, 0, "plan")
             const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
             const allow_reapprove = ctx.options.reapprove === true
             const payload = parse_split_input(parse_json_input(ctx.options.file))
@@ -255,7 +255,7 @@ async function main(): Promise<void> {
 
     cli.command("start", "Transition a ready leaf task to doing").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
         const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
 
         const task = with_plan_lock(plan_name, () => {
@@ -273,7 +273,7 @@ async function main(): Promise<void> {
         .option("-f, --file <path>", { description: "Read handoff text or JSON from file" })
         .action((ctx) => {
             assert_no_unknown_options(ctx)
-            const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+            const plan_name = require_arg(ctx.args, 0, "plan")
             const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
             const notes = parse_handoff_notes(ctx)
 
@@ -289,7 +289,7 @@ async function main(): Promise<void> {
 
     cli.command("done", "Run verify commands for a doing leaf task and mark it done on pass").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
         const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
 
         // Pre-validate without holding the lock across potentially slow verify commands.
@@ -335,7 +335,7 @@ async function main(): Promise<void> {
         .option("-r, --reason <text>", { description: "Reason why the task is blocked" })
         .action((ctx) => {
             assert_no_unknown_options(ctx)
-            const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+            const plan_name = require_arg(ctx.args, 0, "plan")
             const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
             const reason = typeof ctx.options.reason === "string" ? ctx.options.reason : ""
 
@@ -351,7 +351,7 @@ async function main(): Promise<void> {
 
     cli.command("unblock", "Reset a blocked leaf task back to todo").action((ctx) => {
         assert_no_unknown_options(ctx)
-        const plan_name = validate_plan_name(require_arg(ctx.args, 0, "plan"))
+        const plan_name = require_arg(ctx.args, 0, "plan")
         const task_id = validate_task_id(require_arg(ctx.args, 1, "task_id"))
 
         const task = with_plan_lock(plan_name, () => {

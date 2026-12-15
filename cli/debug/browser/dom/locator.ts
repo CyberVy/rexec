@@ -140,19 +140,28 @@ export function collect_element_entries(root: Element, include_hidden: boolean):
     return entries
 }
 
+type StepMatchResult = { ok: true; entries: ElementEntry[] } | { ok: false; error: ActionError }
+
 function match_step_candidates(
     root: Element,
     step: TargetStep,
     is_final: boolean,
     include_hidden: boolean,
     cached_entries?: ElementEntry[]
-): ElementEntry[] {
+): StepMatchResult {
     if (step.kind === "css") {
         let matched: Element[] = []
         try {
             matched = Array.from(root.querySelectorAll(step.selector))
-        } catch {
-            return []
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            return {
+                ok: false,
+                error: {
+                    code: "INVALID_TARGET",
+                    message: `Invalid CSS selector "${step.selector}": ${detail}`
+                }
+            }
         }
 
         const results: ElementEntry[] = []
@@ -183,7 +192,7 @@ function match_step_candidates(
                 scope_el: null
             })
         }
-        return step.nth !== undefined ? pick_nth(results, step.nth) : results
+        return { ok: true, entries: step.nth !== undefined ? pick_nth(results, step.nth) : results }
     }
 
     const all_entries = cached_entries
@@ -208,7 +217,7 @@ function match_step_candidates(
             }
         }
         matched = prefer_reachable_when_available(matched)
-        return step.nth !== undefined ? pick_nth(matched, step.nth) : matched
+        return { ok: true, entries: step.nth !== undefined ? pick_nth(matched, step.nth) : matched }
     }
 
     // step.kind === "text"
@@ -260,7 +269,7 @@ function match_step_candidates(
     }
 
     matched = prefer_reachable_when_available(matched)
-    return step.nth !== undefined ? pick_nth(matched, step.nth) : matched
+    return { ok: true, entries: step.nth !== undefined ? pick_nth(matched, step.nth) : matched }
 }
 
 function prefer_reachable_when_available(entries: ElementEntry[]): ElementEntry[] {
@@ -287,21 +296,28 @@ function resolve_steps_recursive(
     step_index: number,
     include_hidden: boolean,
     cached_entries?: ElementEntry[]
-): ElementEntry[] {
+): StepMatchResult {
     const step = steps[step_index]
     const is_final = step_index === steps.length - 1
-    const candidates = match_step_candidates(root, step, is_final, include_hidden, cached_entries)
+    const candidate_result = match_step_candidates(root, step, is_final, include_hidden, cached_entries)
+    if (!candidate_result.ok) {
+        return candidate_result
+    }
+    const candidates = candidate_result.entries
 
     if (is_final) {
-        return candidates
+        return { ok: true, entries: candidates }
     }
 
     // For scope steps: keep the tightest matching scopes that actually yield downstream matches
     const fulfilling: Array<{ scope: ElementEntry; results: ElementEntry[] }> = []
     for (const scope of candidates) {
-        const sub_results = resolve_steps_recursive(scope.el, steps, step_index + 1, include_hidden, cached_entries)
-        if (sub_results.length > 0) {
-            fulfilling.push({ scope, results: sub_results })
+        const sub_result = resolve_steps_recursive(scope.el, steps, step_index + 1, include_hidden, cached_entries)
+        if (!sub_result.ok) {
+            return sub_result
+        }
+        if (sub_result.entries.length > 0) {
+            fulfilling.push({ scope, results: sub_result.entries })
         }
     }
 
@@ -315,7 +331,7 @@ function resolve_steps_recursive(
             deduped.set(result.el, result)
         }
     }
-    return Array.from(deduped.values())
+    return { ok: true, entries: Array.from(deduped.values()) }
 }
 
 export function format_locator_name(name: string): string {
@@ -413,7 +429,7 @@ export function build_readable_locator_for_entry(
         const parsed = normalize_target_input(candidate)
         if (!parsed.steps || parsed.steps.length === 0) return false
         const found = resolve_steps_recursive(document.body, parsed.steps, 0, false, root_entries)
-        return found.length === 1 && found[0].el === el
+        return found.ok && found.entries.length === 1 && found.entries[0].el === el
     }
 
     if (primary_name && is_clean_locator_text(primary_name) && primary_name.length <= 120) {
@@ -436,8 +452,8 @@ export function build_readable_locator_for_entry(
         const scope_parsed = normalize_target_input(clean_scope)
         if (scope_parsed.steps && scope_parsed.steps.length > 0) {
             const scope_matches = resolve_steps_recursive(document.body, scope_parsed.steps, 0, false, root_entries)
-            if (scope_matches.length === 1) {
-                const scope_root = scope_matches[0].el
+            if (scope_matches.ok && scope_matches.entries.length === 1) {
+                const scope_root = scope_matches.entries[0].el
                 const same_role_in_scope = root_entries.filter(
                     (e) =>
                         e.el !== scope_root &&
@@ -512,7 +528,11 @@ export function resolve_target(
     }
 
     const cached_entries = collect_element_entries(search_root, include_hidden)
-    let matches = resolve_steps_recursive(search_root, input.steps, 0, include_hidden, cached_entries)
+    const step_result = resolve_steps_recursive(search_root, input.steps, 0, include_hidden, cached_entries)
+    if (!step_result.ok) {
+        return step_result
+    }
+    let matches = step_result.entries
     if (input.nth !== undefined) {
         matches = pick_nth(matches, input.nth)
     }

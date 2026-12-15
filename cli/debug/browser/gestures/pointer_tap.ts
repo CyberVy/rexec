@@ -32,8 +32,8 @@ export async function perform_tap_or_click(
     const buttons_mask = button_name === "right" ? 2 : 1
 
     const target_info = prepared.target
-    const { point, rect, el: target_el } = target_info
-    const dispatch_target = document.elementFromPoint(point.x, point.y) || target_el || document.body
+    const { point, rect, el: target_el, hit_el } = target_info
+    const dispatch_target = hit_el || target_el || document.body
 
     const dry_run = options?.dry_run ?? false
     if (dry_run) {

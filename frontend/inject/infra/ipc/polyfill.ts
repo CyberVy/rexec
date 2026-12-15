@@ -1,10 +1,4 @@
-import {
-    handle_ios_ipc,
-    has_ios_capability,
-    init_ios_ipc_runtime,
-    ios_ipc_call,
-    is_ios_ipc_available
-} from "@/infra/ios_ipc"
+import { handle_ios_ipc, has_ios_capability, ios_ipc_call, is_ios_ipc_available } from "@/infra/ios_ipc"
 import { WebviewWindowProxy } from "@/infra/web_ipc"
 
 declare global {
@@ -36,8 +30,6 @@ function dispatch_message_event(message: unknown, sender_label: string) {
 export function setup_tauri_popup_polyfill() {
     if (window.__tauri_popup_polyfill_initialized) return
     window.__tauri_popup_polyfill_initialized = true
-
-    init_ios_ipc_runtime()
 
     // Unconditionally register the receive helper for desktop Rust eval routing
     window.__tauri_ipc_dispatch_message_event = dispatch_message_event
@@ -76,12 +68,7 @@ function register_ios_main_tauri_proxy_handler() {
                 throw new Error("Tauri core invoke not available on main webview")
             }
 
-            try {
-                return await invoke(cmd, payload.args)
-            } catch (err) {
-                if (err instanceof Error) throw err
-                throw new Error(String(err))
-            }
+            return invoke(cmd, payload.args)
         }
     })
 }

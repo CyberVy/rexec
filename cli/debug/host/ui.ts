@@ -304,7 +304,7 @@ function build_target_from_cli(positionals: string[], flags: Map<string, string 
     if (raw_target.length > 0) {
         base = parse_target_string(raw_target)
     } else if (modifiers.css) {
-        base = { steps: [{ kind: "css", selector: modifiers.css }] }
+        base = {}
     } else if (modifiers.role) {
         base = { steps: [{ kind: "role", role: modifiers.role.toLowerCase() }] }
     } else {
