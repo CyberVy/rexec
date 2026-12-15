@@ -41,9 +41,8 @@ export function useController<State, Selected = State>(
         if (server_snapshot !== undefined) {
             return typeof server_snapshot === "function" ? (server_snapshot as () => Selected)() : server_snapshot
         }
-        const st = controller.state
-        return selector ? selector(st) : (st as unknown as Selected)
-    }, [controller, selector, server_snapshot])
+        return get_snapshot()
+    }, [get_snapshot, server_snapshot])
 
     return useSyncExternalStore(subscribe, get_snapshot, get_server_snapshot)
 }

@@ -58,9 +58,6 @@ function Menu({
 
     const handle_select = useCallback(
         (item: MenuItem) => {
-            if (item.disabled) {
-                return
-            }
             if (selected_key === undefined) {
                 set_inner_selected_key(item.key)
             }

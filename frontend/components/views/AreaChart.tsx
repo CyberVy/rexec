@@ -118,7 +118,7 @@ function AreaChart({ values, labels, aria_label, className, ref }: AreaChartProp
                             align="center"
                             truncate
                         >
-                            {labels[index] ?? ""}
+                            {labels[index]}
                         </Text>
                     ))}
                 </div>

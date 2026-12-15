@@ -48,7 +48,6 @@ function wedge_path(start: number, end: number): string {
 function drawn_slices(slices: PieChartSlice[]): DrawnSlice[] {
     const visible = slices.filter((slice) => Number.isFinite(slice.value) && slice.value > 0)
     const total = visible.reduce((sum, slice) => sum + slice.value, 0)
-    if (total <= 0) return []
 
     if (visible.length === 1) {
         return [

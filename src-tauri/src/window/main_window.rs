@@ -24,10 +24,8 @@ pub(crate) fn create_main_window<R: Runtime>(app: &mut App<R>) -> tauri::Result<
     let webview_builder = super::appearance::apply_platform_decorations(webview_builder);
 
     #[cfg(desktop)]
-    let webview_builder = {
-        let webview_builder = webview_builder.visible(false);
-        super::popup::register_popup_webview_handler(app_handle, webview_builder)
-    };
+    let webview_builder =
+        super::popup::register_popup_webview_handler(app_handle, webview_builder);
 
     let webview_builder =
         crate::webview::apply_default_webview_settings(app_handle, webview_builder)?;

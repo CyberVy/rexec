@@ -16,7 +16,7 @@ export type ImageProps = Omit<ComponentPropsWithRef<"img">, "children" | "src"> 
 const DEFAULT_BLANK_PLACEHOLDER =
     "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 768 1024'%3E%3Crect width='100%25' height='100%25' fill='%23222222'/%3E%3C/svg%3E"
 
-const IS_IOS_DEVICE = typeof window !== "undefined" && is_ios_device()
+const IS_IOS_DEVICE = is_ios_device()
 
 function Image({ src, fallback_title, cover_options, alt = "", className, onError, ref, ...props }: ImageProps) {
     const [failed_src, set_failed_src] = useState<string | null>(null)

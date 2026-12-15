@@ -44,7 +44,7 @@ export class LocalForageMap<V> {
                 return
             }
 
-            const is_request = typeof IDBRequest !== "undefined" && result instanceof IDBRequest
+            const is_request = result instanceof IDBRequest
             transaction.oncomplete = () => resolve(is_request ? (result as IDBRequest<R>).result : (result as R))
             transaction.onerror = () =>
                 reject(transaction.error ?? (is_request ? (result as IDBRequest<R>).error : null))
@@ -159,7 +159,7 @@ export class LocalForageMap<V> {
         await this.run_idb_transaction(db_info, "readwrite", (store) => {
             for (const [key, value] of entries) {
                 if (value === undefined) continue
-                store.put(value === null ? undefined : value, String(key))
+                store.put(value === null ? undefined : value, key)
             }
         })
         return this

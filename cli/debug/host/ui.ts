@@ -596,7 +596,7 @@ function parse_scroll_command(
         if (to_raw !== undefined) {
             const trimmed = to_raw.trim()
             const maybe_edge = parse_scroll_edge(trimmed)
-            if (maybe_edge && trimmed.toLowerCase() === maybe_edge) {
+            if (maybe_edge) {
                 to = maybe_edge
             } else {
                 to = parse_target_string(trimmed)
@@ -777,11 +777,7 @@ function render_snap_nodes(nodes: SnapNode[], indent_level: number, lines: strin
 }
 
 function print_error_result(res: ActionResult<unknown>): void {
-    const err = res.error
-    if (!err) {
-        console.error("ERR Unknown error")
-        return
-    }
+    const err = res.error!
     console.error(`ERR [${err.code}] ${err.message}`)
     if (err.obscured_by) {
         console.error(`Covered by: ${err.obscured_by}`)

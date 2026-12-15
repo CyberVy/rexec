@@ -36,26 +36,33 @@ let active_hover_state: {
 function build_target_summary(
     resolved_target: Extract<Awaited<ReturnType<typeof resolve_and_prepare_target>>, { ok: true }>["target"],
     hit_fallback: Element | null
-): TargetElementSummary {
-    const hit_el = document.elementFromPoint(resolved_target.point.x, resolved_target.point.y) || hit_fallback
+): { summary: TargetElementSummary; point_hit: Element | null } {
+    const point_hit = document.elementFromPoint(resolved_target.point.x, resolved_target.point.y)
+    const hit_el = point_hit || hit_fallback
     if (resolved_target.kind === "element" && resolved_target.el) {
         return {
-            role: resolved_target.role,
-            name: resolved_target.name,
-            locator: resolved_target.locator,
-            hit_element: describe_element_brief(hit_el || resolved_target.el),
-            rect: resolved_target.rect
+            point_hit,
+            summary: {
+                role: resolved_target.role,
+                name: resolved_target.name,
+                locator: resolved_target.locator,
+                hit_element: describe_element_brief(hit_el || resolved_target.el),
+                rect: resolved_target.rect
+            }
         }
     }
     if (hit_el) {
-        return summarize_dom_element(hit_el, hit_el)
+        return { point_hit, summary: summarize_dom_element(hit_el, hit_el) }
     }
     return {
-        role: resolved_target.role,
-        name: resolved_target.name,
-        locator: resolved_target.locator,
-        hit_element: describe_element_brief(hit_el),
-        rect: resolved_target.rect
+        point_hit,
+        summary: {
+            role: resolved_target.role,
+            name: resolved_target.name,
+            locator: resolved_target.locator,
+            hit_element: describe_element_brief(hit_el),
+            rect: resolved_target.rect
+        }
     }
 }
 
@@ -242,12 +249,14 @@ export async function perform_hover(
 
     const to_info = resolved_to.target
     const to = { x: Math.round(to_info.point.x), y: Math.round(to_info.point.y) }
-    const to_fallback = to_info.el || document.elementFromPoint(to.x, to.y) || document.body
-    const to_summary = build_target_summary(to_info, to_fallback)
+    const to_fallback = to_info.el || document.body
+    const to_resolved = build_target_summary(to_info, to_fallback)
+    const to_summary = to_resolved.summary
 
     let from: Point2D
     let from_summary: TargetElementSummary | undefined
     let from_fallback: Element | null = null
+    let from_point_hit: Element | null | undefined
 
     if (options?.from !== undefined) {
         const resolved_from = await resolve_and_prepare_target(options.from, false, {
@@ -259,8 +268,10 @@ export async function perform_hover(
         }
         const from_info = resolved_from.target
         from = { x: Math.round(from_info.point.x), y: Math.round(from_info.point.y) }
-        from_fallback = from_info.el || document.elementFromPoint(from.x, from.y) || document.body
-        from_summary = build_target_summary(from_info, from_fallback)
+        from_fallback = from_info.el || document.body
+        const from_resolved = build_target_summary(from_info, from_fallback)
+        from_summary = from_resolved.summary
+        from_point_hit = from_resolved.point_hit
     } else if (active_hover_state) {
         if (!active_hover_state.element.isConnected) {
             active_hover_state = null
@@ -346,12 +357,10 @@ export async function perform_hover(
     const started_at = performance.now()
     let frames = 0
 
-    const step_to = (rx: number, ry: number, fallback: Element | null) => {
+    const step_to = (rx: number, ry: number, fallback: Element | null, known_point_hit?: Element | null) => {
         const pt = { x: Math.round(rx), y: Math.round(ry) }
-        const hit =
-            document.elementFromPoint(pt.x, pt.y) ||
-            (fallback && fallback.isConnected ? fallback : null) ||
-            document.body
+        const point_hit = known_point_hit !== undefined ? known_point_hit : document.elementFromPoint(pt.x, pt.y)
+        const hit = point_hit || (fallback && fallback.isConnected ? fallback : null) || document.body
         current_hovered = transition_hover_target(current_hovered, hit, pt, pointer_id)
         if (current_hovered) {
             dispatch_hover_move(current_hovered, pt, pointer_id)
@@ -360,7 +369,7 @@ export async function perform_hover(
     }
 
     if (options?.from !== undefined || distance_px > 0) {
-        step_to(from.x, from.y, from_fallback ?? to_fallback)
+        step_to(from.x, from.y, from_fallback ?? to_fallback, options?.from !== undefined ? from_point_hit : undefined)
     }
 
     if (duration_ms > 0) {
@@ -386,7 +395,7 @@ export async function perform_hover(
             step_to(from.x + dx * eased, from.y + dy * eased, to_fallback)
         }
     } else if (distance_px > 0 || options?.from === undefined) {
-        step_to(to.x, to.y, to_fallback)
+        step_to(to.x, to.y, to_fallback, distance_px === 0 ? to_resolved.point_hit : undefined)
     }
 
     if (hold_ms > 0) {

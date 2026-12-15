@@ -163,10 +163,6 @@ export function is_element_disabled(el: Element): boolean {
 
 export function is_element_displayed(el: Element, style?: CSSStyleDeclaration): boolean {
     if (SKIP_TAGS.has(el.tagName)) return false
-    if (el.closest("[hidden]") && !(el instanceof HTMLElement && el.style.display && el.style.display !== "none")) {
-        // Explicit [hidden] unless inline style overrides
-        if (el.hasAttribute("hidden") && getComputedStyle(el).display === "none") return false
-    }
     const computed = style ?? getComputedStyle(el)
     if (computed.display === "none") return false
     if (computed.visibility === "hidden" || computed.visibility === "collapse") return false
@@ -758,12 +754,8 @@ export function build_css_selector(el: Element): string {
         parts.unshift(segment)
 
         const candidate = parts.join(" > ")
-        try {
-            if (document.querySelectorAll(candidate).length === 1) {
-                return candidate
-            }
-        } catch {
-            // Keep climbing if partial selector happens to be invalid
+        if (document.querySelectorAll(candidate).length === 1) {
+            return candidate
         }
 
         current = parent

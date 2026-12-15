@@ -72,10 +72,8 @@ export function get_direct_listeners(element: Element): string[] {
     const detected = new Set<string>()
     const counts = element_listener_counts.get(element)
     if (counts) {
-        for (const [event_name, count] of counts.entries()) {
-            if (count > 0) {
-                detected.add(event_name)
-            }
+        for (const event_name of counts.keys()) {
+            detected.add(event_name)
         }
     }
 

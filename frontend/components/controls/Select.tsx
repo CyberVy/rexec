@@ -107,10 +107,7 @@ function Select<T extends string = string>({
                     aria-label={aria_label}
                     aria-haspopup="listbox"
                     aria-expanded={is_open}
-                    onClick={() => {
-                        if (disabled) return
-                        set_is_open((prev) => !prev)
-                    }}
+                    onClick={() => set_is_open((prev) => !prev)}
                     className={join_classes("px-2.5 py-1.5 text-xs font-medium", trigger_class_name)}
                 >
                     <span className="flex w-full items-center justify-between gap-2">

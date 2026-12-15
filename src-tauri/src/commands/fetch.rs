@@ -45,7 +45,7 @@ pub async fn fetch(_app: AppHandle, req: FetchRequest) -> Result<Response, Strin
         headers.insert(name, value);
     }
 
-    let mut request = client.request(method, &req.url).headers(headers.clone());
+    let mut request = client.request(method, &req.url).headers(headers);
 
     if let Some(timeout) = req.timeout_ms {
         request = request.timeout(std::time::Duration::from_millis(timeout));
@@ -69,7 +69,7 @@ pub async fn fetch(_app: AppHandle, req: FetchRequest) -> Result<Response, Strin
     }
 
     let body_bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    let headers_json = serde_json::to_string(&resp_headers).unwrap_or_else(|_| "{}".to_string());
+    let headers_json = serde_json::to_string(&resp_headers).map_err(|e| e.to_string())?;
     let headers_bytes = headers_json.as_bytes();
     let headers_len = headers_bytes.len() as u32;
 

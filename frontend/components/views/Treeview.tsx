@@ -39,7 +39,7 @@ function TreeLevel({ nodes, depth, is_root, open_keys, selected_key, on_activate
                 const child_nodes = node.children
                 const has_children = child_nodes != null && child_nodes.length > 0
                 const is_expanded = has_children && open_keys.includes(node.key)
-                const is_selected = selected_key != null && selected_key !== "" && selected_key === node.key
+                const is_selected = selected_key !== "" && selected_key === node.key
                 const row_style: CSSProperties = { paddingLeft: 8 + depth * 16 }
                 return (
                     <li key={node.key} className="min-w-0">

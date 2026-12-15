@@ -19,12 +19,3 @@ pub fn post_message_to_webview(
     }
     Ok(())
 }
-
-#[tauri::command]
-pub fn post_message_to_main(
-    app: AppHandle,
-    webview: tauri::Webview,
-    message: serde_json::Value,
-) -> Result<(), String> {
-    post_message_to_webview(app, webview, "main".to_string(), message)
-}

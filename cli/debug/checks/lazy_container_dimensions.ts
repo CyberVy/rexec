@@ -54,17 +54,13 @@ function create_browser_check_code(tolerance: number, settle_ms: number): string
         const wait_for_render = () => new Promise((resolve) => setTimeout(resolve, settle_ms))
         const get_class_name = (element) => typeof element.className === "string" ? element.className : ""
         const is_rendered = (element) => {
-            if (!element) return false
             const style = getComputedStyle(element)
             const rect = element.getBoundingClientRect()
-            return rect.width > 0
+            if (!(rect.width > 0
                 && rect.height > 0
                 && style.display !== "none"
                 && style.visibility !== "hidden"
-                && style.opacity !== "0"
-        }
-        const measure = (element) => {
-            const rect = element.getBoundingClientRect()
+                && style.opacity !== "0")) return null
             return {
                 width: rect.width,
                 height: rect.height
@@ -163,14 +159,17 @@ function create_browser_check_code(tolerance: number, settle_ms: number): string
             const branch = container.firstElementChild
             const parent = container.parentElement
             if (!parent || !branch || !["content", "placeholder"].includes(state || "")) return
-            if (!is_rendered(container) || !is_rendered(branch)) return
+            const wrapper = is_rendered(container)
+            if (!wrapper) return
+            const branch_size = is_rendered(branch)
+            if (!branch_size) return
 
             rendered_lazy_container_count += 1
             get_group(parent).measurements.push({
                 index,
                 state,
-                wrapper: measure(container),
-                branch: measure(branch)
+                wrapper,
+                branch: branch_size
             })
         })
 

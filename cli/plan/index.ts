@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
-import { create_cli, type CommandContext } from "../lib/cli_builder"
+import { CLI, type CommandContext } from "../lib/cli_builder"
 import {
     append_handoff,
     approve_plan,
@@ -70,8 +70,7 @@ function parse_json_input(file_option: unknown): unknown {
     try {
         return JSON.parse(raw)
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        throw new Error(`Invalid JSON input: ${message}`)
+        throw new Error(`Invalid JSON input: ${(error as Error).message}`)
     }
 }
 
@@ -85,13 +84,14 @@ function run_verify_commands(commands: string[]): VerifyCommandResult[] {
 
     for (const command of commands) {
         const proc = spawnSync(command, {
-            cwd: process.cwd(),
             shell: true,
-            encoding: "utf8",
-            env: process.env
+            encoding: "utf8"
         })
 
-        const combined = [proc.stdout ?? "", proc.stderr ?? ""].filter(Boolean).join("\n").trim()
+        const combined = [proc.stdout, proc.stderr]
+            .filter((part): part is string => Boolean(part))
+            .join("\n")
+            .trim()
         const exit_code = proc.status ?? 1
         const result: VerifyCommandResult = {
             command,
@@ -113,9 +113,6 @@ function parse_handoff_notes(ctx: CommandContext): string[] {
     const note_opt = ctx.options.note
     if (Array.isArray(note_opt) && note_opt.length > 0) {
         return note_opt
-    }
-    if (typeof note_opt === "string") {
-        return [note_opt]
     }
 
     const raw = read_text_input(ctx.options.file).trim()
@@ -147,7 +144,7 @@ function parse_handoff_notes(ctx: CommandContext): string[] {
 }
 
 async function main(): Promise<void> {
-    const cli = create_cli()
+    const cli = new CLI()
 
     cli.command("list", "List all plans in .agent/plans/").action((ctx) => {
         assert_no_unknown_options(ctx)
@@ -298,8 +295,7 @@ async function main(): Promise<void> {
         // Pre-validate without holding the lock across potentially slow verify commands.
         const snapshot = read_plan(plan_name)
         const precheck_task = assert_can_complete_task(snapshot, task_id)
-        const verify_commands = [...precheck_task.verify]
-        const verification = run_verify_commands(verify_commands)
+        const verification = run_verify_commands(precheck_task.verify)
 
         const failed = verification.find((entry) => !entry.passed)
         if (failed) {
@@ -316,7 +312,7 @@ async function main(): Promise<void> {
         const result = with_plan_lock(plan_name, () => {
             const latest = read_plan(plan_name)
             const latest_task = assert_can_complete_task(latest, task_id)
-            if (JSON.stringify(latest_task.verify) !== JSON.stringify(verify_commands)) {
+            if (JSON.stringify(latest_task.verify) !== JSON.stringify(precheck_task.verify)) {
                 throw new Error(`Task "${task_id}" verify commands changed during verification. Retry "done".`)
             }
             const completed = mark_task_done(latest, task_id)

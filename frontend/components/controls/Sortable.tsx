@@ -37,7 +37,7 @@ function resolve_hover_index(from_index: number, offset_y: number, heights: read
     if (offset_y > 0) {
         let remaining = offset_y
         for (let index = from_index; index < heights.length - 1; index += 1) {
-            const next_height = heights[index + 1] ?? 0
+            const next_height = heights[index + 1]
             if (next_height <= 0 || remaining < next_height / 2) break
             remaining -= next_height
             hover_index = index + 1
@@ -48,7 +48,7 @@ function resolve_hover_index(from_index: number, offset_y: number, heights: read
     if (offset_y < 0) {
         let remaining = -offset_y
         for (let index = from_index; index > 0; index -= 1) {
-            const previous_height = heights[index - 1] ?? 0
+            const previous_height = heights[index - 1]
             if (previous_height <= 0 || remaining < previous_height / 2) break
             remaining -= previous_height
             hover_index = index - 1
@@ -62,7 +62,6 @@ function reorder_ids(ids: readonly string[], from_index: number, hover_index: nu
     if (from_index === hover_index) return [...ids]
     const next_ids = [...ids]
     const [moved] = next_ids.splice(from_index, 1)
-    if (moved === undefined) return [...ids]
     next_ids.splice(hover_index, 0, moved)
     return next_ids
 }
@@ -118,7 +117,7 @@ function Sortable<T extends SortableItem>({ items, on_reorder, render_item, clas
         drag.offset_y = offset_y
         const hover_index = resolve_hover_index(drag.from_index, offset_y, heights)
         drag.hover_index = hover_index
-        const dragged_height = heights[drag.from_index] ?? 0
+        const dragged_height = heights[drag.from_index]
 
         drag.ids.forEach((id, index) => {
             const row = rows_ref.current.get(id)

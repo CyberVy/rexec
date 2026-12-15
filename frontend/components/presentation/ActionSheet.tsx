@@ -58,7 +58,6 @@ function ActionSheet({
     ref
 }: ActionSheetProps) {
     const handle_action = (action: ActionSheetAction) => {
-        if (action.disabled) return
         if (action.close_on_click !== false) {
             on_close()
         }

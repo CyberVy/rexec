@@ -237,28 +237,17 @@ export class CLI {
                 return
             }
 
-            if (typeof value !== "string") {
-                throw new Error(`Repeatable option "${option_config.option_name}" must have string values`)
-            }
-
+            const text = value as string
             const existing = options[option_config.option_name]
 
             if (existing === undefined) {
-                options[option_config.option_name] = [value]
+                options[option_config.option_name] = [text]
                 return
             }
 
             if (Array.isArray(existing)) {
-                existing.push(value)
-                return
+                existing.push(text)
             }
-
-            if (typeof existing === "string") {
-                options[option_config.option_name] = [existing, value]
-                return
-            }
-
-            throw new Error(`Repeatable option "${option_config.option_name}" has invalid existing value`)
         }
 
         const short_map = new Map(
@@ -337,7 +326,7 @@ export class CLI {
 Usage example:
 
 async function main(){
-    const cli = create_cli()
+    const cli = new CLI()
 
     cli
         .command("build", "Build project assets")
@@ -375,4 +364,3 @@ main().catch((error) => {
 // $ npx tsx cli.ts build --help
 // $ npx tsx cli.ts build arg1 arg2 --option:a --option:b
 **/
-export const create_cli = (): CLI => new CLI()

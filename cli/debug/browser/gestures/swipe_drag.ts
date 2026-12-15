@@ -1,16 +1,15 @@
-import {
-    normalize_target_input,
-    type ActionError,
-    type DragOptions,
-    type GestureCurve,
-    type GestureDirection,
-    type GestureDistance,
-    type GestureResult,
-    type Point2D,
-    type RectBox,
-    type SwipeOptions,
-    type TargetElementSummary,
-    type TargetInput
+import type {
+    ActionError,
+    DragOptions,
+    GestureCurve,
+    GestureDirection,
+    GestureDistance,
+    GestureResult,
+    Point2D,
+    RectBox,
+    SwipeOptions,
+    TargetElementSummary,
+    TargetInput
 } from "../../shared/protocol"
 import { describe_element_brief } from "../dom/dom_utils"
 import { compute_anchor_point } from "../dom/locator"
@@ -197,7 +196,7 @@ async function run_pointer_gesture(params: {
         }
     }
 
-    const down_target = document.elementFromPoint(from.x, from.y) || start_el_fallback || document.body
+    const down_target = start_el_fallback || document.body
     const pointer_id = allocate_pointer_id()
     const samples: TrajectorySample[] = []
     let frames = 0
@@ -518,8 +517,8 @@ export async function perform_swipe(
             t.kind === "element"
                 ? clip_rect_to_viewport(t.rect)
                 : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }
-        start_el_fallback = t.el
         const hit_el = document.elementFromPoint(from.x, from.y) || t.el || document.body
+        start_el_fallback = hit_el
         target_summary = {
             role: t.role,
             name: t.name,
@@ -614,8 +613,7 @@ export async function perform_drag(
             y: Math.round(from.y + options.by.y)
         }
     } else {
-        const dest_input = normalize_target_input(options.to!)
-        const prepared_to = await resolve_and_prepare_target(dest_input, false, {
+        const prepared_to = await resolve_and_prepare_target(options.to!, false, {
             check_disabled: false,
             check_obscured: false
         })
@@ -656,6 +654,6 @@ export async function perform_drag(
         target: target_summary,
         to_target: to_summary,
         dry_run: options.dry_run ?? false,
-        start_el_fallback: from_info.el
+        start_el_fallback: start_hit
     })
 }

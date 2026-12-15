@@ -1,6 +1,6 @@
 export type RouteMatcher = string | ((request: Request, url: URL) => boolean)
 
-export type RouteHandler = (event: FetchEvent, url: URL) => Promise<Response | null | void> | Response | null | void
+export type RouteHandler = (event: FetchEvent, url: URL) => Promise<Response> | Response | null | void
 
 type Route = {
     matcher: RouteMatcher
@@ -47,7 +47,7 @@ export class ServiceWorkerRouter {
                 }
 
                 if (result instanceof Promise) {
-                    event.respondWith(result.then((res) => res || fetch(event.request)))
+                    event.respondWith(result)
                     return
                 }
 

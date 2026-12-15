@@ -36,7 +36,6 @@ extract_mobileprovision_plist() {
 
   perl -0ne 'if (/(<\?xml.*?<\/plist>)/s) { print $1; $found = 1 } END { exit($found ? 0 : 1) }' \
     "$profile" > "$plist" || die "failed to extract plist from $profile"
-  [ -s "$plist" ] || die "empty plist extracted from $profile"
 }
 
 find_app_bundle() {
@@ -75,9 +74,7 @@ find_matching_profile() {
     [ -e "$profile" ] || continue
     plist="$WORK_DIR/profile-$(basename "$profile").plist"
 
-    if ! extract_mobileprovision_plist "$profile" "$plist" >/dev/null 2>&1; then
-      continue
-    fi
+    extract_mobileprovision_plist "$profile" "$plist" >/dev/null 2>&1
 
     pattern="$(profile_bundle_pattern "$plist")"
     if [ "$pattern" = "$bundle_id" ]; then

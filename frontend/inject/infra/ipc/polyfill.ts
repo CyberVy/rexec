@@ -40,11 +40,7 @@ export function setup_tauri_popup_polyfill() {
     init_ios_ipc_runtime()
 
     // Unconditionally register the receive helper for desktop Rust eval routing
-    if (!window.__tauri_ipc_dispatch_message_event) {
-        window.__tauri_ipc_dispatch_message_event = (message: any, senderLabel: string) => {
-            dispatch_message_event(message, senderLabel)
-        }
-    }
+    window.__tauri_ipc_dispatch_message_event = dispatch_message_event
 
     setup_opener_polyfill()
 
@@ -54,8 +50,7 @@ export function setup_tauri_popup_polyfill() {
         handle_ios_ipc({
             type: "webview_router.message",
             handler: (payload) => {
-                const sender_label = typeof payload.sender_label === "string" ? payload.sender_label : "unknown"
-                dispatch_message_event(payload.message, sender_label)
+                dispatch_message_event(payload.message, payload.sender_label as string)
             }
         })
     }
@@ -82,7 +77,7 @@ function register_ios_main_tauri_proxy_handler() {
             }
 
             try {
-                return await invoke(cmd, payload.args ?? {})
+                return await invoke(cmd, payload.args)
             } catch (err) {
                 if (err instanceof Error) throw err
                 throw new Error(String(err))
@@ -97,7 +92,7 @@ function setup_ios_tauri_invoke_polyfill() {
             type: "tauri_proxy.invoke",
             payload: {
                 cmd,
-                args: args ?? {}
+                args
             }
         })
     }
@@ -116,13 +111,5 @@ function setup_opener_polyfill() {
     if (!window.opener) {
         const opener_label = window.__TAURI_OPENER_LABEL__ || "main"
         window.opener = new WebviewWindowProxy(opener_label) as unknown as Window
-    }
-}
-
-// polyfill window.open to support opening windows in child webview
-function setup_window_open_polyfill() {
-    const originalOpen = window.open
-    window.open = function (url?: string | URL, target?: string, features?: string) {
-        return originalOpen.call(window, url, target, features)
     }
 }

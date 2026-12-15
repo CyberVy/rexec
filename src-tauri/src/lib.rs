@@ -12,10 +12,8 @@ pub fn run() {
         .manage(webview::runtime_inject::RuntimeInjectState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Resized(_) = event {
-                if let Some(layout_state) = window.try_state::<window::layout::WindowLayoutState>()
-                {
-                    let _ = layout_state.apply_layout::<tauri::Wry>(window);
-                }
+                let layout_state = window.state::<window::layout::WindowLayoutState>();
+                let _ = layout_state.apply_layout::<tauri::Wry>(window);
             }
         })
         .setup(|app| {
@@ -29,7 +27,6 @@ pub fn run() {
             commands::layout::create_child_webview,
             commands::layout::destroy_child_webview,
             commands::layout::set_window_layout,
-            commands::message::post_message_to_main,
             commands::message::post_message_to_webview
         ])
         .run(tauri::generate_context!())

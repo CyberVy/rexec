@@ -136,7 +136,6 @@ function Calendar({ value, default_value, min, max, on_change, className, ref }:
     const cells = month_cells(visible.year, visible.month)
 
     const choose = (iso: string) => {
-        if (is_out_of_range(iso, min_iso, max_iso)) return
         if (iso === current_value) return
         if (!is_controlled) set_internal_value(iso)
         on_change?.(iso)

@@ -140,7 +140,7 @@ function inspect_single_idb(name: string, fallback_version: number | null): Prom
             const db = request.result
             opened_db = db
             const store_names = Array.from(db.objectStoreNames).sort((a, b) => a.localeCompare(b))
-            const db_version = db.version ?? fallback_version
+            const db_version = db.version
 
             if (store_names.length === 0) {
                 finish({ name, version: db_version, stores: [] })
@@ -162,7 +162,7 @@ function inspect_single_idb(name: string, fallback_version: number | null): Prom
                 const build_stores = (): IndexedDbStoreDiagnostics[] =>
                     store_names.map((store_name) => ({
                         name: store_name,
-                        count: counts.get(store_name) ?? null
+                        count: counts.get(store_name) as number | null
                     }))
 
                 transaction.oncomplete = () => finish({ name, version: db_version, stores: build_stores() })

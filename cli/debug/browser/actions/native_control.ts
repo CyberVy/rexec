@@ -307,9 +307,6 @@ async function apply_select_element(
             )
         }
     } else if (options.index !== undefined) {
-        if (options.values && options.values.length > 0) {
-            return invalid_options("Cannot combine --index with explicit option values.")
-        }
         const resolved = resolve_option_by_index(select, options.index)
         if (!resolved.ok) return resolved
         target_options = [resolved.option]

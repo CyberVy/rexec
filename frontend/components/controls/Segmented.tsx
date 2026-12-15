@@ -60,7 +60,7 @@ function Segmented({
         }
         const enabled_items = options.filter((item) => !item.disabled && !disabled)
         const current_index = enabled_items.findIndex((item) => item.value === current_value)
-        if (current_index < 0 || enabled_items.length === 0) return
+        if (current_index < 0) return
 
         const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1
         const next_index = (current_index + direction + enabled_items.length) % enabled_items.length

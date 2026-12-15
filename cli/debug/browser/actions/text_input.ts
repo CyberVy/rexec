@@ -34,11 +34,7 @@ function resolve_editable_element(element: HTMLElement): EditableMatch {
     if (element instanceof HTMLInputElement) {
         const input_type = (element.type || "text").toLowerCase()
         if (NON_TEXT_INPUT_TYPES.has(input_type)) {
-            return {
-                ok: false,
-                error: invalid_options(`Cannot fill <input type="${input_type}">; use click/tap or select instead`)
-                    .error
-            }
+            return invalid_options(`Cannot fill <input type="${input_type}">; use click/tap or select instead`)
         }
         if (element.readOnly) {
             return {
@@ -69,12 +65,9 @@ function resolve_editable_element(element: HTMLElement): EditableMatch {
         return { ok: true, kind: "contenteditable", element }
     }
 
-    return {
-        ok: false,
-        error: invalid_options(
-            `Target <${element.tagName.toLowerCase()}> is not a fillable text input, textarea, or contenteditable element.`
-        ).error
-    }
+    return invalid_options(
+        `Target <${element.tagName.toLowerCase()}> is not a fillable text input, textarea, or contenteditable element.`
+    )
 }
 
 function read_editable_value(editable: Extract<EditableMatch, { ok: true }>): string {
@@ -114,10 +107,8 @@ function write_editable_value(editable: Extract<EditableMatch, { ok: true }>, ne
 }
 
 function dispatch_enter_submit(element: HTMLElement): void {
-    const enter_spec = resolve_key_spec("Enter")
-    if (enter_spec.ok) {
-        dispatch_key_events_sync(element, enter_spec.spec)
-    }
+    const enter_spec = resolve_key_spec("Enter") as Extract<ReturnType<typeof resolve_key_spec>, { ok: true }>
+    dispatch_key_events_sync(element, enter_spec.spec)
 }
 
 /**

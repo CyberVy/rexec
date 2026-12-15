@@ -61,7 +61,6 @@ function ContextMenu({
     selected_key,
     default_selected_key
 }: ContextMenuProps) {
-    const backdrop_press_active_ref = useRef(false)
     const context_menu_active_ref = useRef(false)
     const menu_element_ref = useRef<HTMLDivElement | null>(null)
 
@@ -69,13 +68,12 @@ function ContextMenu({
     const [context_menu_point, set_context_menu_point] = useState<[number, number]>([0, 0])
     const [context_menu_render_point, set_context_menu_render_point] = useState<[number, number]>([0, 0])
 
-    const has_context_menu = Boolean(sections && sections.length > 0)
+    const has_context_menu = sections.length > 0
 
     const context_menu_enter_from = useMemo(() => ({ transform: "scale(0.0)" }), [])
     const context_menu_enter_to = useMemo(() => ({ transform: "scale(1.0)" }), [])
 
     const close_context_menu = useCallback(() => {
-        backdrop_press_active_ref.current = false
         set_show_context_menu(false)
     }, [])
 
@@ -212,13 +210,10 @@ function ContextMenu({
                             className="fixed inset-0 block w-full h-full"
                             onPointerDown={(event) => {
                                 event.stopPropagation()
-                                backdrop_press_active_ref.current = true
                                 close_context_menu()
                             }}
                             onClick={(event) => {
                                 event.stopPropagation()
-                                if (!backdrop_press_active_ref.current) return
-                                close_context_menu()
                             }}
                         />
                         <div
@@ -252,7 +247,7 @@ function ContextMenu({
                                 footer={footer}
                                 selected_key={selected_key}
                                 default_selected_key={default_selected_key}
-                                sections={sections || []}
+                                sections={sections}
                                 enable_haptic={enable_haptic}
                                 on_select={(key, item) => {
                                     on_select?.(key, item)

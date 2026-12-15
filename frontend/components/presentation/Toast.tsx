@@ -64,11 +64,6 @@ function Toast({
         return () => window.clearTimeout(timer)
     }, [open, duration_ms])
 
-    const handle_action = () => {
-        action?.on_click()
-        on_close?.()
-    }
-
     return (
         <Portal>
             <Transition
@@ -101,7 +96,15 @@ function Toast({
                         {message}
                     </Text>
                     {action != null && (
-                        <Button variant="secondary" size="xs" className="shrink-0" onClick={handle_action}>
+                        <Button
+                            variant="secondary"
+                            size="xs"
+                            className="shrink-0"
+                            onClick={() => {
+                                action.on_click()
+                                on_close?.()
+                            }}
+                        >
                             {action.label}
                         </Button>
                     )}

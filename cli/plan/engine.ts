@@ -78,10 +78,6 @@ export interface TaskColdStartContext {
     }>
 }
 
-function now_iso(): string {
-    return new Date().toISOString()
-}
-
 export function is_leaf_task(task: TaskNode): boolean {
     return task.children.length === 0
 }
@@ -130,7 +126,7 @@ function aggregate_leaf_statuses(plan: PlanFile, leaf_ids: string[]): TaskStatus
     let done_count = 0
 
     for (const leaf_id of leaf_ids) {
-        const leaf_status = plan.tasks[leaf_id]?.status ?? "todo"
+        const leaf_status = plan.tasks[leaf_id].status
         if (leaf_status === "blocked") has_blocked = true
         else if (leaf_status === "doing") has_doing = true
         else if (leaf_status === "done") done_count += 1
@@ -237,7 +233,7 @@ export function validate_plan_graph(plan: PlanFile): void {
         visit_state.set(node_id, "visiting")
         path_stack.push(node_id)
 
-        for (const dep_leaf of leaf_graph.get(node_id) ?? []) {
+        for (const dep_leaf of leaf_graph.get(node_id)!) {
             visit(dep_leaf)
         }
 
@@ -269,7 +265,7 @@ export function write_sets_overlap(write_set_a: string[], write_set_b: string[])
 
 export function find_out_of_scope_paths(child_write_set: string[], parent_write_set: string[]): string[] {
     if (child_write_set.length === 0) return []
-    if (parent_write_set.length === 0) return [...child_write_set]
+    if (parent_write_set.length === 0) return child_write_set
     return child_write_set.filter(
         (child_path) => !parent_write_set.some((parent_path) => is_path_within(child_path, parent_path))
     )
@@ -335,7 +331,7 @@ function insert_task_specs(
 }
 
 export function create_plan(name: string, input: PlanInitInput): PlanFile {
-    const timestamp = now_iso()
+    const timestamp = new Date().toISOString()
     const tasks: Record<string, TaskNode> = {}
     const root_ids = insert_task_specs(tasks, input.tasks, null, true)
 
@@ -356,7 +352,7 @@ export function create_plan(name: string, input: PlanInitInput): PlanFile {
 
 export function approve_plan(plan: PlanFile): void {
     plan.approved = true
-    plan.updated_at = now_iso()
+    plan.updated_at = new Date().toISOString()
 }
 
 export function split_task(
@@ -450,7 +446,7 @@ export function split_task(
         plan.approved = false
         requires_reapprove = true
     }
-    plan.updated_at = now_iso()
+    plan.updated_at = new Date().toISOString()
 
     return { created_ids, requires_reapprove }
 }
@@ -497,7 +493,7 @@ export function start_task(plan: PlanFile, task_id: string): TaskNode {
     }
 
     task.status = "doing"
-    plan.updated_at = now_iso()
+    plan.updated_at = new Date().toISOString()
     return task
 }
 
@@ -508,7 +504,7 @@ export function append_handoff(plan: PlanFile, task_id: string, notes: string[])
         throw new Error("At least one non-empty handoff note is required.")
     }
 
-    const timestamp = now_iso()
+    const timestamp = new Date().toISOString()
     const added: HandoffEntry[] = cleaned.map((note) => ({ at: timestamp, note }))
     task.handoff.push(...added)
     plan.updated_at = timestamp
@@ -529,8 +525,8 @@ export function assert_can_complete_task(plan: PlanFile, task_id: string): TaskN
 }
 
 export function mark_task_done(plan: PlanFile, task_id: string): TaskNode {
-    const task = assert_can_complete_task(plan, task_id)
-    const timestamp = now_iso()
+    const task = get_task_or_throw(plan, task_id)
+    const timestamp = new Date().toISOString()
     task.status = "done"
     delete task.blocked_reason
     task.verified_at = timestamp
@@ -554,7 +550,7 @@ export function block_task(plan: PlanFile, task_id: string, reason: string): Tas
         throw new Error(`Task "${task_id}" cannot be blocked from status "${current_status}".`)
     }
 
-    const timestamp = now_iso()
+    const timestamp = new Date().toISOString()
     task.status = "blocked"
     task.blocked_reason = trimmed_reason
     task.handoff.push({ at: timestamp, note: `[BLOCKED] ${trimmed_reason}` })
@@ -573,7 +569,7 @@ export function unblock_task(plan: PlanFile, task_id: string): TaskNode {
 
     task.status = "todo"
     delete task.blocked_reason
-    plan.updated_at = now_iso()
+    plan.updated_at = new Date().toISOString()
     return task
 }
 

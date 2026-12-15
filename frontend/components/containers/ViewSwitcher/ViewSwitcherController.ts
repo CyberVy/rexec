@@ -61,21 +61,6 @@ export function resolve_toolbar_color_override(
     )
 }
 
-export function resolve_toolbar_active_color(
-    state: Readonly<ViewSwitcherControllerState>,
-    switcher_id: string,
-    view_id: string,
-    view_default?: ToolbarColor,
-    toolbar_default?: ToolbarColor
-): ResolvedToolbarColor | null {
-    return (
-        resolve_toolbar_color_override(state, switcher_id, view_id) ??
-        normalize_toolbar_color(view_default) ??
-        normalize_toolbar_color(toolbar_default) ??
-        null
-    )
-}
-
 export function resolve_host_status(
     state: Readonly<ViewSwitcherControllerState>,
     parent_id: string | null,

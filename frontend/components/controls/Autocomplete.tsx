@@ -34,7 +34,7 @@ export type AutocompleteProps = {
 
 function item_search_text(item: AutocompleteItem): string {
     const label_text = typeof item.label === "string" ? item.label : ""
-    return [item.value, label_text, item.keywords ?? ""].join("\n").toLowerCase()
+    return [item.value, label_text, item.keywords].join("\n").toLowerCase()
 }
 
 function matching_items(items: readonly AutocompleteItem[], query: string): AutocompleteItem[] {
@@ -75,7 +75,7 @@ function Autocomplete({
     const is_controlled = controlled_value !== undefined
     const current_value = is_controlled ? controlled_value : internal_value
     const matches = matching_items(options, current_value)
-    const is_open = current_value.trim().length > 0 && matches.length > 0 && closed_for !== current_value
+    const is_open = matches.length > 0 && closed_for !== current_value
 
     const commit = (next_value: string) => {
         if (!is_controlled) set_internal_value(next_value)

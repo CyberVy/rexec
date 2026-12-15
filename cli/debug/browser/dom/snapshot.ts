@@ -87,20 +87,18 @@ function collect_snapshot_nodes(
                     const reachable = in_vp ? is_element_reachable(child, rect) : options.all
                     if ((options.all || in_vp) && reachable) {
                         const text = truncate_text(normalize_whitespace(child.textContent || ""), 80)
-                        if (text) {
-                            emitted.push({
-                                kind: "text",
-                                role: "text",
-                                name: text,
-                                locator:
-                                    text.length <= 48
-                                        ? `"${text.replace(/"/g, '\\"')}"`
-                                        : `css:${build_css_selector(child)}`,
-                                states: [],
-                                rect,
-                                center: rect_center(rect)
-                            })
-                        }
+                        emitted.push({
+                            kind: "text",
+                            role: "text",
+                            name: text,
+                            locator:
+                                text.length <= 48
+                                    ? `"${text.replace(/"/g, '\\"')}"`
+                                    : `css:${build_css_selector(child)}`,
+                            states: [],
+                            rect,
+                            center: rect_center(rect)
+                        })
                     }
                 }
                 emitted.push(...child_nodes)
@@ -260,15 +258,9 @@ export function find_targets(
     }
 
     const limit = options?.all ? resolved.matches.length : 25
-    const cached_entries = collect_element_entries(document.body, false)
     const matches = resolved.matches.slice(0, limit).map((entry, idx) => {
         const role = entry.classification?.role || entry.el.tagName.toLowerCase()
-        const locator = build_readable_locator_for_entry(
-            entry.el,
-            role,
-            entry.primary_name,
-            options?.include_hidden ? undefined : cached_entries
-        )
+        const locator = build_readable_locator_for_entry(entry.el, role, entry.primary_name)
         return build_candidate_summary(entry, idx + 1, locator)
     })
 

@@ -14,17 +14,3 @@ export function append_style(css: string) {
     }
     execute_after_dom_content_loaded(callback)
 }
-
-export function safe_define_property(
-    target: unknown,
-    key: PropertyKey,
-    descriptor: PropertyDescriptor & ThisType<unknown>
-) {
-    try {
-        Object.defineProperty(target, key, descriptor)
-        return true
-    } catch (_error) {
-        // Some runtimes expose non-configurable descriptors.
-        return false
-    }
-}

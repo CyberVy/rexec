@@ -1,5 +1,4 @@
 import {
-    normalize_target_input,
     parse_scroll_edge,
     type ActionError,
     type CandidateSummary,
@@ -536,7 +535,7 @@ export async function perform_scroll(
         if (t.kind === "point") {
             explicit_point = t.point
         }
-        const seed_el = t.el || document.elementFromPoint(t.point.x, t.point.y)
+        const seed_el = t.el
         if (!seed_el) {
             return {
                 ok: false,
@@ -557,8 +556,7 @@ export async function perform_scroll(
         }
 
         if (element_to_target !== undefined) {
-            const dest_input = normalize_target_input(element_to_target)
-            const resolved_dest = resolve_target(dest_input, {
+            const resolved_dest = resolve_target(element_to_target, {
                 root: t.kind === "element" && t.el ? t.el : document.body
             })
             if (!resolved_dest.ok) {
@@ -625,8 +623,7 @@ export async function perform_scroll(
             }
         }
     } else if (element_to_target !== undefined) {
-        const dest_input = normalize_target_input(element_to_target)
-        const resolved_dest = resolve_target(dest_input)
+        const resolved_dest = resolve_target(element_to_target)
         if (!resolved_dest.ok) {
             return { ok: false, error: resolved_dest.error }
         }

@@ -5,9 +5,7 @@ use tauri::{Manager, Runtime, WebviewWindowBuilder};
 use tauri::WebviewBuilder;
 
 fn current_runtime_script<R: Runtime, C: Manager<R>>(manager: &C) -> Option<String> {
-    manager
-        .try_state::<RuntimeInjectState>()
-        .and_then(|state| state.current_script())
+    manager.state::<RuntimeInjectState>().current_script()
 }
 
 pub fn inject_startup_scripts<'a, R, M, C>(

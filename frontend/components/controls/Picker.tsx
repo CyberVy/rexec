@@ -52,7 +52,7 @@ function same_picker_value(left: PickerValue, right: PickerValue, columns: reado
 
 function highlight_for(columns: readonly PickerColumn[], selected: PickerValue): Record<string, number> {
     const next: Record<string, number> = {}
-    for (const column of columns) next[column.key] = item_index(column, selected[column.key] ?? "")
+    for (const column of columns) next[column.key] = item_index(column, selected[column.key])
     return next
 }
 
@@ -217,7 +217,7 @@ function Picker({ columns, value, default_value, on_change, className, ref }: Pi
                 const settled = scroll_index(el.scrollTop, count)
                 const top = settled * ITEM_HEIGHT
                 if (Math.abs(el.scrollTop - top) > 1) el.scrollTo({ top, behavior: "auto" })
-                next[column.key] = column.values[settled] ?? ""
+                next[column.key] = column.values[settled]
             })
         )
         set_highlight((prev) => {
@@ -256,7 +256,7 @@ function Picker({ columns, value, default_value, on_change, className, ref }: Pi
     }
 
     const alignment_key = columns
-        .map((column) => `${column.key}:${current_value[column.key] ?? ""}:${column.values.join("\u0001")}`)
+        .map((column) => `${column.key}:${current_value[column.key]}:${column.values.join("\u0001")}`)
         .join("\u0002")
 
     useLayoutEffect(() => {
@@ -274,7 +274,7 @@ function Picker({ columns, value, default_value, on_change, className, ref }: Pi
             cols.forEach((column) => {
                 const el = column_els.current.get(column.key)
                 if (!el || column.values.length === 0) return
-                const top = item_index(column, selected[column.key] ?? "") * ITEM_HEIGHT
+                const top = item_index(column, selected[column.key]) * ITEM_HEIGHT
                 if (Math.abs(el.scrollTop - top) > 1) el.scrollTo({ top, behavior: "auto" })
             })
         })
