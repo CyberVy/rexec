@@ -107,6 +107,9 @@ function attach_touch_bubble_guard(
     }
 }
 
+/** UIKit dynamic label color: black in light mode, white in dark mode (replaces the default system blue). */
+const NATIVE_TAB_BAR_DEFAULT_TINT_COLOR = "label"
+
 function is_native_toolbar_available(layout: ToolbarLayout): boolean {
     if (layout === "top-floating") {
         return ios_uikit.has_liquid_glass() && ios_uikit.views.supports("segmented_control")
@@ -264,7 +267,7 @@ export function ViewSwitcherToolbarHost<T extends string>({
         : {
               items: native_items,
               active_id: visual_active_view_id,
-              tint_color: resolved_active_color
+              tint_color: resolved_active_color ?? NATIVE_TAB_BAR_DEFAULT_TINT_COLOR
           }
 
     useNativeSurface({
