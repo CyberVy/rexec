@@ -1,12 +1,9 @@
-import { create_swipe_gesture, is_virtual_keyboard_open } from "@/infra"
+import { create_swipe_gesture, is_virtual_keyboard_open, run_spring_animation } from "@/infra"
 import type { SwipeEndResult } from "@/infra/gestures"
 import { view_switcher_controller } from "./ViewSwitcherController"
 import type { View } from "./types"
 
-const RELEASE_TRANSITION_CSS = "transform 300ms cubic-bezier(0.4, 0, 0.2, 1)"
 const COMMIT_SYNC_FRAMES = 3
-
-export { RELEASE_TRANSITION_CSS }
 
 function get_max_scroll_y(): number {
     return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
@@ -263,7 +260,7 @@ function measure_containing_block_origin(container_el: HTMLElement): { x: number
  * 2. touchmove    -> lock direction; stop propagation if this switcher has a target view, otherwise bubble to parent
  * 3. lock success -> record window.scrollY once, hold height with spacer, compensate containing block, switch to fixed
  * 4. drag move    -> pure GPU translate3d updates with zero React renders
- * 5. touchend     -> threshold check, notify on_view_change_start, run single CSS transform transition
+ * 5. touchend     -> threshold check, notify on_view_change_start, run velocity-matched WAAPI spring transition
  * 6. settle       -> restore static flow, collapse spacer, restore target window.scrollY once, commit view change
  */
 export class SwipeTransitionEngine<T extends string> {
@@ -532,7 +529,7 @@ export class SwipeTransitionEngine<T extends string> {
     }
 
     // ============================================================================
-    // Step 5: Threshold check & CSS release transition
+    // Step 5: Threshold check & velocity-matched WAAPI spring release
     // ============================================================================
 
     private finish_drag(result: SwipeEndResult): void {
@@ -562,39 +559,39 @@ export class SwipeTransitionEngine<T extends string> {
             this.host.on_view_change_start(target_slot.id)
         }
 
-        // If already at target offset, CSS transition will not fire transitionend; settle immediately
-        if (Math.abs(current_dx - target_dx) < 0.5) {
+        const anim = run_spring_animation({
+            from: current_dx,
+            to: target_dx,
+            velocity: result.velocity_x * 1000,
+            min: Math.min(0, -geometry.viewport_width),
+            max: Math.max(0, geometry.viewport_width),
+            targets: geometry.slots.map((slot) => {
+                const base = geometry.base_x + slot.slot_offset_x
+                return {
+                    element: slot.el,
+                    format_keyframe: ({ value }) => ({
+                        transform: `translate3d(${(base + value).toFixed(2)}px, ${slot.top_offset}px, 0)`
+                    })
+                }
+            }),
+            on_finish: () => {
+                this.settle(geometry, outcome, target_slot)
+            }
+        })
+
+        if (!anim) {
             this.settle(geometry, outcome, target_slot)
             return
         }
 
-        // Flush current_dx as the before-change style so same-frame touchmove+touchend never skips transition
-        void geometry.active.el.offsetWidth
-
         shared_scroll_barrier.engage(this.switcher_id)
-
-        const on_transition_end = (event: TransitionEvent) => {
-            if (event.target !== geometry.active.el || event.propertyName !== "transform") return
-            this.settle(geometry, outcome, target_slot)
-        }
-
-        geometry.active.el.addEventListener("transitionend", on_transition_end)
-
-        const cleanup_listeners = () => {
-            geometry.active.el.removeEventListener("transitionend", on_transition_end)
-        }
 
         this.state = {
             phase: "animating",
             geometry,
             outcome,
             target_slot,
-            cleanup_listeners
-        }
-
-        for (const slot of geometry.slots) {
-            slot.el.style.transition = RELEASE_TRANSITION_CSS
-            slot.el.style.transform = `translate3d(${geometry.base_x + slot.slot_offset_x + target_dx}px, ${slot.top_offset}px, 0)`
+            cleanup_listeners: anim.cancel
         }
     }
 

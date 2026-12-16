@@ -1,27 +1,16 @@
+import { SPRING_SAMPLE_DT_MS, is_spring_settled, run_spring_animation, step_spring } from "@/infra"
+import type { SpringAnimationHandle, SpringAnimationTarget, SpringPhysics, SpringState } from "@/infra"
+
 const MIN_LIFT_DWELL_MS = 220
-const SNAP_SPRING_STIFFNESS = 250
-const SNAP_SPRING_DAMPING = 24.5
-const DRAG_SPRING_STIFFNESS = 1400
-const DRAG_SPRING_DAMPING = 74
-const LIFT_UP_STIFFNESS = 290
-const LIFT_UP_DAMPING = 27
-const LIFT_DOWN_STIFFNESS = 210
-const LIFT_DOWN_DAMPING = 26
 const LIFT_RETAP_IMPULSE = -21
 const LIFT_RETAP_THRESHOLD = 0.25
 const SHELL_LIFT_SCALE_X = 0.028
 const SHELL_LIFT_SCALE_Y = 0.04
 const PILL_LIFT_SCALE_X = 0.24
 const PILL_LIFT_SCALE_Y = 0.34
-const SPRING_MAX_SUBSTEP_S = 1 / 120
-const SPRING_SAMPLE_DT_MS = SPRING_MAX_SUBSTEP_S * 1000
-const SPRING_MAX_TRAJECTORY_S = 1.6
+const SPRING_MAX_TRAJECTORY_MS = 1600
 const SPRING_MAX_FRAME_DT_S = 0.032
 const SPRING_MAX_VELOCITY_PX_S = 1800
-const SPRING_SETTLE_POS_EPSILON = 0.2
-const SPRING_SETTLE_VEL_EPSILON = 2
-const LIFT_SETTLE_EPSILON = 0.002
-const LIFT_SETTLE_VEL_EPSILON = 0.02
 const SPRING_VELOCITY_STRETCH_FACTOR = 0.000105
 const SPRING_MAX_VELOCITY_STRETCH = 0.065
 const ITEM_LENS_MAX_MAGNIFY = 0.075
@@ -36,111 +25,32 @@ function prefers_reduced_motion(): boolean {
     return REDUCED_MOTION_QUERY?.matches ?? false
 }
 
-interface Spring1DState {
-    value: number
-    velocity: number
+const SNAP_X_PHYSICS: SpringPhysics = {
+    stiffness: 250,
+    damping: 24.5,
+    pos_epsilon: 0.2,
+    vel_epsilon: 2
 }
 
-interface Spring1DParams {
-    stiffness: number
-    damping: number
-    pos_epsilon: number
-    vel_epsilon: number
-    clamp_min?: number
+const DRAG_X_PHYSICS: SpringPhysics = {
+    stiffness: 1400,
+    damping: 74
 }
 
-interface SampledSpringTrack {
-    samples: Spring1DState[]
-    duration_ms: number
-    target: number
-    start_time_ms: number
-    anim: Animation | null
+const LIFT_UP_PHYSICS: SpringPhysics = {
+    stiffness: 290,
+    damping: 27,
+    pos_epsilon: 0.002,
+    vel_epsilon: 0.02,
+    min: 0
 }
 
-const SNAP_X_PARAMS: Spring1DParams = {
-    stiffness: SNAP_SPRING_STIFFNESS,
-    damping: SNAP_SPRING_DAMPING,
-    pos_epsilon: SPRING_SETTLE_POS_EPSILON,
-    vel_epsilon: SPRING_SETTLE_VEL_EPSILON
-}
-
-const LIFT_UP_PARAMS: Spring1DParams = {
-    stiffness: LIFT_UP_STIFFNESS,
-    damping: LIFT_UP_DAMPING,
-    pos_epsilon: LIFT_SETTLE_EPSILON,
-    vel_epsilon: LIFT_SETTLE_VEL_EPSILON,
-    clamp_min: 0
-}
-
-const LIFT_DOWN_PARAMS: Spring1DParams = {
-    stiffness: LIFT_DOWN_STIFFNESS,
-    damping: LIFT_DOWN_DAMPING,
-    pos_epsilon: LIFT_SETTLE_EPSILON,
-    vel_epsilon: LIFT_SETTLE_VEL_EPSILON,
-    clamp_min: 0
-}
-
-function is_spring_settled(value: number, velocity: number, target: number, params: Spring1DParams): boolean {
-    return Math.abs(target - value) < params.pos_epsilon && Math.abs(velocity) < params.vel_epsilon
-}
-
-function sample_spring_1d(initial: Spring1DState, target: number, params: Spring1DParams): SampledSpringTrack {
-    let value = initial.value
-    let velocity = initial.velocity
-    const samples: Spring1DState[] = [{ value, velocity }]
-    const max_steps = Math.ceil(SPRING_MAX_TRAJECTORY_S / SPRING_MAX_SUBSTEP_S)
-
-    for (let step = 0; step < max_steps; step += 1) {
-        const accel = params.stiffness * (target - value) - params.damping * velocity
-        velocity += accel * SPRING_MAX_SUBSTEP_S
-        value += velocity * SPRING_MAX_SUBSTEP_S
-        if (params.clamp_min !== undefined && value < params.clamp_min) {
-            value = params.clamp_min
-            if (velocity < 0) velocity = 0
-        }
-
-        if (is_spring_settled(value, velocity, target, params)) {
-            samples.push({ value: target, velocity: 0 })
-            break
-        }
-        samples.push({ value, velocity })
-    }
-
-    if (samples.length === 1 || samples[samples.length - 1].value !== target) {
-        samples.push({ value: target, velocity: 0 })
-    }
-
-    return {
-        samples,
-        duration_ms: (samples.length - 1) * SPRING_SAMPLE_DT_MS,
-        target,
-        start_time_ms: performance.now(),
-        anim: null
-    }
-}
-
-function get_track_elapsed_ms(track: SampledSpringTrack): number {
-    const anim_time = track.anim?.currentTime
-    if (typeof anim_time === "number" && Number.isFinite(anim_time)) {
-        return Math.max(0, Math.min(track.duration_ms, anim_time))
-    }
-    return Math.max(0, Math.min(track.duration_ms, performance.now() - track.start_time_ms))
-}
-
-function evaluate_track_at_ms(track: SampledSpringTrack, elapsed_ms: number): Spring1DState {
-    if (elapsed_ms <= 0) return track.samples[0]
-    if (elapsed_ms >= track.duration_ms) return { value: track.target, velocity: 0 }
-
-    const exact_index = elapsed_ms / SPRING_SAMPLE_DT_MS
-    const low = Math.floor(exact_index)
-    const high = Math.min(low + 1, track.samples.length - 1)
-    const frac = exact_index - low
-    const a = track.samples[low]
-    const b = track.samples[high]
-    return {
-        value: a.value + (b.value - a.value) * frac,
-        velocity: a.velocity + (b.velocity - a.velocity) * frac
-    }
+const LIFT_DOWN_PHYSICS: SpringPhysics = {
+    stiffness: 210,
+    damping: 26,
+    pos_epsilon: 0.002,
+    vel_epsilon: 0.02,
+    min: 0
 }
 
 function format_indicator_transform(x: number, vx: number, reduced: boolean): string {
@@ -224,9 +134,8 @@ export class BottomToolbarSpring {
     private drag_last_time: number | null = null
 
     // Autonomous compositor WAAPI tracks (decoupled so release_lift never interrupts an in-flight slide)
-    private x_track: SampledSpringTrack | null = null
-    private lift_track: SampledSpringTrack | null = null
-    private lift_anims: Animation[] = []
+    private x_anim: SpringAnimationHandle | null = null
+    private lift_anim: SpringAnimationHandle | null = null
     private lens_anims: Animation[] = []
 
     // Lift dwell timer
@@ -335,7 +244,7 @@ export class BottomToolbarSpring {
             this.lift_target = 0
             this.write_inline_lift_styles(0, false)
             this.clear_item_lens_scales()
-        } else if (this.lift_target === 0 && !this.lift_track) {
+        } else if (this.lift_target === 0 && !this.lift_anim) {
             this.clear_item_lens_scales()
         }
 
@@ -358,7 +267,7 @@ export class BottomToolbarSpring {
             this.stop_drag_raf()
         }
 
-        const x_was_active = was_dragging || this.x_track !== null
+        const x_was_active = was_dragging || this.x_anim !== null
         const current_x = x_was_active ? this.read_current_x() : { value: fallback_from_x ?? this.x, velocity: 0 }
 
         this.cancel_x_track()
@@ -375,7 +284,7 @@ export class BottomToolbarSpring {
             this.start_compositor_lift()
         }
 
-        if (is_spring_settled(this.x, this.vx, target_x, SNAP_X_PARAMS)) {
+        if (is_spring_settled(this.x, this.vx, target_x, SNAP_X_PHYSICS.pos_epsilon, SNAP_X_PHYSICS.vel_epsilon)) {
             this.x = target_x
             this.vx = 0
             this.rebuild_compositor_lens()
@@ -383,32 +292,42 @@ export class BottomToolbarSpring {
         }
 
         const indicator_el = this.targets.indicator
-        if (!indicator_el || typeof indicator_el.animate !== "function") {
+        if (!indicator_el) {
             this.x = target_x
             this.vx = 0
             return
         }
 
-        const track = sample_spring_1d({ value: this.x, velocity: this.vx }, target_x, SNAP_X_PARAMS)
-        const keyframes: Keyframe[] = track.samples.map((sample) => ({
-            transform: format_indicator_transform(sample.value, sample.velocity, false)
-        }))
-        const anim = indicator_el.animate(keyframes, {
-            duration: track.duration_ms,
-            easing: "linear",
-            fill: "forwards"
+        let handle: SpringAnimationHandle | null = null
+        handle = run_spring_animation({
+            from: this.x,
+            to: target_x,
+            velocity: this.vx,
+            ...SNAP_X_PHYSICS,
+            max_duration_ms: SPRING_MAX_TRAJECTORY_MS,
+            targets: [
+                {
+                    element: indicator_el,
+                    format_keyframe: ({ value, velocity }) => ({
+                        transform: format_indicator_transform(value, velocity, false)
+                    })
+                }
+            ],
+            on_finish: () => {
+                if (this.x_anim !== handle) return
+                this.x_anim = null
+                this.x = target_x
+                this.vx = 0
+            }
         })
-        track.anim = anim
-        this.x_track = track
 
-        anim.onfinish = () => {
-            if (this.x_track?.anim !== anim) return
-            this.x_track = null
+        if (!handle) {
             this.x = target_x
             this.vx = 0
-            cancel_animation(anim)
+            return
         }
 
+        this.x_anim = handle
         this.rebuild_compositor_lens()
         this.mark_commit_pending()
     }
@@ -433,7 +352,7 @@ export class BottomToolbarSpring {
 
         this.resolve_cell_width(cell_width)
 
-        if (this.drag_raf_id === null && this.x_track === null && fallback_x !== undefined) {
+        if (this.drag_raf_id === null && this.x_anim === null && fallback_x !== undefined) {
             this.x = fallback_x
             this.target_x = fallback_x
             this.vx = 0
@@ -461,8 +380,8 @@ export class BottomToolbarSpring {
         this.cancel_lift_track()
         this.write_inline_lift_styles(0, false)
 
-        const params = this.lift_target === 1 ? LIFT_UP_PARAMS : LIFT_DOWN_PARAMS
-        if (is_spring_settled(this.lift, this.lift_v, this.lift_target, params)) {
+        const physics = this.lift_target === 1 ? LIFT_UP_PHYSICS : LIFT_DOWN_PHYSICS
+        if (is_spring_settled(this.lift, this.lift_v, this.lift_target, physics.pos_epsilon, physics.vel_epsilon)) {
             this.lift = this.lift_target
             this.lift_v = 0
             if (this.lift_target === 1) {
@@ -471,76 +390,59 @@ export class BottomToolbarSpring {
             return
         }
 
-        const track = sample_spring_1d({ value: this.lift, velocity: this.lift_v }, this.lift_target, params)
-        const options: KeyframeAnimationOptions = {
-            duration: track.duration_ms,
-            easing: "linear",
-            fill: "forwards"
+        const targets: SpringAnimationTarget[] = []
+        if (this.targets.shell) {
+            targets.push({
+                element: this.targets.shell,
+                format_keyframe: ({ value }) => ({
+                    scale: format_scale_pair(value, SHELL_LIFT_SCALE_X, SHELL_LIFT_SCALE_Y)
+                })
+            })
+        }
+        if (this.targets.indicator_pill) {
+            targets.push({
+                element: this.targets.indicator_pill,
+                format_keyframe: ({ value }) => ({
+                    transform: format_transform_scale(value, PILL_LIFT_SCALE_X, PILL_LIFT_SCALE_Y)
+                })
+            })
+        }
+        if (this.targets.indicator_glow) {
+            targets.push({
+                element: this.targets.indicator_glow,
+                format_keyframe: ({ value }) => ({
+                    opacity: Math.min(1, Math.max(0, value)).toFixed(4)
+                })
+            })
         }
 
-        const anims: Animation[] = []
-        const shell_el = this.targets.shell
-        if (shell_el && typeof shell_el.animate === "function") {
-            anims.push(
-                shell_el.animate(
-                    track.samples.map((sample) => ({
-                        scale: format_scale_pair(sample.value, SHELL_LIFT_SCALE_X, SHELL_LIFT_SCALE_Y)
-                    })),
-                    options
-                )
-            )
-        }
+        const target_value = this.lift_target
+        let handle: SpringAnimationHandle | null = null
+        handle = run_spring_animation({
+            from: this.lift,
+            to: target_value,
+            velocity: this.lift_v,
+            ...physics,
+            max_duration_ms: SPRING_MAX_TRAJECTORY_MS,
+            targets,
+            keep_final: target_value === 1,
+            on_finish: () => {
+                if (this.lift_anim !== handle) return
+                this.lift = target_value
+                this.lift_v = 0
+                if (target_value === 0) {
+                    this.lift_anim = null
+                }
+            }
+        })
 
-        const pill_el = this.targets.indicator_pill
-        if (pill_el && typeof pill_el.animate === "function") {
-            anims.push(
-                pill_el.animate(
-                    track.samples.map((sample) => ({
-                        transform: format_transform_scale(sample.value, PILL_LIFT_SCALE_X, PILL_LIFT_SCALE_Y)
-                    })),
-                    options
-                )
-            )
-        }
-
-        const glow_el = this.targets.indicator_glow
-        if (glow_el && typeof glow_el.animate === "function") {
-            anims.push(
-                glow_el.animate(
-                    track.samples.map((sample) => ({
-                        opacity: Math.min(1, Math.max(0, sample.value)).toFixed(4)
-                    })),
-                    options
-                )
-            )
-        }
-
-        if (anims.length === 0) {
-            this.lift = this.lift_target
+        if (!handle) {
+            this.lift = target_value
             this.lift_v = 0
             return
         }
 
-        const primary_anim = anims[0]
-        track.anim = primary_anim
-        this.lift_track = track
-        this.lift_anims = anims
-
-        const target_value = this.lift_target
-        primary_anim.onfinish = () => {
-            if (this.lift_track?.anim !== primary_anim) return
-            this.lift_track = null
-            this.lift = target_value
-            this.lift_v = 0
-            if (target_value === 0) {
-                const finished = this.lift_anims
-                this.lift_anims = []
-                for (const anim of finished) {
-                    cancel_animation(anim)
-                }
-            }
-        }
-
+        this.lift_anim = handle
         this.mark_commit_pending()
     }
 
@@ -550,12 +452,12 @@ export class BottomToolbarSpring {
 
         if (prefers_reduced_motion() || this.cell_width <= 0) return
 
-        const x_track = this.x_track
-        const lift_track = this.lift_track
-        const x_elapsed_ms = x_track ? get_track_elapsed_ms(x_track) : 0
-        const lift_elapsed_ms = lift_track ? get_track_elapsed_ms(lift_track) : 0
-        const x_remaining_ms = x_track ? Math.max(0, x_track.duration_ms - x_elapsed_ms) : 0
-        const lift_remaining_ms = lift_track ? Math.max(0, lift_track.duration_ms - lift_elapsed_ms) : 0
+        const x_anim = this.x_anim
+        const lift_anim = this.lift_anim
+        const x_elapsed_ms = x_anim ? x_anim.get_elapsed_ms() : 0
+        const lift_elapsed_ms = lift_anim ? lift_anim.get_elapsed_ms() : 0
+        const x_remaining_ms = x_anim ? Math.max(0, x_anim.duration_ms - x_elapsed_ms) : 0
+        const lift_remaining_ms = lift_anim ? Math.max(0, lift_anim.duration_ms - lift_elapsed_ms) : 0
         const total_ms = Math.max(x_remaining_ms, lift_remaining_ms)
 
         if (total_ms <= 0) {
@@ -579,8 +481,8 @@ export class BottomToolbarSpring {
             const keyframes: Keyframe[] = []
             for (let step = 0; step <= steps; step += 1) {
                 const dt_ms = Math.min(total_ms, step * SPRING_SAMPLE_DT_MS)
-                const px = x_track ? evaluate_track_at_ms(x_track, x_elapsed_ms + dt_ms).value : static_x
-                const plift = lift_track ? evaluate_track_at_ms(lift_track, lift_elapsed_ms + dt_ms).value : static_lift
+                const px = x_anim ? x_anim.evaluate(x_elapsed_ms + dt_ms).value : static_x
+                const plift = lift_anim ? lift_anim.evaluate(lift_elapsed_ms + dt_ms).value : static_lift
                 const scale = compute_item_lens_scale(index, px, cell_width, plift)
                 if (scale > max_scale) max_scale = scale
                 keyframes.push({
@@ -614,7 +516,7 @@ export class BottomToolbarSpring {
 
     private enter_drag_mode(target_x: number, fallback_from_x?: number): void {
         if (this.drag_raf_id === null) {
-            const current_x = this.x_track ? this.read_current_x() : { value: fallback_from_x ?? this.x, velocity: 0 }
+            const current_x = this.x_anim ? this.read_current_x() : { value: fallback_from_x ?? this.x, velocity: 0 }
             const current_lift = this.read_current_lift()
 
             this.cancel_x_track()
@@ -648,22 +550,18 @@ export class BottomToolbarSpring {
         this.drag_last_time = timestamp
         const clamped_dt_s = Math.min(Math.max(raw_dt_s, 0.001), SPRING_MAX_FRAME_DT_S)
 
-        const lift_stiffness = this.lift_target > 0.5 ? LIFT_UP_STIFFNESS : LIFT_DOWN_STIFFNESS
-        const lift_damping = this.lift_target > 0.5 ? LIFT_UP_DAMPING : LIFT_DOWN_DAMPING
-
-        let remaining = clamped_dt_s
-        while (remaining > 0) {
-            const step = Math.min(remaining, SPRING_MAX_SUBSTEP_S)
-            const x_accel = DRAG_SPRING_STIFFNESS * (this.target_x - this.x) - DRAG_SPRING_DAMPING * this.vx
-            this.vx += x_accel * step
-            this.x += this.vx * step
-
-            const lift_accel = lift_stiffness * (this.lift_target - this.lift) - lift_damping * this.lift_v
-            this.lift_v += lift_accel * step
-            this.lift = Math.max(0, this.lift + this.lift_v * step)
-
-            remaining -= step
-        }
+        const lift_physics = this.lift_target > 0.5 ? LIFT_UP_PHYSICS : LIFT_DOWN_PHYSICS
+        const next_x = step_spring({ value: this.x, velocity: this.vx }, this.target_x, clamped_dt_s, DRAG_X_PHYSICS)
+        const next_lift = step_spring(
+            { value: this.lift, velocity: this.lift_v },
+            this.lift_target,
+            clamped_dt_s,
+            lift_physics
+        )
+        this.x = next_x.value
+        this.vx = next_x.velocity
+        this.lift = next_lift.value
+        this.lift_v = next_lift.velocity
 
         this.write_inline_indicator_transform(this.x, this.vx, false)
         this.write_inline_lift_styles(this.lift, false)
@@ -675,16 +573,16 @@ export class BottomToolbarSpring {
     // State Readout & Resource Helpers
     // ============================================================================
 
-    private read_current_x(): Spring1DState {
-        if (this.x_track) {
-            return evaluate_track_at_ms(this.x_track, get_track_elapsed_ms(this.x_track))
+    private read_current_x(): SpringState {
+        if (this.x_anim) {
+            return this.x_anim.evaluate()
         }
         return { value: this.x, velocity: this.vx }
     }
 
-    private read_current_lift(): Spring1DState {
-        if (this.lift_track) {
-            return evaluate_track_at_ms(this.lift_track, get_track_elapsed_ms(this.lift_track))
+    private read_current_lift(): SpringState {
+        if (this.lift_anim) {
+            return this.lift_anim.evaluate()
         }
         return { value: this.lift, velocity: this.lift_v }
     }
@@ -734,19 +632,17 @@ export class BottomToolbarSpring {
     }
 
     private cancel_x_track(): void {
-        if (!this.x_track) return
-        const anim = this.x_track.anim
-        this.x_track = null
-        cancel_animation(anim)
+        if (!this.x_anim) return
+        const anim = this.x_anim
+        this.x_anim = null
+        anim.cancel()
     }
 
     private cancel_lift_track(): void {
-        this.lift_track = null
-        const anims = this.lift_anims
-        this.lift_anims = []
-        for (const anim of anims) {
-            cancel_animation(anim)
-        }
+        if (!this.lift_anim) return
+        const anim = this.lift_anim
+        this.lift_anim = null
+        anim.cancel()
     }
 
     private cancel_lens_anims(): void {

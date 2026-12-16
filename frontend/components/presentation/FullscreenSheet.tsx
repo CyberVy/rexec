@@ -1,12 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { create_swipe_gesture, is_in_browser, is_virtual_keyboard_open } from "@/infra"
+import { create_swipe_gesture, is_in_browser, is_virtual_keyboard_open, run_spring_animation } from "@/infra"
 import { useEscapeKey, useMergedRef } from "../hooks"
 import { join_classes } from "../utils"
 import { Portal } from "./Portal"
 import { Transition } from "./Transition"
 
+import type { SpringAnimationHandle } from "@/infra"
 import type { SwipeDirection, SwipeEndResult } from "@/infra/gestures"
 import type { ReactNode, Ref } from "react"
 import type { TransitionStyle } from "./Transition"
@@ -14,10 +15,8 @@ import type { TransitionStyle } from "./Transition"
 const IS_IN_BROWSER = typeof window !== "undefined" && is_in_browser()
 const DEFAULT_ENTER_FROM: TransitionStyle = { transform: "translateY(100vh)" }
 const DEFAULT_ENTER_TO: TransitionStyle = { transform: "translateY(0)" }
-const RELEASE_DURATION_MS = 300
-const RELEASE_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
-const RELEASE_TRANSITION_CSS = `transform ${RELEASE_DURATION_MS}ms ${RELEASE_EASING}`
-const RELEASE_FALLBACK_BUFFER_MS = 80
+const DEFAULT_DURATION_MS = 300
+const DEFAULT_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
 const DISMISS_FALLBACK_RESET_MS = 100
 
 export type FullscreenSheetSwipeClose = boolean | "left" | "right" | "both"
@@ -55,11 +54,16 @@ function is_direction_allowed(mode: SwipeCloseMode, direction: SwipeDirection): 
     return mode === direction
 }
 
+function get_drag_bounds(mode: SwipeCloseMode, width: number): [number, number] {
+    if (mode === "right") return [0, width]
+    if (mode === "left") return [-width, 0]
+    if (mode === "both") return [-width, width]
+    return [0, 0]
+}
+
 function clamp_drag_x(mode: SwipeCloseMode, raw_dx: number, width: number): number {
-    if (mode === "right") return Math.max(0, Math.min(width, raw_dx))
-    if (mode === "left") return Math.min(0, Math.max(-width, raw_dx))
-    if (mode === "both") return Math.max(-width, Math.min(width, raw_dx))
-    return 0
+    const [min_dx, max_dx] = get_drag_bounds(mode, width)
+    return Math.max(min_dx, Math.min(max_dx, raw_dx))
 }
 
 function read_translate_x(node: HTMLElement): number {
@@ -118,8 +122,8 @@ function FullscreenSheet({
     safe_inset = false,
     unmount_on_exit = true,
     z_index = 50,
-    duration = RELEASE_DURATION_MS,
-    easing = RELEASE_EASING,
+    duration = DEFAULT_DURATION_MS,
+    easing = DEFAULT_EASING,
     enter_from = DEFAULT_ENTER_FROM,
     enter_to = DEFAULT_ENTER_TO,
     exit_from,
@@ -160,50 +164,54 @@ function FullscreenSheet({
     })
 
     const run_release_transition = useCallback(
-        (node: HTMLDivElement, from_dx: number, target_dx: number, on_complete: () => void) => {
+        (
+            node: HTMLDivElement,
+            from_dx: number,
+            target_dx: number,
+            velocity_x: number,
+            min_dx: number,
+            max_dx: number,
+            on_complete: () => void
+        ) => {
             cleanup_transition_ref.current?.()
+            node.style.transition = ""
 
-            if (Math.abs(from_dx - target_dx) < 0.5) {
-                node.style.transition = ""
-                node.style.transform = target_dx === 0 ? "" : `translate3d(${target_dx}px, 0, 0)`
-                on_complete()
-                return
-            }
-
-            // Flush from_dx as the before-change style so same-frame touchmove+touchend never skips transition.
-            node.style.transition = "none"
-            node.style.transform = `translate3d(${from_dx}px, 0, 0)`
-            void node.offsetWidth
-
-            let settled = false
-            const finish = () => {
-                if (settled) return
-                settled = true
-                cleanup()
-                node.style.transition = ""
-                node.style.transform = target_dx === 0 ? "" : `translate3d(${target_dx}px, 0, 0)`
-                on_complete()
-            }
-
-            const on_transition_end = (event: TransitionEvent) => {
-                if (event.target !== node || event.propertyName !== "transform") return
-                finish()
-            }
-
-            const fallback_timer = window.setTimeout(finish, RELEASE_DURATION_MS + RELEASE_FALLBACK_BUFFER_MS)
+            let anim: SpringAnimationHandle | null = null
             const cleanup = () => {
-                window.clearTimeout(fallback_timer)
-                node.removeEventListener("transitionend", on_transition_end)
+                anim?.cancel()
+                anim = null
                 if (cleanup_transition_ref.current === cleanup) {
                     cleanup_transition_ref.current = null
                 }
             }
 
-            cleanup_transition_ref.current = cleanup
-            node.addEventListener("transitionend", on_transition_end)
+            const finish = () => {
+                cleanup()
+                node.style.transform = target_dx === 0 ? "" : `translate3d(${target_dx}px, 0, 0)`
+                on_complete()
+            }
 
-            node.style.transition = RELEASE_TRANSITION_CSS
-            node.style.transform = `translate3d(${target_dx}px, 0, 0)`
+            anim = run_spring_animation({
+                from: from_dx,
+                to: target_dx,
+                velocity: velocity_x * 1000,
+                min: min_dx,
+                max: max_dx,
+                targets: [
+                    {
+                        element: node,
+                        format_keyframe: ({ value }) => ({ transform: `translate3d(${value.toFixed(2)}px, 0, 0)` })
+                    }
+                ],
+                on_finish: finish
+            })
+
+            if (!anim) {
+                finish()
+                return
+            }
+
+            cleanup_transition_ref.current = cleanup
         },
         []
     )
@@ -230,7 +238,9 @@ function FullscreenSheet({
             set_skip_exit_transition(false)
             const node = sheet_ref.current
             if (!node) return
-            run_release_transition(node, read_translate_x(node), 0, () => {})
+            const width = drag_width_ref.current || node.clientWidth || window.innerWidth
+            const [min_dx, max_dx] = get_drag_bounds(latest_props_ref.current.swipe_mode, width)
+            run_release_transition(node, read_translate_x(node), 0, 0, min_dx, max_dx, () => {})
         }, DISMISS_FALLBACK_RESET_MS)
         return () => window.clearTimeout(timer)
     }, [skip_exit_transition, open, run_release_transition])
@@ -242,21 +252,24 @@ function FullscreenSheet({
             sheet_ref.current = node
             if (!node) return
 
-            const snap_back = (from_dx: number) => {
+            const snap_back = (from_dx: number, velocity_x: number) => {
+                const width = drag_width_ref.current || node.clientWidth || window.innerWidth
+                const [min_dx, max_dx] = get_drag_bounds(latest_props_ref.current.swipe_mode, width)
                 current_dx_ref.current = 0
                 base_dx_ref.current = 0
-                run_release_transition(node, from_dx, 0, () => {})
+                run_release_transition(node, from_dx, 0, velocity_x, min_dx, max_dx, () => {})
             }
 
             const complete_dismiss = (from_dx: number, result: SwipeEndResult) => {
                 const width = drag_width_ref.current || node.clientWidth || window.innerWidth
                 const target_x = result.direction === "right" ? width : -width
+                const [min_dx, max_dx] = get_drag_bounds(latest_props_ref.current.swipe_mode, width)
 
                 is_dismissing_ref.current = true
                 base_dx_ref.current = 0
                 current_dx_ref.current = target_x
 
-                run_release_transition(node, from_dx, target_x, () => {
+                run_release_transition(node, from_dx, target_x, result.velocity_x, min_dx, max_dx, () => {
                     set_skip_exit_transition(true)
                     latest_props_ref.current.on_close?.()
                 })
@@ -309,7 +322,7 @@ function FullscreenSheet({
                         complete_dismiss(visual_dx, result)
                         return
                     }
-                    snap_back(visual_dx)
+                    snap_back(visual_dx, result.velocity_x)
                 },
                 stop_propagation: true,
                 prevent_default: true

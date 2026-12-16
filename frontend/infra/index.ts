@@ -42,6 +42,30 @@ export { are_arrays_strictly_equal, are_arrays_content_equal } from "./filter"
 export { create_press_gesture, create_swipe_gesture, prevent_ios_magnifier_on_target } from "./gestures"
 export type { PressCancelReason, SwipeGestureParams } from "./gestures"
 
+// spring.ts
+export {
+    SPRING_SAMPLE_DT_S,
+    SPRING_SAMPLE_DT_MS,
+    is_spring_settled,
+    step_spring,
+    sample_spring,
+    sample_critically_damped_spring,
+    evaluate_spring_track,
+    play_spring_track,
+    run_spring_animation
+} from "./spring"
+export type {
+    SpringState,
+    SpringPhysics,
+    SampleSpringOptions,
+    CriticallyDampedSpringOptions,
+    SampledSpringTrack,
+    SpringAnimationTarget,
+    SpringAnimationHandle,
+    PlaySpringTrackOptions,
+    RunSpringAnimationOptions
+} from "./spring"
+
 // keep_alive.ts
 export { keep_alive_for_once, auto_keep_alive_by_video_states } from "./keep_alive"
 
