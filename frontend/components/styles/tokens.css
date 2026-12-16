@@ -81,15 +81,6 @@
     --ui-safe-bottom: env(safe-area-inset-bottom, 0px);
     --ui-safe-left: env(safe-area-inset-left, 0px);
     --ui-safe-right: env(safe-area-inset-right, 0px);
-
-    /* Extra top clearance below safe-area-inset-top (e.g. iOS 27 PWA top scrim) */
-    --ui-top-clearance: 0px;
-}
-
-@media (orientation: portrait) {
-    :root {
-        --ui-top-clearance: clamp(0px, env(safe-area-inset-top, 0px) * 999, 20px);
-    }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -222,5 +213,4 @@
     --spacing-ui-safe-bottom: var(--ui-safe-bottom);
     --spacing-ui-safe-left: var(--ui-safe-left);
     --spacing-ui-safe-right: var(--ui-safe-right);
-    --spacing-ui-top-clearance: var(--ui-top-clearance);
 }

@@ -6,7 +6,7 @@
 }
 
 @utility safe-inset {
-    padding-top: max(calc(var(--ui-safe-top) + var(--ui-top-clearance)), 10px);
+    padding-top: max(var(--ui-safe-top), 10px);
     padding-bottom: max(var(--ui-safe-bottom), 10px);
     padding-left: max(var(--ui-safe-left), 10px);
     padding-right: max(var(--ui-safe-right), 10px);

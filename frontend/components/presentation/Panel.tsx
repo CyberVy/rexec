@@ -89,7 +89,7 @@ function Panel({
             >
                 <div
                     className={join_classes(
-                        "flex shrink-0 px-3 pt-[calc(0.75rem+var(--ui-safe-top)+var(--ui-top-clearance))]",
+                        "flex shrink-0 px-3 pt-[calc(0.75rem+var(--ui-safe-top))]",
                         side === "left" ? "justify-end" : "justify-start"
                     )}
                 >

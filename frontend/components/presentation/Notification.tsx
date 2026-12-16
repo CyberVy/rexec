@@ -86,7 +86,7 @@ function Notification({
                 mount_on_init={false}
                 unmount_on_exit={true}
                 style={{ zIndex: z_index + 1 }}
-                className="pointer-events-none fixed inset-x-0 top-0 flex justify-center px-3 pt-[calc(0.75rem+var(--ui-safe-top)+var(--ui-top-clearance))]"
+                className="pointer-events-none fixed inset-x-0 top-0 flex justify-center px-3 pt-[calc(0.75rem+var(--ui-safe-top))]"
             >
                 <div
                     ref={ref}

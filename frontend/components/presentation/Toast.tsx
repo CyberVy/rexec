@@ -80,7 +80,7 @@ function Toast({
                 className={join_classes(
                     "pointer-events-none fixed inset-x-0 flex justify-center px-3",
                     at_top
-                        ? "top-0 pt-[calc(0.75rem+var(--ui-safe-top)+var(--ui-top-clearance))]"
+                        ? "top-0 pt-[calc(0.75rem+var(--ui-safe-top))]"
                         : "bottom-0 pb-[calc(0.75rem+var(--ui-safe-bottom))]"
                 )}
             >

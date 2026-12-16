@@ -50,7 +50,7 @@ export function NodesView() {
     }
 
     return (
-        <div className="flex flex-col px-4 pt-ui-top-clearance pb-24 gap-3 min-h-0">
+        <div className="flex flex-col px-4 pt-3 pb-24 gap-3 min-h-0">
             {/* Header / Summary Bar */}
             <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2.5">
@@ -301,7 +301,7 @@ export function NodesView() {
             {/* Add Node Fullscreen Modal */}
             <FullscreenSheet open={is_add_modal_open} on_close={handle_close_add_modal} duration={250} safe_inset>
                 <div className="flex flex-col w-full h-full">
-                    <div className="w-full max-w-xl mx-auto px-2 sm:px-4 pt-2 pb-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                    <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-border shrink-0">
                         <Text variant="headline" mono>
                             Add Node Agent
                         </Text>

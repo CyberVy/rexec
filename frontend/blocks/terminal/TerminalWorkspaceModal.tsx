@@ -20,7 +20,7 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
         <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">
                 {/* Header */}
-                <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 pt-2 pb-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-border shrink-0">
                     <div className="flex items-center gap-2">
                         <Folder className="size-5 text-foreground shrink-0" />
                         <Text variant="headline" mono>

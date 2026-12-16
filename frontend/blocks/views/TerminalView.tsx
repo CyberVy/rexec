@@ -63,7 +63,7 @@ export function TerminalView() {
     }
 
     return (
-        <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-ui-top-clearance pb-24 gap-2 min-h-0">
+        <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-3 pb-24 gap-2 min-h-0">
             <TerminalTopBar
                 is_accessory_bar_open={is_accessory_bar_open}
                 on_toggle_accessory_bar={handle_toggle_accessory_bar}
