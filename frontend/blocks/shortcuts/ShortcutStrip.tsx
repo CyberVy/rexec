@@ -38,7 +38,7 @@ export function ShortcutStrip({
                 className={
                     embedded
                         ? "flex-1 min-w-0 items-center gap-1 text-xs font-mono"
-                        : "flex-1 min-w-0 items-center gap-1.5 py-1 px-1.5 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono"
+                        : "flex-1 min-w-0 items-center gap-1.5 py-1 px-1.5 rounded-xl bg-ui-fill-subtle text-xs font-mono"
                 }
             >
                 {items.map((item) => (
@@ -72,7 +72,7 @@ export function ShortcutStrip({
             </HorizontalScroller>
             <Button
                 type="button"
-                variant={embedded ? "ghost" : "secondary"}
+                variant="ghost"
                 size="icon"
                 shape="none"
                 title={manage_label}
@@ -81,7 +81,7 @@ export function ShortcutStrip({
                 className={
                     embedded
                         ? "size-6 shrink-0 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
-                        : "shrink-0 rounded-lg"
+                        : "shrink-0 rounded-xl bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-secondary hover:text-ui-label-strong"
                 }
             >
                 <Plus className="size-3.5" />

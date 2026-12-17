@@ -97,8 +97,9 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
                             value={form.label}
                             on_change={(label) => set_form((prev) => ({ ...prev, label }))}
                             placeholder="Shown on the chip. Defaults to the command."
+                            bordered={false}
                             input_text_class_name="text-sm font-mono text-foreground"
-                            className="bg-background"
+                            className="bg-ui-fill-subtle"
                         />
                     </ShortcutEditorField>
                     <ShortcutEditorField label="Command">
@@ -106,13 +107,14 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
                             value={form.command}
                             on_change={(command) => set_form((prev) => ({ ...prev, command }))}
                             placeholder="uname -a"
+                            bordered={false}
                             input_text_class_name="text-sm font-mono text-foreground"
-                            className="bg-background"
+                            className="bg-ui-fill-subtle"
                         />
                     </ShortcutEditorField>
                     <div className="flex items-center justify-end gap-3">
                         {editing_id && (
-                            <Button variant="outline" size="md" onClick={reset_form} className="font-mono">
+                            <Button variant="ghost" size="md" onClick={reset_form} className="font-mono">
                                 Cancel
                             </Button>
                         )}

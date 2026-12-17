@@ -20,12 +20,12 @@ const TOP_BAR_VIEWS: { id: TopBarViewId; label: string }[] = [
 
 export function ViewTopBar({ active_view, children, notice }: ViewTopBarProps) {
     return (
-        <div className="flex flex-col gap-1 px-1.5 py-1 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono shrink-0">
+        <div className="flex flex-col gap-1 px-1.5 py-1 rounded-xl bg-ui-fill-subtle text-xs font-mono shrink-0">
             <div className="flex items-center gap-1.5 min-w-0">
                 <div
                     role="tablist"
                     aria-label="Views"
-                    className="inline-flex items-center p-0.5 h-7 rounded-md bg-background/60 border border-ui-border shrink-0"
+                    className="inline-flex items-center p-0.5 h-7 rounded-lg bg-background/60 shrink-0"
                 >
                     {TOP_BAR_VIEWS.map((view) => {
                         const is_active = view.id === active_view
@@ -39,7 +39,7 @@ export function ViewTopBar({ active_view, children, notice }: ViewTopBarProps) {
                                 aria-label={view.label}
                                 title={view.label}
                                 onClick={is_active ? undefined : () => view_switcher_controller.switch_view(view.id)}
-                                className={`h-full px-1.5 rounded-[4px] inline-flex items-center justify-center gap-1 ${
+                                className={`h-full px-1.5 rounded-md inline-flex items-center justify-center gap-1 ${
                                     is_active
                                         ? "bg-ui-fill-active text-ui-label-strong"
                                         : "text-ui-label-secondary hover:text-ui-label-strong hover:bg-ui-fill-hover"
