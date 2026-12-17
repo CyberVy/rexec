@@ -194,7 +194,7 @@ export function ExecView() {
             </ViewTopBar>
 
             {/* Command Input Bar */}
-            <div className="flex flex-col gap-2 p-3 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
+            <div className="flex flex-col gap-2 p-3 rounded-xl bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2">
                     <Text variant="body" weight="bold" tone="inherit" mono className="text-decorative-emerald-500 pl-1">
                         {">"}
@@ -209,9 +209,10 @@ export function ExecView() {
                         placeholder="Command to execute (e.g. uname -a, ls -la)"
                         disabled={exec_state.is_running}
                         shape="none"
+                        bordered={false}
                         padded={false}
                         input_text_class_name="text-sm font-mono text-foreground"
-                        className="flex-1 rounded-lg py-1.5 bg-background"
+                        className="flex-1 rounded-lg py-1.5 bg-background/80"
                     />
 
                     {exec_state.is_running ? (
@@ -257,10 +258,11 @@ export function ExecView() {
                         placeholder="Optional working directory (e.g. /workspace)"
                         disabled={exec_state.is_running}
                         shape="none"
+                        bordered={false}
                         padded={false}
                         input_padding_class_name="px-2"
                         input_text_class_name="text-xs font-mono text-foreground"
-                        className="flex-1 max-w-sm rounded py-0.5 bg-background/50"
+                        className="flex-1 max-w-sm rounded-md py-0.5 bg-background/60"
                     />
                 </div>
             </div>
@@ -294,8 +296,8 @@ export function ExecView() {
                             mono
                             className={
                                 exec_state.exit_code === 0
-                                    ? "border border-ui-success/20 bg-ui-success/10 font-semibold text-ui-success"
-                                    : "border border-ui-destructive/20 bg-ui-destructive/10 font-semibold text-ui-destructive"
+                                    ? "bg-ui-success-subtle font-semibold text-ui-success"
+                                    : "bg-ui-destructive-subtle font-semibold text-ui-destructive"
                             }
                         >
                             Exit: {exec_state.exit_code}
@@ -313,7 +315,7 @@ export function ExecView() {
             <div
                 ref={attach_output_container}
                 onScroll={handle_scroll}
-                className="flex-1 min-h-0 overflow-auto rounded-xl p-3 bg-background text-foreground font-mono text-xs leading-relaxed select-text border border-ui-border shadow-inner"
+                className="flex-1 min-h-0 overflow-auto rounded-xl p-3 bg-ui-fill-faint text-foreground font-mono text-xs leading-relaxed select-text"
             >
                 {exec_state.chunks.length === 0 && !exec_state.error && !exec_state.is_running && (
                     <EmptyState
@@ -345,7 +347,7 @@ export function ExecView() {
                         variant="caption"
                         tone="inherit"
                         mono
-                        className="mt-2 text-ui-destructive p-2 rounded bg-ui-destructive/10 border border-ui-destructive/30"
+                        className="mt-2 text-ui-destructive p-2.5 rounded-lg bg-ui-destructive-subtle"
                     >
                         Error: {exec_state.error}
                     </Text>

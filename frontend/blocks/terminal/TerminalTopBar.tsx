@@ -82,7 +82,7 @@ export function TerminalTopBar({
         <ViewTopBar active_view="terminal" notice={status_notice}>
             {/* Status + Session Picker */}
             <Button
-                variant="outline"
+                variant="ghost"
                 shape="none"
                 onClick={on_open_sessions}
                 title={
@@ -92,7 +92,7 @@ export function TerminalTopBar({
                           ? `Status: ${pty_state.status} • Checking sessions...`
                           : `Status: ${pty_state.status} • ${pty_state.sessions.length} sessions`
                 }
-                className="h-7 px-2 rounded-md text-[11px] shrink-0 text-ui-label-secondary hover:text-ui-label-strong"
+                className="h-7 px-2 rounded-lg text-[11px] shrink-0 bg-background/50 hover:bg-background/80 text-ui-label-secondary hover:text-ui-label-strong"
             >
                 <span className="inline-flex items-center gap-1.5">
                     <span

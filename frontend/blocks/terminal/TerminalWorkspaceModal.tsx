@@ -2,7 +2,7 @@
 
 import { X, ArrowLeft, RefreshCw, Folder, File, FolderUp } from "lucide-react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, ListRow, Text } from "@/components"
+import { Badge, Button, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { format_entry_size } from "@/core/workspace"
 
@@ -20,13 +20,13 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
         <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">
                 {/* Header */}
-                <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-separator shrink-0">
                     <div className="flex items-center gap-2">
                         <Folder className="size-5 text-foreground shrink-0" />
                         <Text variant="headline" mono>
                             Workspace Explorer
                         </Text>
-                        <Badge tone="subtle" shape="pill" mono className="border border-ui-border px-2 text-[11px]">
+                        <Badge tone="subtle" shape="pill" mono className="px-2 text-[11px]">
                             {pty_state.dir_entries.length} Items
                         </Badge>
                     </div>
@@ -57,16 +57,16 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
 
                 {/* Current Path Bar */}
                 <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 pt-3 pb-2 shrink-0">
-                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-ui-border bg-ui-fill-subtle font-mono text-xs">
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-ui-fill-subtle font-mono text-xs">
                         <div className="flex items-center gap-2 min-w-0">
                             <Button
-                                variant="outline"
+                                variant="ghost"
                                 size="xs"
                                 shape="none"
                                 onClick={() => void pty_controller.navigate_parent_directory()}
                                 disabled={pty_state.is_loading_dir || !pty_state.dir_path || pty_state.dir_path === "/"}
                                 title="Parent directory (..)"
-                                className="shrink-0 rounded-lg text-[11px] font-mono"
+                                className="shrink-0 rounded-lg bg-background/70 hover:bg-background text-ui-label text-[11px] font-mono"
                             >
                                 <span className="inline-flex items-center gap-1">
                                     <FolderUp className="size-3.5" />
@@ -108,87 +108,82 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
 
                 {/* Directory Entries List */}
                 <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
-                    <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-2 space-y-1.5 font-mono text-xs">
+                    <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-2 font-mono text-xs">
                         {pty_state.dir_error ? (
-                            <EmptyState
-                                title={pty_state.dir_error}
-                                className="rounded-xl border border-ui-border font-mono"
-                            />
+                            <EmptyState title={pty_state.dir_error} className="font-mono" />
                         ) : pty_state.is_loading_dir && pty_state.dir_entries.length === 0 ? (
                             <EmptyState title="Loading directory contents..." glow className="font-mono" />
                         ) : pty_state.dir_entries.length === 0 ? (
-                            <EmptyState
-                                title="Directory is empty."
-                                className="rounded-xl border border-dashed border-ui-border font-mono"
-                            />
+                            <EmptyState title="Directory is empty." className="font-mono" />
                         ) : (
-                            pty_state.dir_entries.map((entry) => (
-                                <ListRow
-                                    key={entry.path}
-                                    size="sm"
-                                    variant={entry.is_directory ? "filled" : "plain"}
-                                    on_click={
-                                        entry.is_directory
-                                            ? () => void pty_controller.load_directory(entry.path)
-                                            : undefined
-                                    }
-                                    leading={
-                                        entry.is_directory ? (
-                                            <Folder className="size-4 text-foreground" />
-                                        ) : (
-                                            <File className="size-4 text-ui-label-secondary" />
-                                        )
-                                    }
-                                    title={
-                                        <Text
-                                            variant="caption"
-                                            weight={entry.is_directory ? "semibold" : "normal"}
-                                            tone="inherit"
-                                            mono
-                                            className={entry.is_directory ? undefined : "text-foreground/90"}
-                                        >
-                                            {entry.name}
-                                            {entry.is_directory ? "/" : ""}
-                                        </Text>
-                                    }
-                                    subtitle={
-                                        <Text
-                                            variant="footnote"
-                                            tone="inherit"
-                                            mono
-                                            className="inline-flex items-center gap-2 text-[10px]"
-                                        >
-                                            <span>{entry.permissions}</span>
-                                            <span>•</span>
-                                            <span>{entry.mtime_label}</span>
-                                            {!entry.is_directory && (
-                                                <>
-                                                    <span>•</span>
-                                                    <span>{format_entry_size(entry.size)}</span>
-                                                </>
-                                            )}
-                                        </Text>
-                                    }
-                                    trailing={
-                                        entry.is_directory && pty_state.status === "connected" ? (
-                                            <Button
-                                                variant="outline"
-                                                size="xs"
-                                                shape="none"
-                                                onClick={() => {
-                                                    pty_controller.cd_to_directory(entry.path)
-                                                    on_close()
-                                                }}
-                                                title={`cd into ${entry.name}`}
-                                                className="shrink-0 rounded-lg font-mono hover:bg-foreground! hover:text-background"
+                            <List inset={false}>
+                                {pty_state.dir_entries.map((entry) => (
+                                    <ListRow
+                                        key={entry.path}
+                                        size="sm"
+                                        variant="plain"
+                                        on_click={
+                                            entry.is_directory
+                                                ? () => void pty_controller.load_directory(entry.path)
+                                                : undefined
+                                        }
+                                        leading={
+                                            entry.is_directory ? (
+                                                <Folder className="size-4 text-foreground" />
+                                            ) : (
+                                                <File className="size-4 text-ui-label-secondary" />
+                                            )
+                                        }
+                                        title={
+                                            <Text
+                                                variant="caption"
+                                                weight={entry.is_directory ? "semibold" : "normal"}
+                                                tone="inherit"
+                                                mono
+                                                className={entry.is_directory ? undefined : "text-foreground/90"}
                                             >
-                                                cd
-                                            </Button>
-                                        ) : undefined
-                                    }
-                                    className="border border-ui-border bg-ui-fill-subtle"
-                                />
-                            ))
+                                                {entry.name}
+                                                {entry.is_directory ? "/" : ""}
+                                            </Text>
+                                        }
+                                        subtitle={
+                                            <Text
+                                                variant="footnote"
+                                                tone="inherit"
+                                                mono
+                                                className="inline-flex items-center gap-2 text-[10px]"
+                                            >
+                                                <span>{entry.permissions}</span>
+                                                <span>•</span>
+                                                <span>{entry.mtime_label}</span>
+                                                {!entry.is_directory && (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span>{format_entry_size(entry.size)}</span>
+                                                    </>
+                                                )}
+                                            </Text>
+                                        }
+                                        trailing={
+                                            entry.is_directory && pty_state.status === "connected" ? (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    shape="none"
+                                                    onClick={() => {
+                                                        pty_controller.cd_to_directory(entry.path)
+                                                        on_close()
+                                                    }}
+                                                    title={`cd into ${entry.name}`}
+                                                    className="shrink-0 rounded-lg bg-ui-fill-subtle hover:bg-foreground! hover:text-background font-mono"
+                                                >
+                                                    cd
+                                                </Button>
+                                            ) : undefined
+                                        }
+                                    />
+                                ))}
+                            </List>
                         )}
                     </div>
                 </div>
@@ -208,22 +203,25 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0">
                     <div />
                     {pty_state.cwd && pty_state.dir_path && pty_state.dir_path !== pty_state.cwd ? (
-                        <div className="inline-flex items-center rounded-full border border-ui-border p-1">
-                            <Button
-                                className="px-4 h-8 font-mono text-xs font-medium"
-                                onClick={() => void pty_controller.load_directory(pty_state.cwd ?? undefined)}
-                            >
-                                Reset to Terminal CWD
-                            </Button>
-                        </div>
+                        <Button
+                            variant="ghost"
+                            shape="pill"
+                            className="px-4 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong font-mono text-xs font-medium"
+                            onClick={() => void pty_controller.load_directory(pty_state.cwd ?? undefined)}
+                        >
+                            Reset to Terminal CWD
+                        </Button>
                     ) : (
                         <div />
                     )}
-                    <div className="justify-self-end inline-flex items-center rounded-full border border-ui-border p-1">
-                        <Button className="w-14 h-8" onClick={on_close}>
-                            <ArrowLeft key="back" />
-                        </Button>
-                    </div>
+                    <Button
+                        variant="ghost"
+                        shape="pill"
+                        className="justify-self-end w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                        onClick={on_close}
+                    >
+                        <ArrowLeft key="back" className="size-4" />
+                    </Button>
                 </div>
             </div>
         </FullscreenSheet>

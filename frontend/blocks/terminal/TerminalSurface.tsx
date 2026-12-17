@@ -578,7 +578,7 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
                     onClick={scroll_to_bottom}
                     title={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
                     aria-label={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
-                    className="relative size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-border text-foreground shadow-sm inline-flex items-center justify-center hover:bg-ui-surface transition-colors"
+                    className="relative size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-separator text-foreground shadow-ui-drop-sm inline-flex items-center justify-center hover:bg-ui-surface transition-colors"
                 >
                     <ArrowDown className="size-4" />
                     {has_unread_output && (

@@ -2,7 +2,7 @@
 
 import { ArrowLeft, X, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
-import { Button, EmptyState, FullscreenSheet, ListRow, SectionHeader, Text } from "@/components"
+import { Button, EmptyState, FullscreenSheet, List, ListRow, SectionHeader, Text } from "@/components"
 export interface ShortcutEditorModalEntry {
     id: string
     label: string
@@ -46,7 +46,7 @@ export function ShortcutEditorModal({
     return (
         <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">
-                <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-separator shrink-0">
                     <Text variant="headline" mono>
                         {title}
                     </Text>
@@ -68,80 +68,80 @@ export function ShortcutEditorModal({
 
                         <div className="flex flex-col gap-2">
                             <SectionHeader title="Saved Shortcuts" count={entries.length} className="font-mono" />
-                            {entries.length === 0 && (
-                                <EmptyState
-                                    title="No shortcuts yet."
-                                    className="rounded-xl border border-dashed border-ui-border font-mono"
-                                />
+                            {entries.length === 0 ? (
+                                <EmptyState title="No shortcuts yet." className="font-mono" />
+                            ) : (
+                                <List inset={false}>
+                                    {entries.map((entry, index) => {
+                                        const is_editing = entry.id === editing_id
+                                        return (
+                                            <ListRow
+                                                key={entry.id}
+                                                size="sm"
+                                                variant={is_editing ? "filled" : "plain"}
+                                                on_click={() => on_edit(entry.id)}
+                                                title={
+                                                    <Text variant="body" weight="medium" tone="inherit" mono>
+                                                        {entry.label}
+                                                    </Text>
+                                                }
+                                                subtitle={
+                                                    <Text variant="footnote" tone="inherit" mono>
+                                                        {entry.detail}
+                                                    </Text>
+                                                }
+                                                trailing={
+                                                    <>
+                                                        <Button
+                                                            variant="ghost"
+                                                            shape="none"
+                                                            title="Move earlier"
+                                                            disabled={index === 0}
+                                                            onClick={() => on_move(entry.id, -1)}
+                                                            className="px-1.5 py-1 rounded text-xs font-mono"
+                                                        >
+                                                            ↑
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            shape="none"
+                                                            title="Move later"
+                                                            disabled={index === entries.length - 1}
+                                                            onClick={() => on_move(entry.id, 1)}
+                                                            className="px-1.5 py-1 rounded text-xs font-mono"
+                                                        >
+                                                            ↓
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            shape="none"
+                                                            title="Delete shortcut"
+                                                            onClick={() => on_remove(entry.id)}
+                                                            className="size-7 rounded-lg text-ui-label-tertiary hover:bg-ui-destructive-subtle hover:text-ui-destructive"
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                        </Button>
+                                                    </>
+                                                }
+                                            />
+                                        )
+                                    })}
+                                </List>
                             )}
-                            {entries.map((entry, index) => {
-                                const is_editing = entry.id === editing_id
-                                return (
-                                    <ListRow
-                                        key={entry.id}
-                                        size="sm"
-                                        variant={is_editing ? "filled" : "plain"}
-                                        on_click={() => on_edit(entry.id)}
-                                        title={
-                                            <Text variant="body" weight="medium" tone="inherit" mono>
-                                                {entry.label}
-                                            </Text>
-                                        }
-                                        subtitle={
-                                            <Text variant="footnote" tone="inherit" mono>
-                                                {entry.detail}
-                                            </Text>
-                                        }
-                                        className={
-                                            is_editing ? "border border-foreground/40" : "border border-ui-border"
-                                        }
-                                        trailing={
-                                            <>
-                                                <Button
-                                                    variant="ghost"
-                                                    shape="none"
-                                                    title="Move earlier"
-                                                    disabled={index === 0}
-                                                    onClick={() => on_move(entry.id, -1)}
-                                                    className="px-1.5 py-1 rounded text-xs font-mono"
-                                                >
-                                                    ↑
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    shape="none"
-                                                    title="Move later"
-                                                    disabled={index === entries.length - 1}
-                                                    onClick={() => on_move(entry.id, 1)}
-                                                    className="px-1.5 py-1 rounded text-xs font-mono"
-                                                >
-                                                    ↓
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    shape="none"
-                                                    title="Delete shortcut"
-                                                    onClick={() => on_remove(entry.id)}
-                                                    className="size-7 rounded-lg"
-                                                >
-                                                    <Trash2 className="size-3.5" />
-                                                </Button>
-                                            </>
-                                        }
-                                    />
-                                )
-                            })}
                         </div>
                     </div>
                 </div>
 
                 <div className="flex justify-end px-2 my-2 shrink-0">
-                    <div className="inline-flex items-center rounded-full border border-ui-border p-1">
-                        <Button className="w-14 h-8" onClick={on_close}>
-                            <ArrowLeft key="back" />
-                        </Button>
-                    </div>
+                    <Button
+                        variant="ghost"
+                        shape="pill"
+                        className="w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                        onClick={on_close}
+                    >
+                        <ArrowLeft key="back" className="size-4" />
+                    </Button>
                 </div>
             </div>
         </FullscreenSheet>

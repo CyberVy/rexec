@@ -54,12 +54,7 @@ export function NodesView() {
         <div className="flex flex-col px-4 pt-3 pb-24 gap-2 min-h-0">
             <ViewTopBar active_view="nodes">
                 <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
-                    <Badge
-                        tone="subtle"
-                        shape="pill"
-                        mono
-                        className="border border-ui-border px-2 text-[11px] shrink-0"
-                    >
+                    <Badge tone="subtle" shape="pill" mono className="bg-background/60 px-2 text-[11px] shrink-0">
                         {online_count} / {total_count} Online
                     </Badge>
                 </div>
@@ -99,7 +94,7 @@ export function NodesView() {
                     <EmptyState
                         title="No Node Agents configured"
                         description="Add a node agent to connect to a remote server or execution hub."
-                        className="min-h-48 rounded-xl border border-dashed border-ui-border font-mono"
+                        className="min-h-48 font-mono"
                         action={
                             <Button
                                 variant="primary"
@@ -128,10 +123,10 @@ export function NodesView() {
                             return (
                                 <div
                                     key={agent_id}
-                                    className={`p-3.5 rounded-xl border transition flex flex-col gap-2.5 ${
+                                    className={`p-3.5 rounded-2xl transition flex flex-col gap-2.5 ${
                                         is_active
-                                            ? "border-ui-border-hover bg-ui-fill-subtle shadow-sm"
-                                            : "border-ui-border bg-ui-fill-subtle hover:border-ui-border-hover"
+                                            ? "bg-ui-fill-subtle ring-1 ring-inset ring-ui-border-hover"
+                                            : "bg-ui-fill-subtle hover:bg-ui-fill-hover/60"
                                     }`}
                                 >
                                     {/* Card Top: Status & Name */}
@@ -149,7 +144,7 @@ export function NodesView() {
                                                 <Badge
                                                     tone="custom"
                                                     mono
-                                                    className="border border-foreground/30 bg-foreground/10 font-bold text-foreground"
+                                                    className="bg-foreground/10 font-bold text-foreground"
                                                 >
                                                     ACTIVE
                                                 </Badge>
@@ -158,7 +153,7 @@ export function NodesView() {
                                                 <Badge
                                                     tone="subtle"
                                                     mono
-                                                    className="hidden max-w-32 truncate border border-ui-border sm:inline-flex"
+                                                    className="hidden max-w-32 truncate bg-background/60 sm:inline-flex"
                                                 >
                                                     {agent.node_id}
                                                 </Badge>
@@ -186,7 +181,7 @@ export function NodesView() {
                                     </div>
 
                                     {/* Card Details: Hub URL & Token */}
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-background/50 p-2.5 rounded-lg border border-ui-separator">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-background/60 p-2.5 rounded-xl">
                                         <div className="min-w-0 flex items-center gap-1.5">
                                             <Text variant="caption" tone="secondary" mono className="shrink-0">
                                                 Hub:
@@ -228,12 +223,12 @@ export function NodesView() {
                                                 return (
                                                     <Badge
                                                         key={channel}
-                                                        tone={active ? "subtle" : "custom"}
+                                                        tone="custom"
                                                         mono
                                                         className={
                                                             active
-                                                                ? "gap-1 border border-ui-border text-ui-label-strong"
-                                                                : "gap-1 border border-ui-separator text-ui-label-tertiary"
+                                                                ? "gap-1 bg-background/60 text-ui-label-strong"
+                                                                : "gap-1 bg-ui-fill-faint text-ui-label-tertiary"
                                                         }
                                                     >
                                                         <span
@@ -253,11 +248,11 @@ export function NodesView() {
                                         <div className="flex items-center gap-1.5">
                                             {!is_active ? (
                                                 <Button
-                                                    variant="outline"
+                                                    variant="ghost"
                                                     size="xs"
                                                     shape="none"
                                                     onClick={() => session_controller.select_agent(agent_id)}
-                                                    className="rounded-lg bg-background! font-mono"
+                                                    className="rounded-lg bg-background/80 hover:bg-background text-ui-label-strong font-mono"
                                                 >
                                                     Activate
                                                 </Button>
@@ -275,18 +270,18 @@ export function NodesView() {
                                                     if (agent.is_checking) return
                                                     session_controller.refresh_agent_status(agent_id)
                                                 }}
-                                                className="rounded-lg border border-ui-border font-mono"
+                                                className="rounded-lg font-mono"
                                             >
                                                 Check
                                             </Button>
                                         </div>
 
                                         <Button
-                                            variant="destructive"
+                                            variant="ghost"
                                             shape="none"
                                             onClick={() => session_controller.remove_agent(agent_id)}
                                             title="Delete node agent"
-                                            className="size-7 rounded-lg border-transparent! hover:border-ui-destructive/20!"
+                                            className="size-7 rounded-lg text-ui-label-tertiary hover:text-ui-destructive hover:bg-ui-destructive-subtle"
                                         >
                                             <Trash2 className="size-3.5" />
                                         </Button>
@@ -301,7 +296,7 @@ export function NodesView() {
             {/* Add Node Fullscreen Modal */}
             <FullscreenSheet open={is_add_modal_open} on_close={handle_close_add_modal} duration={250} safe_inset>
                 <div className="flex flex-col w-full h-full">
-                    <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-border shrink-0">
+                    <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-separator shrink-0">
                         <Text variant="headline" mono>
                             Add Node Agent
                         </Text>
@@ -330,8 +325,9 @@ export function NodesView() {
                                     value={new_name}
                                     on_change={set_new_name}
                                     placeholder="e.g. Colab GPU, AWS Node"
+                                    bordered={false}
                                     input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-background"
+                                    className="bg-ui-fill-subtle"
                                 />
                             </div>
 
@@ -343,8 +339,9 @@ export function NodesView() {
                                     value={new_hub}
                                     on_change={set_new_hub}
                                     placeholder="e.g. https://hub.example.com"
+                                    bordered={false}
                                     input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-background"
+                                    className="bg-ui-fill-subtle"
                                 />
                             </div>
 
@@ -356,14 +353,15 @@ export function NodesView() {
                                     value={new_token}
                                     on_change={set_new_token}
                                     placeholder="Session token (optional)"
+                                    bordered={false}
                                     input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-background"
+                                    className="bg-ui-fill-subtle"
                                 />
                             </div>
 
-                            <div className="flex items-center justify-end gap-3 pt-3 border-t border-ui-border">
+                            <div className="flex items-center justify-end gap-3 pt-2">
                                 <Button
-                                    variant="outline"
+                                    variant="ghost"
                                     size="md"
                                     onClick={handle_close_add_modal}
                                     className="font-mono"
@@ -378,11 +376,14 @@ export function NodesView() {
                     </div>
 
                     <div className="flex justify-end px-2 my-2 shrink-0">
-                        <div className="inline-flex items-center rounded-full border border-ui-border p-1">
-                            <Button className="w-14 h-8" onClick={handle_close_add_modal}>
-                                <ArrowLeft key="back" />
-                            </Button>
-                        </div>
+                        <Button
+                            variant="ghost"
+                            shape="pill"
+                            className="w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                            onClick={handle_close_add_modal}
+                        >
+                            <ArrowLeft key="back" className="size-4" />
+                        </Button>
                     </div>
                 </div>
             </FullscreenSheet>

@@ -114,8 +114,9 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                             value={form.label}
                             on_change={(label) => set_form((prev) => ({ ...prev, label }))}
                             placeholder="Shown on the chip. Defaults to the payload."
+                            bordered={false}
                             input_text_class_name="text-sm font-mono text-foreground"
-                            className="bg-background"
+                            className="bg-ui-fill-subtle"
                         />
                     </ShortcutEditorField>
                     <div className="flex flex-col gap-1.5">
@@ -132,9 +133,9 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                                 if (kind !== "command" && kind !== "key") return
                                 set_form((prev) => ({ ...prev, kind }))
                             }}
-                            track_class_name="rounded-lg border border-ui-border overflow-hidden w-fit"
-                            segment_class_name="px-3 py-1.5 text-xs font-mono"
-                            selected_class_name="bg-foreground text-background"
+                            track_class_name="rounded-xl bg-ui-fill-subtle p-1 w-fit"
+                            segment_class_name="px-3 py-1 rounded-lg text-xs font-mono"
+                            selected_class_name="bg-ui-fill-solid text-ui-label-inverse"
                             idle_class_name="text-ui-label-secondary hover:text-ui-label-strong"
                         />
                     </div>
@@ -143,8 +144,9 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                             value={form.payload}
                             on_change={(payload) => set_form((prev) => ({ ...prev, payload }))}
                             placeholder={form.kind === "command" ? "ls -la" : "q"}
+                            bordered={false}
                             input_text_class_name="text-sm font-mono text-foreground"
-                            className="bg-background"
+                            className="bg-ui-fill-subtle"
                         />
                     </ShortcutEditorField>
                     <Text as="p" variant="footnote" tone="secondary" mono>
@@ -154,7 +156,7 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                     </Text>
                     <div className="flex items-center justify-end gap-3">
                         {editing_id && (
-                            <Button variant="outline" size="md" onClick={reset_form} className="font-mono">
+                            <Button variant="ghost" size="md" onClick={reset_form} className="font-mono">
                                 Cancel
                             </Button>
                         )}

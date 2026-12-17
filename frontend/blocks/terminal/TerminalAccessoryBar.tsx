@@ -50,7 +50,7 @@ export function TerminalAccessoryBar({ embedded = false }: TerminalAccessoryBarP
             className={
                 embedded
                     ? "shrink-0 items-center gap-1 h-9 px-1.5 text-xs font-mono"
-                    : "shrink-0 items-center gap-1.5 py-1 px-1.5 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono"
+                    : "shrink-0 items-center gap-1.5 py-1 px-1.5 rounded-xl bg-ui-fill-subtle text-xs font-mono"
             }
         >
             {ACCESSORY_KEYS.map((key) => (
