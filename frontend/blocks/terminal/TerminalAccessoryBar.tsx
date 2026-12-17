@@ -35,14 +35,24 @@ const ACCESSORY_KEYS: AccessoryKey[] = [
     { label: "_", payload: "_", title: "Underscore" }
 ]
 
-export function TerminalAccessoryBar() {
+export interface TerminalAccessoryBarProps {
+    embedded?: boolean
+}
+
+export function TerminalAccessoryBar({ embedded = false }: TerminalAccessoryBarProps = {}) {
     const pty_state = useController(pty_controller, {
         events: ["change", "ready", "exit"]
     })
     const is_connected = pty_state.status === "connected"
 
     return (
-        <HorizontalScroller className="shrink-0 items-center gap-1.5 py-1 px-1.5 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono">
+        <HorizontalScroller
+            className={
+                embedded
+                    ? "shrink-0 items-center gap-1 h-9 px-1.5 text-xs font-mono"
+                    : "shrink-0 items-center gap-1.5 py-1 px-1.5 rounded-lg bg-ui-fill-subtle border border-ui-border text-xs font-mono"
+            }
+        >
             {ACCESSORY_KEYS.map((key) => (
                 <Button
                     key={key.label}

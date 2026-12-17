@@ -27,3 +27,6 @@ export type { ShortcutEditorModalProps, ShortcutEditorModalEntry } from "./modal
 
 export { LaunchAnimation } from "./LaunchAnimation"
 export type { LaunchAnimationProps } from "./LaunchAnimation"
+
+export { ViewTopBar } from "./ViewTopBar"
+export type { ViewTopBarProps, TopBarViewId } from "./ViewTopBar"

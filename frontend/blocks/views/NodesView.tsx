@@ -5,6 +5,7 @@ import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, view_switcher_controller } from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
+import { ViewTopBar } from "../ViewTopBar"
 export function NodesView() {
     const session = useController(session_controller, {
         events: ["change", "status_change"]
@@ -50,47 +51,47 @@ export function NodesView() {
     }
 
     return (
-        <div className="flex flex-col px-4 pt-3 pb-24 gap-3 min-h-0">
-            {/* Header / Summary Bar */}
-            <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
-                <div className="flex items-center gap-2.5">
-                    <Text variant="body" weight="semibold" className="tracking-tight">
-                        Node Agents
-                    </Text>
-                    <Badge tone="subtle" shape="pill" mono className="border border-ui-border px-2 text-[11px]">
+        <div className="flex flex-col px-4 pt-3 pb-24 gap-2 min-h-0">
+            <ViewTopBar active_view="nodes">
+                <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
+                    <Badge
+                        tone="subtle"
+                        shape="pill"
+                        mono
+                        className="border border-ui-border px-2 text-[11px] shrink-0"
+                    >
                         {online_count} / {total_count} Online
                     </Badge>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 shrink-0">
                     <Button
-                        variant="outline"
-                        size="icon"
+                        variant="ghost"
                         shape="none"
                         onClick={() => session_controller.refresh_all_agents()}
                         disabled={session.is_checking || session.agent_ids.length === 0}
                         title="Refresh all nodes status"
-                        className="size-7 rounded-lg bg-background!"
+                        aria-label="Refresh all nodes status"
+                        className="size-7 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
                     >
                         <RefreshCw className={`size-3.5 ${session.is_checking ? "animate-spin" : ""}`} />
                     </Button>
 
                     <Button
                         variant="primary"
-                        size="xs"
                         shape="none"
                         onClick={handle_open_add_modal}
-                        className="rounded-lg font-mono"
+                        className="h-7 px-2 rounded-md font-mono shrink-0"
                     >
-                        <span className="inline-flex items-center gap-1">
-                            <Plus className="size-3.5" />
-                            <Text variant="caption" weight="medium" tone="inherit" mono>
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <Plus className="size-3.5 shrink-0" />
+                            <Text variant="footnote" weight="medium" tone="inherit" mono>
                                 Add
                             </Text>
                         </span>
                     </Button>
                 </div>
-            </div>
+            </ViewTopBar>
 
             {/* Nodes Grid */}
             <div className="flex-1 min-h-0">
@@ -237,7 +238,7 @@ export function NodesView() {
                                                     >
                                                         <span
                                                             className={`size-1.5 rounded-full ${
-                                                                active ? "bg-foreground" : "bg-foreground/25"
+                                                                active ? "bg-ui-success" : "bg-foreground/25"
                                                             }`}
                                                         />
                                                         {channel}
@@ -282,7 +283,6 @@ export function NodesView() {
 
                                         <Button
                                             variant="destructive"
-                                            size="icon"
                                             shape="none"
                                             onClick={() => session_controller.remove_agent(agent_id)}
                                             title="Delete node agent"

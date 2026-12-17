@@ -38,6 +38,7 @@ export default function App() {
                             native_icon: "terminal",
                             label: "Terminal",
                             swipe_enabled: true,
+                            hide_toolbar: true,
                             content: <TerminalView />,
                             overscroll_enabled: false
                         },

@@ -3,12 +3,14 @@
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
 import { useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
 import type { CSSProperties } from "react"
-import { Badge, Button, EmptyState, Text, TextField } from "@/components"
+import { Badge, Button, EmptyState, Text, TextField, view_switcher_controller } from "@/components"
 import { useController } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
+import { session_controller } from "@/core/controllers/session_controller"
 import { ExecShortcutBar } from "../shortcuts"
+import { ViewTopBar } from "../ViewTopBar"
 
 function subscribe_dark_mode(on_change: () => void): () => void {
     if (typeof window === "undefined") return () => {}
@@ -63,6 +65,10 @@ export function ExecView() {
     const exec_state = useController(exec_controller, {
         events: ["change"]
     })
+    const session_state = useController(session_controller, {
+        events: ["change", "status_change"]
+    })
+    const active_agent = session_state.active_agent_id ? session_state.agents[session_state.active_agent_id] : null
     const is_dark = useSyncExternalStore(subscribe_dark_mode, get_is_dark_snapshot, () => true)
     const rendered_runs = useMemo(() => parse_ansi_chunks(exec_state.chunks, is_dark), [exec_state.chunks, is_dark])
 
@@ -122,8 +128,71 @@ export function ExecView() {
         }
     }
 
+    const has_status = exec_state.is_running || exec_state.exit_code !== null || exec_state.duration_ms !== null
+
     return (
-        <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-3 pb-24 gap-3 min-h-0">
+        <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-3 pb-24 gap-2 min-h-0">
+            <ViewTopBar active_view="exec">
+                <Button
+                    variant="ghost"
+                    shape="none"
+                    onClick={() => view_switcher_controller.switch_view("nodes")}
+                    title={
+                        active_agent
+                            ? `Active node: ${active_agent.name} (${session_state.agent_online ? "Online" : "Offline"})`
+                            : "Configure node agent"
+                    }
+                    className="flex-1 min-w-0 justify-start overflow-hidden h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
+                >
+                    <span className="flex w-full min-w-0 items-center gap-1.5">
+                        <span
+                            className={`size-2 rounded-full shrink-0 ${
+                                session_state.agent_online ? "bg-ui-success animate-pulse" : "bg-foreground/40"
+                            }`}
+                        />
+                        <Text variant="footnote" tone="inherit" mono truncate>
+                            {active_agent ? active_agent.name : "No Node"}
+                        </Text>
+                    </span>
+                </Button>
+
+                <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                        variant="ghost"
+                        shape="none"
+                        onClick={handle_copy_output}
+                        disabled={exec_state.chunks.length === 0}
+                        title={copied ? "Copied" : "Copy output"}
+                        aria-label={copied ? "Copied" : "Copy output"}
+                        className="h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
+                    >
+                        <span className="inline-flex items-center gap-1">
+                            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                            <Text variant="footnote" tone="inherit" mono className="hidden sm:inline">
+                                {copied ? "Copied" : "Copy"}
+                            </Text>
+                        </span>
+                    </Button>
+
+                    <Button
+                        variant="ghost"
+                        shape="none"
+                        onClick={() => exec_controller.clear_output()}
+                        disabled={exec_state.chunks.length === 0 && !exec_state.error}
+                        title="Clear output"
+                        aria-label="Clear output"
+                        className="h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
+                    >
+                        <span className="inline-flex items-center gap-1">
+                            <Trash2 className="size-3.5" />
+                            <Text variant="footnote" tone="inherit" mono className="hidden sm:inline">
+                                Clear
+                            </Text>
+                        </span>
+                    </Button>
+                </div>
+            </ViewTopBar>
+
             {/* Command Input Bar */}
             <div className="flex flex-col gap-2 p-3 rounded-xl border border-ui-border bg-ui-fill-subtle shrink-0">
                 <div className="flex items-center gap-2">
@@ -205,9 +274,9 @@ export function ExecView() {
                 }}
             />
 
-            {/* Output Panel Header */}
-            <div className="flex items-center justify-between text-xs px-1 shrink-0">
-                <div className="flex items-center gap-2 font-mono">
+            {/* Output Panel Status */}
+            {has_status && (
+                <div className="flex items-center gap-2 text-xs px-1 font-mono shrink-0">
                     {exec_state.is_running && (
                         <Text
                             variant="footnote"
@@ -238,39 +307,7 @@ export function ExecView() {
                         </Text>
                     )}
                 </div>
-
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="ghost"
-                        shape="none"
-                        onClick={handle_copy_output}
-                        disabled={exec_state.chunks.length === 0}
-                        className="px-1.5 py-0.5 rounded font-mono text-[11px]"
-                    >
-                        <span className="inline-flex items-center gap-1">
-                            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                            <Text variant="footnote" tone="inherit" mono>
-                                {copied ? "Copied" : "Copy"}
-                            </Text>
-                        </span>
-                    </Button>
-
-                    <Button
-                        variant="ghost"
-                        shape="none"
-                        onClick={() => exec_controller.clear_output()}
-                        disabled={exec_state.chunks.length === 0 && !exec_state.error}
-                        className="px-1.5 py-0.5 rounded font-mono text-[11px]"
-                    >
-                        <span className="inline-flex items-center gap-1">
-                            <Trash2 className="size-3" />
-                            <Text variant="footnote" tone="inherit" mono>
-                                Clear
-                            </Text>
-                        </span>
-                    </Button>
-                </div>
-            </div>
+            )}
 
             {/* Terminal / Output Viewport */}
             <div
