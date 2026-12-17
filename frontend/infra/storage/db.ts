@@ -5,6 +5,12 @@ type IndexedDbInfo = {
     storeName: string
 }
 
+/**
+ * IndexedDB-backed key-value store via localforage.
+ * Note: Avoid storing large collections of Blobs in a single shared DB on WebKit — deleting Blob records
+ * triggers unindexed full-table scans on `BlobRecords`/`BlobFiles` per record (`O(N * M)`), stalling the DB.
+ * Isolate large Blob datasets into dedicated databases and drop them via `indexedDB.deleteDatabase()`.
+ */
 export class LocalForageMap<V> {
     private lf_instance: LocalForage
 
