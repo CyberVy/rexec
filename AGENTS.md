@@ -229,23 +229,20 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 
 ## Heavy Task Workflow
 
-Tasks that are too large to finish reliably in one pass must be split and tracked via the plan CLI (`npm run plan -- <cmd>`, source in [cli/plan/](cli/plan)) before any implementation starts.
+Tasks too large to finish reliably in one pass must be tracked through the plan CLI ([cli/plan/](cli/plan)) before implementation starts. Plan state lives in `.agent/plans/<plan>/plan.json` (git-ignored) — always read and mutate plans exclusively through `npm run plan`, NEVER edit plan JSON files directly.
 
-- **Trigger**: Treat a task as heavy if any of these applies: it has multiple interdependent phases where later steps depend on earlier results, it spans several architectural layers that each need separate verification, its requirements are ambiguous and need design decisions first, or it is unlikely to finish within one session. Touching roughly 10 or more files is a hint, not a trigger by itself; mechanical bulk edits (renames, formatting, uniform replacements) do not count. Small, clear tasks skip this workflow.
-- **CLI as Single Interface**: Plan files live at `.agent/plans/<plan_name>/plan.json` (git-ignored). Always read and mutate plans exclusively through `npm run plan -- ...` — NEVER edit `.agent/plans/` JSON files directly.
-    - Core commands: `list`, `init <plan>` (stdin JSON or `--file`), `approve <plan>`, `status <plan>`, `next <plan>`, `get <plan> <task_id>`, `split <plan> <task_id>` (stdin JSON or `--file`), `start <plan> <task_id>`, `handoff <plan> <task_id>`, `done <plan> <task_id>`, `block <plan> <task_id> --reason "..."`, `unblock <plan> <task_id>`.
-    - Each task specifies `goal`, `write_set` (repo-relative paths/directories), `depends_on`, `constraints`, `acceptance`, and `verify` (shell commands executed as a gate by `done`; use `[]` when no command check applies).
-- **Confirm First**: Run `init <plan>` to create the initial plan (`approved: false`), then stop and present the plan to the developer. Only call `approve <plan>` and begin execution after explicit developer approval.
-- **Recursive Splitting**: Only leaf tasks are executable; container task statuses are derived from their leaves. If a `todo` or `doing` leaf task is still too large for one reliable session, break it down further with `split <plan> <task_id>` until every leaf is an atomic, verifiable unit.
-    - Splits whose child `write_set` stays within the parent's `write_set` are accepted automatically without pausing for re-approval.
-    - Splits that expand beyond the parent's `write_set` are rejected by default (pass `--reapprove` only when expanding scope intentionally, which resets `approved: false` for developer review).
-- **Execution**: Every cold-start executor (sub agent or new session) uses `npm run plan`: check `list` / `next <plan>` to find ready leaves, inspect the assigned leaf with `get <plan> <task_id>` (which includes ancestor constraints and dependency handoffs), transition it with `start`, execute it, record decisions/pitfalls with `handoff`, and finish via `done`. Resume an unfinished plan instead of re-planning. Dispatch sub agents with a pointer prompt instead of copying plan content, e.g. `Run npm run plan -- get <plan> T1.2, execute it, and record handoff via npm run plan -- handoff <plan> T1.2.`
-    - If several unfinished plans exist and the target is unclear, ask the developer which one; do not guess.
-    - If a task is already `doing`, assume a previous executor was interrupted: inspect `git status` / `git diff` first, then continue or redo it.
-    - If the plan conflicts with reality (an assumption does not hold, or the work requires changes beyond the task scope), do not improvise a workaround: run `block <plan> <task_id> --reason "..."` and stop so the developer can revise the plan.
-    - If sub agents are supported, non-overlapping ready leaves (see `parallel_groups` from `next <plan>`) may run in parallel; `start` enforces `write_set` conflict prevention against active `doing` tasks.
-    - If sub agents are not supported, execute at most one or two leaf tasks, then stop and report progress; the developer resumes by starting a new session.
-- **Sub Agent Contract**: A sub agent returns only a short summary (what was done, files changed, verification result, open issues) and records details via `handoff <plan> <task_id>`. The main agent acts as scheduler and calls `done <plan> <task_id>`, which executes the task's `verify` commands as a hard gate before marking the leaf `done`.
+```bash
+npm run plan -- -h
+npm run plan -- <command> -h
+npm run plan -- list
+npm run plan -- next <plan>
+```
+
+- **Trigger**: Use this workflow when a task has multiple interdependent phases, spans several architectural layers needing separate verification, requires design decisions first, or is unlikely to finish in one session. Mechanical bulk edits and small, clear tasks skip it.
+- **Confirm & Resume**: Resume an unfinished plan instead of re-planning (ask if multiple unfinished plans exist). For a new plan, run `init`, stop and present it to the developer, and only `approve` and execute after explicit approval.
+- **Atomic Leaves & Splitting**: Only leaf tasks are executable (container statuses are derived). If a leaf is still too large for one session, break it down with `split` before executing; splits that expand beyond the parent `write_set` require `--reapprove` and developer re-approval.
+- **Recovery & Blocking**: If a leaf is already `doing` from an interrupted run, inspect `git status` / `git diff` first before continuing or redoing. If the plan conflicts with reality, run `block` with a reason and stop rather than improvising a workaround.
+- **Execution & Subagent Contract**: Every cold-start executor uses `get` -> `start` -> execute -> `handoff`. When subagents are supported, non-overlapping ready leaves (`parallel_groups` from `next`) may run in parallel via pointer prompts (e.g. `Run npm run plan -- get <plan> T1.2, execute it, and record handoff via npm run plan -- handoff <plan> T1.2.`); subagents return only a short summary while the main agent runs `done` as the verification gate. Without subagents, finish 1–2 leaves and stop to report progress.
 
 ## AI Debugging & Autonomous Troubleshooting
 
@@ -260,9 +257,9 @@ Keep runtime debugging, temporary bug reproduction, and permanent tests strictly
 
 ### Local E2E Verification
 
-- Verify features, refactors, and bug fixes locally against the repository's self-contained E2E harness (see [e2e/README.md](e2e/README.md) for harness commands, suites, and log paths).
-- Start the local E2E runtime when required (`npm run e2e:serve`) and run suites via `npm run e2e` (or targeted suites via `npm run e2e -- <suite>`).
-- When a suite fails, inspect the structured execution logs and history under `.debug/` to trace the root cause before editing source code.
+- When the repository includes an `e2e/` harness, discover its scripts in `package.json` and run them with `-h` / `--help` for usage, suites, and log paths.
+- Reproduce and verify features, refactors, and bug fixes locally against the self-contained E2E harness rather than relying on remote or manual deployments.
+- When a suite fails, inspect the structured runtime logs and verdicts under `.debug/` to trace the root cause before editing source code.
 
 ### Iterative Repro-Script Debugging Loop
 
@@ -272,7 +269,7 @@ For non-trivial stateful, timing-sensitive, interactive, or multi-round bugs, do
 - **Probe-Driven Capture**: When an edge case is not caught by the current script, inject temporary diagnostic probes to record exact state transitions, timing, or event sequences while reproducing it once.
 - **Codify & Verify Red First**: Append the newly captured trigger conditions and assertions into the same `.debug/scripts/<topic>.ts` file (preserving all prior cases to prevent regressions), and run it to confirm it reproduces the failure before editing production code.
 - **Autonomous Fix Loop**: Iterate on the root-cause fix against the accumulated repro script until every case passes reliably. Repeat the probe -> codify -> fix cycle for any remaining edge cases.
-- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and delete the temporary script in `.debug/scripts/` (or ask the developer before promoting durable external-contract checks into [e2e/](e2e)).
+- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and delete the temporary script in `.debug/scripts/` (or ask the developer before promoting durable external-contract checks into `e2e/`).
 
 ### Frontend Debug Bridge
 
@@ -292,6 +289,7 @@ When running the frontend development server via `npm run dev`, a debug bridge i
     ```
 - **UI Inspection & Interaction CLI**: Inspect visible interactive elements and dispatch touch/mouse interactions without writing inline DOM queries using [ui.ts](cli/debug/host/ui.ts):
     ```bash
+    npm run debug:ui -- -h
     npm run debug:ui -- snap
     npm run debug:ui -- tap "<target>"
     ```

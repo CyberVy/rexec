@@ -1143,7 +1143,7 @@ async function run_command_in_browser(command: DebugUiCommand): Promise<ActionRe
 
 async function main(): Promise<void> {
     const { command, positionals, flags, watch } = parse_cli_args(process.argv.slice(2))
-    if (command === "help" || get_boolean_flag(flags, "help")) {
+    if (command === "help" || command === "-h" || command === "--help" || get_boolean_flag(flags, "help")) {
         print_help()
         return
     }

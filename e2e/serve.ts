@@ -21,23 +21,50 @@ export const DEBUG_TOKEN = "rexec-debug-token"
 interface ServeOptions {
     port: number
     ip: string
+    help: boolean
+}
+
+function print_help(): void {
+    console.log(
+        [
+            "Usage: npm run e2e:serve [-- --port <port> --ip <ip>]",
+            "",
+            "Starts a local Cloudflare Worker Hub (wrangler dev) and local Node Agent for E2E suites.",
+            "",
+            "Options:",
+            `  --port <port>   Hub port (default: ${DEFAULT_PORT})`,
+            "  --ip <ip>       Bind address (default: 127.0.0.1)",
+            "  -h, --help      Show this help message",
+            "",
+            "Environment:",
+            "  REXEC_DEBUG_HUB_TIMEOUT_MS   Hub startup timeout in ms (default: 15000)",
+            "",
+            "Runtime files (.debug/engine/):",
+            "  config.json     Active hub_url consumed by e2e suites",
+            "  worker.jsonl    Local Worker Hub logs",
+            "  agent.jsonl     Local Agent logs"
+        ].join("\n")
+    )
 }
 
 function parse_args(): ServeOptions {
     const args = process.argv.slice(2)
     let port = DEFAULT_PORT
     let ip = "127.0.0.1"
+    let help = false
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i]
-        if (arg === "--port" && i + 1 < args.length) {
+        if (arg === "-h" || arg === "--help") {
+            help = true
+        } else if (arg === "--port" && i + 1 < args.length) {
             port = Number.parseInt(args[++i], 10) || DEFAULT_PORT
         } else if (arg === "--ip" && i + 1 < args.length) {
             ip = args[++i]
         }
     }
 
-    return { port, ip }
+    return { port, ip, help }
 }
 
 function hub_ready_timeout_ms(): number {
@@ -62,6 +89,10 @@ async function wait_for_hub_ready(url: string, timeout_ms = hub_ready_timeout_ms
 
 async function run(): Promise<void> {
     const options = parse_args()
+    if (options.help) {
+        print_help()
+        return
+    }
 
     fs.mkdirSync(DEBUG_DIR, { recursive: true })
 

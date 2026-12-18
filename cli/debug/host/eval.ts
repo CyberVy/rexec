@@ -1,7 +1,35 @@
 import { read_debug_port, request_eval_raw } from "./bridge_client"
 
+function print_help(): void {
+    console.log(
+        [
+            'Usage: npm run debug:eval -- "<javascript code>"',
+            "",
+            "Evaluates a JavaScript expression in the active browser/WebView context via the Vite Debug Bridge.",
+            "",
+            "Options:",
+            "  -h, --help   Show this help message",
+            "",
+            "Examples:",
+            '  npm run debug:eval -- "document.title"',
+            '  npm run debug:eval -- "window.location.href"',
+            "",
+            "Runtime files (.debug/frontend/):",
+            "  config.json    Active Vite dev server port",
+            "  logs.jsonl     Captured console output and errors",
+            "  history.jsonl  Evaluated commands and responses"
+        ].join("\n")
+    )
+}
+
 async function main(): Promise<void> {
-    const code = process.argv.slice(2).join(" ")
+    const args = process.argv.slice(2)
+    if (args.length === 1 && (args[0] === "-h" || args[0] === "--help")) {
+        print_help()
+        return
+    }
+
+    const code = args.join(" ")
     if (!code) {
         console.error('Usage: npm run debug:eval -- "<javascript code>"')
         process.exit(1)

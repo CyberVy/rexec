@@ -9,19 +9,84 @@ interface SuiteSpec {
     name: string
     file: string
     requires_hub: boolean
+    summary: string
 }
 
 const SUITES: SuiteSpec[] = [
-    { name: "basic", file: "basic.ts", requires_hub: true },
-    { name: "env_cwd", file: "env_cwd.ts", requires_hub: true },
-    { name: "abort", file: "abort.ts", requires_hub: true },
-    { name: "orphan", file: "orphan.ts", requires_hub: true },
-    { name: "large_output", file: "large_output.ts", requires_hub: true },
-    { name: "file_transfer", file: "file_transfer.ts", requires_hub: true },
-    { name: "forward", file: "forward.ts", requires_hub: true },
-    { name: "tty", file: "tty.ts", requires_hub: true },
-    { name: "heartbeat", file: "heartbeat.ts", requires_hub: false }
+    {
+        name: "basic",
+        file: "basic.ts",
+        requires_hub: true,
+        summary: "Hub health, stdout/stderr, exit codes, auth, CORS"
+    },
+    { name: "env_cwd", file: "env_cwd.ts", requires_hub: true, summary: "Remote cwd isolation and shell pipelines" },
+    { name: "abort", file: "abort.ts", requires_hub: true, summary: "SIGINT abort and remote child termination" },
+    {
+        name: "orphan",
+        file: "orphan.ts",
+        requires_hub: true,
+        summary: "Process reaping on caller abort, close, and SIGKILL"
+    },
+    {
+        name: "large_output",
+        file: "large_output.ts",
+        requires_hub: true,
+        summary: "Streaming fidelity under high-volume output"
+    },
+    {
+        name: "file_transfer",
+        file: "file_transfer.ts",
+        requires_hub: true,
+        summary: "File and directory push/pull integrity"
+    },
+    { name: "forward", file: "forward.ts", requires_hub: true, summary: "Multiplexed TCP port forwarding" },
+    {
+        name: "tty",
+        file: "tty.ts",
+        requires_hub: true,
+        summary: "Remote PTY sessions, resize, detach/attach, reconnect"
+    },
+    {
+        name: "heartbeat",
+        file: "heartbeat.ts",
+        requires_hub: false,
+        summary: "Standalone fault-injection Agent reconnect & takeover"
+    }
 ]
+
+function print_help(): void {
+    const suite_lines = SUITES.map((s) => {
+        const tag = s.requires_hub ? "" : " [standalone]"
+        return `  ${s.name.padEnd(15)} ${s.summary}${tag}`
+    }).join("\n")
+
+    console.log(
+        [
+            "Usage: npm run e2e [-- <suite>...]",
+            "",
+            "Runs black-box end-to-end suites. Start the local Hub + Agent first with:",
+            "  npm run e2e:serve",
+            "(Standalone suites do not require e2e:serve.)",
+            "",
+            "Options:",
+            "  -h, --help      Show this help message",
+            "",
+            "Suites:",
+            suite_lines,
+            "",
+            "Examples:",
+            "  npm run e2e",
+            "  npm run e2e -- basic",
+            "  npm run e2e -- forward tty",
+            "  npm run e2e -- heartbeat",
+            "",
+            "Logs & verdicts:",
+            "  .debug/engine/history.jsonl  Suite verdicts and durations",
+            "  .debug/engine/worker.jsonl   Local Worker Hub logs",
+            "  .debug/engine/agent.jsonl    Local Agent logs"
+        ].join("\n")
+    )
+}
 
 function select_suites(raw_args: string[]): SuiteSpec[] {
     if (raw_args.length === 0) return SUITES
@@ -62,7 +127,13 @@ async function run_suite(file_name: string): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-    const selected = select_suites(process.argv.slice(2))
+    const raw_args = process.argv.slice(2)
+    if (raw_args.includes("-h") || raw_args.includes("--help")) {
+        print_help()
+        return
+    }
+
+    const selected = select_suites(raw_args)
     if (selected.some((suite) => suite.requires_hub)) {
         read_debug_config()
     }
