@@ -134,13 +134,8 @@ export function ShortcutEditorModal({
                 </div>
 
                 <div className="flex justify-end px-2 my-2 shrink-0">
-                    <Button
-                        variant="ghost"
-                        shape="pill"
-                        className="w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
-                        onClick={on_close}
-                    >
-                        <ArrowLeft key="back" className="size-4" />
+                    <Button variant="outline" shape="pill" className="w-16 h-10" onClick={on_close} title="Back">
+                        <ArrowLeft className="size-4.5" />
                     </Button>
                 </div>
             </div>

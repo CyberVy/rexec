@@ -206,9 +206,9 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 my-2 shrink-0">
                     <div />
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         shape="pill"
-                        className="px-4 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                        className="px-5 h-10"
                         onClick={() => {
                             void pty_controller.new_session()
                             on_close()
@@ -222,12 +222,13 @@ export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalP
                         </span>
                     </Button>
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         shape="pill"
-                        className="justify-self-end w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                        className="justify-self-end w-16 h-10"
                         onClick={on_close}
+                        title="Back"
                     >
-                        <ArrowLeft key="back" className="size-4" />
+                        <ArrowLeft className="size-4.5" />
                     </Button>
                 </div>
             </div>

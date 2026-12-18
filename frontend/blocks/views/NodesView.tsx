@@ -377,12 +377,13 @@ export function NodesView() {
 
                     <div className="flex justify-end px-2 my-2 shrink-0">
                         <Button
-                            variant="ghost"
+                            variant="outline"
                             shape="pill"
-                            className="w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                            className="w-16 h-10"
                             onClick={handle_close_add_modal}
+                            title="Back"
                         >
-                            <ArrowLeft key="back" className="size-4" />
+                            <ArrowLeft className="size-4.5" />
                         </Button>
                     </div>
                 </div>

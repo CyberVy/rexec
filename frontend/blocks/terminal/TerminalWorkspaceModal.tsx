@@ -204,9 +204,9 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
                     <div />
                     {pty_state.cwd && pty_state.dir_path && pty_state.dir_path !== pty_state.cwd ? (
                         <Button
-                            variant="ghost"
+                            variant="outline"
                             shape="pill"
-                            className="px-4 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong font-mono text-xs font-medium"
+                            className="px-5 h-10 font-mono text-xs font-medium"
                             onClick={() => void pty_controller.load_directory(pty_state.cwd ?? undefined)}
                         >
                             Reset to Terminal CWD
@@ -215,12 +215,13 @@ export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModa
                         <div />
                     )}
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         shape="pill"
-                        className="justify-self-end w-14 h-9 bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong"
+                        className="justify-self-end w-16 h-10"
                         onClick={on_close}
+                        title="Back"
                     >
-                        <ArrowLeft key="back" className="size-4" />
+                        <ArrowLeft className="size-4.5" />
                     </Button>
                 </div>
             </div>
