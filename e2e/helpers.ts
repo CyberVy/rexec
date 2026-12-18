@@ -4,7 +4,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const script_dir = path.dirname(fileURLToPath(import.meta.url))
-export const repo_root = path.resolve(script_dir, "../../..")
+export const repo_root = path.resolve(script_dir, "..")
 export const DEBUG_DIR = path.join(repo_root, ".debug", "engine")
 export const CONFIG_FILE = path.join(DEBUG_DIR, "config.json")
 export const HISTORY_FILE = path.join(DEBUG_DIR, "history.jsonl")
@@ -34,7 +34,7 @@ export interface TestRecord {
 export function read_debug_config(): DebugConfig {
     if (!fs.existsSync(CONFIG_FILE)) {
         throw new Error(
-            `Debug config not found at ${CONFIG_FILE}.\nMake sure you have started the debug server first:\n  npm run debug:serve`
+            `E2E config not found at ${CONFIG_FILE}.\nMake sure you have started the E2E server first:\n  npm run e2e:serve`
         )
     }
     const content = fs.readFileSync(CONFIG_FILE, "utf-8")

@@ -2,7 +2,6 @@ import { spawn } from "node:child_process"
 import net from "node:net"
 import path from "node:path"
 import { RexecCaller } from "@caller/sdk"
-import { parse_cli_args } from "@caller/cli/args"
 import { run_tty } from "@caller/cli/tty"
 import { CLI_BIN, DEBUG_TOKEN, read_debug_config, record_history, repo_root } from "./helpers"
 
@@ -395,41 +394,7 @@ async function run(): Promise<void> {
             console.log(`✓ default login shell (${listed_command}) and color environment passed`)
         }
 
-        console.log("[test:tty] Checking CLI flag parsing and passthrough...")
-        const parsed_tty_cmd = parse_cli_args(["tty", "--persistent", "--cwd", "sub", "tail", "-f", "-r", "--help"])
-        if (
-            parsed_tty_cmd.subcommand !== "tty" ||
-            parsed_tty_cmd.tty_action !== "run" ||
-            !parsed_tty_cmd.persistent ||
-            parsed_tty_cmd.cwd !== "sub" ||
-            parsed_tty_cmd.force ||
-            parsed_tty_cmd.recursive ||
-            parsed_tty_cmd.help ||
-            parsed_tty_cmd.args.join(" ") !== "tail -f -r --help"
-        ) {
-            throw new Error(`Unexpected parse_cli_args for tty command: ${JSON.stringify(parsed_tty_cmd)}`)
-        }
-        const parsed_tty_help = parse_cli_args(["tty", "--help"])
-        if (!parsed_tty_help.help || parsed_tty_help.subcommand !== "tty") {
-            throw new Error(`Expected tty --help to set help=true: ${JSON.stringify(parsed_tty_help)}`)
-        }
-        const parsed_tty_default = parse_cli_args(["tty", "--persistent"])
-        if (
-            parsed_tty_default.subcommand !== "tty" ||
-            parsed_tty_default.tty_action !== "run" ||
-            parsed_tty_default.args.length !== 0
-        ) {
-            throw new Error(`Unexpected parse_cli_args for default tty: ${JSON.stringify(parsed_tty_default)}`)
-        }
-        const parsed_pull = parse_cli_args(["pull", "remote.txt", "local.txt", "-f"])
-        if (
-            parsed_pull.subcommand !== "pull" ||
-            !parsed_pull.force ||
-            parsed_pull.args.join(" ") !== "remote.txt local.txt"
-        ) {
-            throw new Error(`Unexpected parse_cli_args for pull: ${JSON.stringify(parsed_pull)}`)
-        }
-
+        console.log("[test:tty] Checking CLI flag passthrough...")
         const passthrough_cli = await run_cli(["tty", "echo", "-f", "-r", "--help"], 15000)
         if (passthrough_cli.exit_code !== 0 || !passthrough_cli.stdout.includes("-f -r --help")) {
             throw new Error(

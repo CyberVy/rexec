@@ -4,12 +4,11 @@ import type { AddressInfo, Socket } from "node:net"
 import path from "node:path"
 import { spawn, type ChildProcess } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { WsClient } from "../../../core/transport/ws"
 import { print_verdict, record_history } from "./helpers"
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 const script_dir = path.dirname(fileURLToPath(import.meta.url))
-const repo_root = path.resolve(script_dir, "../../..")
+const repo_root = path.resolve(script_dir, "..")
 const tsx_bin = path.join(repo_root, "node_modules", ".bin", "tsx")
 
 type PeerMode = "silent" | "pong" | "close_hold" | "replaced"
@@ -278,52 +277,8 @@ const CASES: HeartbeatCase[] = [
     }
 ]
 
-async function run_client_idle(): Promise<boolean> {
-    const test_name = "test:ws_client_idle_timeout_reconnects"
-    const started = Date.now()
-    const { peer, port } = await listen_peer("silent")
-    const client = new WsClient({
-        url: `ws://127.0.0.1:${port}/ws`,
-        reconnect: true,
-        reconnect_delay_ms: 50,
-        ping_interval_ms: 100,
-        idle_timeout_ms: 300,
-        connect_timeout_ms: 1000
-    })
-    try {
-        await client.connect()
-        await wait_for(8000, () => client.is_open && peer.connections >= 2 && peer.ended >= 1)
-        const passed = client.is_open && peer.connections >= 2 && peer.ended >= 1
-        const details = `connections=${peer.connections} ended=${peer.ended}`
-        print_verdict(test_name, passed, passed ? details : details)
-        record_history({
-            test_name,
-            command: "WsClient silent",
-            verdict: passed ? "PASS" : "FAIL",
-            exit_code: passed ? 0 : 1,
-            duration_ms: Date.now() - started,
-            error_message: passed ? undefined : details
-        })
-        return passed
-    } catch (err) {
-        print_verdict(test_name, false, (err as Error).message)
-        record_history({
-            test_name,
-            command: "WsClient silent",
-            verdict: "FAIL",
-            exit_code: 1,
-            duration_ms: Date.now() - started,
-            error_message: (err as Error).message
-        })
-        return false
-    } finally {
-        client.close()
-        await peer.close()
-    }
-}
-
 async function main(): Promise<boolean> {
-    let passed = await run_client_idle()
+    let passed = true
     for (const entry of CASES) {
         const ok = await run_case(entry.name, entry.mode, entry.env, entry.pass, entry.hold_ms ?? 0)
         passed = passed && ok

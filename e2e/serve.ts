@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 
 const script_dir = path.dirname(fileURLToPath(import.meta.url))
-const repo_root = path.resolve(script_dir, "../..")
+const repo_root = path.resolve(script_dir, "..")
 
 const DEBUG_DIR = path.join(repo_root, ".debug", "engine")
 const CONFIG_FILE = path.join(DEBUG_DIR, "config.json")
@@ -67,7 +67,7 @@ async function run(): Promise<void> {
 
     const dist_installer = path.join(repo_root, "dist", "install", "caller")
     if (!fs.existsSync(AGENT_BUNDLE) || !fs.existsSync(CLI_BUNDLE) || !fs.existsSync(dist_installer)) {
-        console.log("[debug:serve] Building bundles and installers first...")
+        console.log("[e2e:serve] Building bundles and installers first...")
         const build_proc = spawn("npm", ["run", "build"], { cwd: repo_root, stdio: "inherit" })
         await new Promise<void>((resolve, reject) => {
             build_proc.on("close", (code) => {
@@ -91,7 +91,7 @@ async function run(): Promise<void> {
         )
     }
 
-    console.log(`[debug:serve] Starting Cloudflare Worker Hub on http://${options.ip}:${options.port}...`)
+    console.log(`[e2e:serve] Starting Cloudflare Worker Hub on http://${options.ip}:${options.port}...`)
 
     const wrangler_env = {
         ...process.env,
@@ -122,7 +122,7 @@ async function run(): Promise<void> {
         throw new Error(`Worker failed to become ready at ${hub_http_url} within 15s`)
     }
 
-    console.log(`[debug:serve] Hub is ready at ${hub_http_url}! Starting local Agent...`)
+    console.log(`[e2e:serve] Hub is ready at ${hub_http_url}! Starting local Agent...`)
 
     const agent_child = spawn(
         "node",
@@ -153,15 +153,15 @@ async function run(): Promise<void> {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(config_payload, null, 2) + "\n")
 
     console.log(`\n======================================================`)
-    console.log(`[rexec debug channel ready]`)
+    console.log(`[rexec e2e ready]`)
     console.log(`   Hub URL   : ${hub_http_url}`)
     console.log(`   Token     : ${DEBUG_TOKEN}`)
     console.log(`   Config    : ${CONFIG_FILE}`)
-    console.log(`   Run Tests : npm run debug:test`)
+    console.log(`   Run Tests : npm run e2e`)
     console.log(`======================================================\n`)
 
     const cleanup = () => {
-        console.log("\n[debug:serve] Stopping worker and agent...")
+        console.log("\n[e2e:serve] Stopping worker and agent...")
         fs.rmSync(CONFIG_FILE, { force: true })
         try {
             agent_child.kill("SIGTERM")
@@ -194,6 +194,6 @@ function pipe_logs(child: ChildProcess, prefix: string, log_writer: (stream: str
 }
 
 run().catch((err) => {
-    console.error("[debug:serve error]", err)
+    console.error("[e2e:serve error]", err)
     process.exit(1)
 })

@@ -49,11 +49,10 @@
     - `Cargo.toml`: Rust package manifest.
     - `capabilities/`: Tauri capability allowlists.
     - `tauri.conf.json`, `tauri.ios.conf.json`: Platform configs.
-- `cli/`: Local developer tools and debug channel.
-    - `debug/`:
-        - Remote engine black-box end-to-end debugging harness and automated test matrix (`serve.ts`, `tests/`).
-        - Frontend debug bridge (`plugin.ts`, `host/`, `browser/`, `shared/`) for host-to-browser agent communication and UI debugging.
+- `cli/`: Local developer tools.
+    - `debug/`: Frontend debug bridge (`plugin.ts`, `host/`, `browser/`, `shared/`) for host-to-browser agent communication and UI debugging.
     - `plan/`: Heavy-task plan CLI (`npm run plan -- <cmd>`) managing `.agent/plans/<name>/plan.json` state machines, recursive task splitting, conflict detection, and verification gates.
+- `e2e/`: Self-contained end-to-end verification harness (`serve.ts`, `run.ts`, `helpers.ts`) and black-box scenario suites. Sole permanent test directory in the repository (no white-box unit tests; temporary repro scripts belong in `.debug/scripts/`).
 - `extensions/`: Editor integrations.
     - `vscode/`: Visual Studio Code extension for Agent status, port forwarding, and terminal.
 - `dist/`: Standalone build distribution outputs and binary entries (`rexec`, `rexec-agent`, frontend assets).
@@ -250,30 +249,45 @@ Tasks that are too large to finish reliably in one pass must be split and tracke
 
 ## AI Debugging & Autonomous Troubleshooting
 
-### 1. Engine & Protocol Troubleshooting (Local Black-Box Debug Harness)
+### Verification & Debugging Model (Debug vs. Repro-Script vs. E2E)
 
-When implementing features, refactoring, or fixing bugs in `rexec` engine/core:
+Keep runtime debugging, temporary bug reproduction, and permanent tests strictly separated so verification stays high-signal without blocking refactoring or polluting context:
 
-- Start the local black-box debug server: `npm run debug:serve` (launches local Hub and Agent against `.debug/engine/`).
-- Run automated scenario tests: `npm run debug:test` (or specific suites `npm run debug:test:basic`, etc.).
-- Inspect `.debug/engine/history.jsonl` for test verdicts and duration.
-- Inspect `.debug/engine/worker.jsonl` and `.debug/engine/agent.jsonl` for server and agent execution logs.
-- Never require manual deployment to Cloudflare or external Colab runs for reproducible bugs.
+- **Debug Harness & Logs (`.debug/`, git-ignored)**: Live runtime observability and interactive inspection (structured JSONL logs, local dev/debug servers, debug bridges). Used to diagnose live behavior locally without relying on remote or manual deployments.
+- **Repro-Script (`.debug/scripts/`, git-ignored)**: Disposable, incrementally grown reproduction and assertion scripts created for active bug fixes. Lives only for the duration of the debugging loop and is deleted once the fix is verified — never committed as permanent test code.
+- **Permanent Tests (`e2e/`, tracked)**: The **sole** permanent test directory in the repository. Contains only black-box end-to-end suites guarding durable external behavioral contracts (CLI, HTTP/WS APIs, public SDKs, or user-visible flows). Do **not** add white-box unit tests or internal-module mocks: internal implementations evolve frequently through refactoring, and implementation-coupled tests drag down velocity and pollute agent context.
+- **Promotion Rule**: Treat tests as a maintenance liability, not an unbounded asset. Only promote a check from `.debug/scripts/` into `e2e/` when it verifies a high-value external contract worth regressing permanently, and only after explicit developer confirmation.
 
-### 2. Frontend & GUI Debugging (Frontend Debug Bridge)
+### Local E2E Verification
 
-When running the development server via `npm run dev`, a debug bridge is automatically mounted via [plugin.ts](cli/debug/plugin.ts) that allows direct, silent bidirectional communication with the browser/Tauri webview context. Before starting the dev server, check if the dev server is already running to avoid duplicate/repeated runs.
+- Verify features, refactors, and bug fixes locally against the repository's self-contained E2E harness (see [e2e/README.md](e2e/README.md) for harness commands, suites, and log paths).
+- Start the local E2E runtime when required (`npm run e2e:serve`) and run suites via `npm run e2e` (or targeted suites via `npm run e2e -- <suite>`).
+- When a suite fails, inspect the structured execution logs and history under `.debug/` to trace the root cause before editing source code.
+
+### Iterative Repro-Script Debugging Loop
+
+For non-trivial stateful, timing-sensitive, interactive, or multi-round bugs, do NOT repeatedly run disposable inline snippets. Instead, maintain a persistent, incrementally growing reproduction script under `.debug/scripts/` (git-ignored) and iterate in a tight red-green loop:
+
+- **Persist & Reuse the Harness**: Save the reproduction and assertion script to `.debug/scripts/<topic>.ts` (runnable via `npx tsx .debug/scripts/<topic>.ts`, invoking local CLIs, APIs, or debug bridges as applicable) so every run produces concise pass/fail output without polluting context with repeated inline code.
+- **Probe-Driven Capture**: When an edge case is not caught by the current script, inject temporary diagnostic probes to record exact state transitions, timing, or event sequences while reproducing it once.
+- **Codify & Verify Red First**: Append the newly captured trigger conditions and assertions into the same `.debug/scripts/<topic>.ts` file (preserving all prior cases to prevent regressions), and run it to confirm it reproduces the failure before editing production code.
+- **Autonomous Fix Loop**: Iterate on the root-cause fix against the accumulated repro script until every case passes reliably. Repeat the probe -> codify -> fix cycle for any remaining edge cases.
+- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and delete the temporary script in `.debug/scripts/` (or ask the developer before promoting durable external-contract checks into [e2e/](e2e)).
+
+### Frontend Debug Bridge
+
+When running the frontend development server via `npm run dev`, a debug bridge is automatically mounted via [plugin.ts](cli/debug/plugin.ts) that allows direct, silent bidirectional communication with the browser/WebView context. Before starting the dev server, check if it is already running to avoid duplicate instances.
 
 - **Frontend Logs**: Read [logs.jsonl](.debug/frontend/logs.jsonl) (in JSON Lines format) to inspect console output and errors in real-time.
-- **Execute Commands**: Synchronously execute JavaScript code in the browser/Tauri webview context using [eval.ts](cli/debug/host/eval.ts):
+- **Execute Commands**: Synchronously execute JavaScript code in the browser/WebView context using [eval.ts](cli/debug/host/eval.ts):
     ```bash
     npm run debug:eval -- "document.title"
     ```
-    This will print the response directly to stdout, for example:
+    This prints the response directly to stdout, for example:
     ```json
     {
         "success": true,
-        "result": "rexec"
+        "result": "App Title"
     }
     ```
 - **UI Inspection & Interaction CLI**: Inspect visible interactive elements and dispatch touch/mouse interactions without writing inline DOM queries using [ui.ts](cli/debug/host/ui.ts):
@@ -282,13 +296,4 @@ When running the development server via `npm run dev`, a debug bridge is automat
     npm run debug:ui -- tap "<target>"
     ```
 - **Execution History**: The history of executed commands and their results is stored in [history.jsonl](.debug/frontend/history.jsonl).
-
-### Iterative Repro-Script Debugging Loop
-
-For non-trivial stateful, timing-sensitive, interactive, or multi-round bugs, do NOT repeatedly write disposable inline `debug:eval` snippets. Instead, maintain a persistent, incrementally growing reproduction script under `.debug/scripts/` (git-ignored) and iterate in a tight red-green loop:
-
-- **Persist & Reuse the Harness**: Save the reproduction and assertion script to `.debug/scripts/<topic>.ts` (runnable via `npx tsx .debug/scripts/<topic>.ts`, reusing [bridge_client.ts](cli/debug/host/bridge_client.ts) or `debug:ui` as needed) so every run produces concise pass/fail output without polluting context with repeated inline code.
-- **Probe-Driven Capture**: When the user hits an edge case that the current script does not catch, inject temporary diagnostic probes to record the exact state transitions, timing, or event sequence while the user reproduces it once.
-- **Codify & Verify Red First**: Append the newly captured trigger conditions and assertions into the same `.debug/scripts/<topic>.ts` file (preserving all prior cases to prevent regressions), and run it to confirm it reproduces the failure before editing production code.
-- **Autonomous Fix Loop**: Iterate on the root-cause fix against the accumulated repro script until every case passes reliably. Repeat the probe -> codify -> fix cycle for any remaining edge cases.
-- **Cleanup & Promotion**: Before finishing, remove all temporary diagnostic probes from source files, re-run the full repro script and `npm run check`, and clean up the temporary script in `.debug/scripts/` (or ask the developer before promoting high-value checks into permanent tests).
+- **Repro-Script Integration**: For stateful or interactive UI bugs, follow the Iterative Repro-Script Debugging Loop above and reuse [bridge_client.ts](cli/debug/host/bridge_client.ts) or `debug:ui` inside `.debug/scripts/<topic>.ts`.

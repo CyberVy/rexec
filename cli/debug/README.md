@@ -2,7 +2,7 @@
 
 To facilitate bidirectional communication and UI inspection/interaction between the **Host Sandbox (Node CLI / AI Agent)** and the **Browser Context (Webview)** during development, this project provides a zero-intrusion **Debug Bridge** and framework-agnostic **UI Debug CLI**.
 
-For the `rexec` Worker Hub + Agent black-box debug harness (`npm run debug:serve`, `npm run debug:test`), see [debug_guide.md](debug_guide.md).
+For the `rexec` Worker Hub + Agent end-to-end verification harness (`npm run e2e:serve`, `npm run e2e`), see [e2e/README.md](../../e2e/README.md).
 
 ---
 
