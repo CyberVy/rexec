@@ -69,8 +69,7 @@ final class ExternalOpenUIDelegate: NSObject, WKUIDelegate {
             return nil
         }
 
-        // Share the same cookie/process context as the main WKWebView.
-        configuration.processPool = webView.configuration.processPool
+        // Share the same cookie/storage context as the main WKWebView.
         configuration.websiteDataStore = webView.configuration.websiteDataStore
 
         if #available(iOS 14.0, *) {
