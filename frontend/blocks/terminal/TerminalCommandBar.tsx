@@ -104,6 +104,7 @@ export function TerminalCommandBar() {
                               ? "Zero-latency input (connecting)..."
                               : "Zero-latency input (draft)..."
                     }
+                    autoComplete="off"
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}

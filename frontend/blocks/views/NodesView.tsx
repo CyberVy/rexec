@@ -1,49 +1,86 @@
 "use client"
 
-import { X, ArrowLeft, Plus, RefreshCw, Trash2 } from "lucide-react"
+import {
+    X,
+    ArrowLeft,
+    Plus,
+    RefreshCw,
+    Trash2,
+    Pencil,
+    Power,
+    Activity,
+    Globe,
+    KeyRound,
+    Eye,
+    EyeOff,
+    Check,
+    Tag,
+    Wifi
+} from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, view_switcher_controller } from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
 import { ViewTopBar } from "../ViewTopBar"
+
 export function NodesView() {
     const session = useController(session_controller, {
         events: ["change", "status_change"]
     })
 
-    const [is_add_modal_open, set_is_add_modal_open] = useState(false)
-    const [new_name, set_new_name] = useState("")
-    const [new_hub, set_new_hub] = useState("")
-    const [new_token, set_new_token] = useState("")
+    const [is_sheet_open, set_is_sheet_open] = useState(false)
+    const [editing_agent_id, set_editing_agent_id] = useState<string | null>(null)
+    const [form_name, set_form_name] = useState("")
+    const [form_hub, set_form_hub] = useState("")
+    const [form_token, set_form_token] = useState("")
     const [show_tokens, set_show_tokens] = useState<Record<string, boolean>>({})
 
-    const handle_open_add_modal = useCallback(() => {
+    const handle_open_add_sheet = useCallback(() => {
         view_switcher_controller.hide_toolbar()
-        set_is_add_modal_open(true)
+        set_editing_agent_id(null)
+        set_form_name("")
+        set_form_hub("")
+        set_form_token("")
+        set_is_sheet_open(true)
     }, [])
 
-    const handle_close_add_modal = useCallback(() => {
+    const handle_open_edit_sheet = (agent_id: string) => {
+        const agent = session.agents[agent_id]
+        if (!agent) return
+        view_switcher_controller.hide_toolbar()
+        set_editing_agent_id(agent_id)
+        set_form_name(agent.name)
+        set_form_hub(agent.hub_url)
+        set_form_token(agent.token)
+        set_is_sheet_open(true)
+    }
+
+    const handle_close_sheet = useCallback(() => {
         view_switcher_controller.show_toolbar()
-        set_is_add_modal_open(false)
+        set_is_sheet_open(false)
     }, [])
 
     const online_count = Object.values(session.agents).filter((a) => a.is_online).length
     const total_count = session.agent_ids.length
 
-    const handle_add_node = (e: React.FormEvent) => {
+    const handle_submit = (e: React.FormEvent) => {
         e.preventDefault()
-        if (!new_hub.trim()) return
+        if (!form_hub.trim()) return
 
-        session_controller.add_agent({
-            name: new_name.trim() || undefined,
-            hub_url: new_hub.trim(),
-            token: new_token.trim()
-        })
-
-        set_new_name("")
-        set_new_hub("")
-        set_new_token("")
-        handle_close_add_modal()
+        if (editing_agent_id) {
+            session_controller.update_agent(editing_agent_id, {
+                name: form_name.trim() || session.agents[editing_agent_id]?.name,
+                hub_url: form_hub,
+                token: form_token
+            })
+        } else {
+            session_controller.add_agent({
+                name: form_name.trim() || undefined,
+                hub_url: form_hub,
+                token: form_token
+            })
+        }
+        handle_close_sheet()
     }
 
     const toggle_show_token = (id: string) => {
@@ -54,8 +91,9 @@ export function NodesView() {
         <div className="flex flex-col px-4 pt-3 pb-24 gap-2 min-h-0">
             <ViewTopBar active_view="nodes">
                 <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
-                    <Badge tone="subtle" shape="pill" mono className="bg-background/60 px-2 text-[11px] shrink-0">
-                        {online_count} / {total_count} Online
+                    <Badge tone="subtle" shape="pill" mono className="bg-background/60 px-2 gap-1 text-[11px] shrink-0">
+                        <Wifi className="size-3" />
+                        {online_count}/{total_count}
                     </Badge>
                 </div>
 
@@ -65,8 +103,8 @@ export function NodesView() {
                         shape="none"
                         onClick={() => session_controller.refresh_all_agents()}
                         disabled={session.is_checking || session.agent_ids.length === 0}
-                        title="Refresh all nodes status"
-                        aria-label="Refresh all nodes status"
+                        title="Refresh all"
+                        aria-label="Refresh all"
                         className="size-7 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
                     >
                         <RefreshCw className={`size-3.5 ${session.is_checking ? "animate-spin" : ""}`} />
@@ -75,40 +113,32 @@ export function NodesView() {
                     <Button
                         variant="primary"
                         shape="none"
-                        onClick={handle_open_add_modal}
-                        className="h-7 px-2 rounded-md font-mono shrink-0"
+                        onClick={handle_open_add_sheet}
+                        title="Add node"
+                        aria-label="Add node"
+                        className="size-7 rounded-md shrink-0"
                     >
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                            <Plus className="size-3.5 shrink-0" />
-                            <Text variant="footnote" weight="medium" tone="inherit" mono>
-                                Add
-                            </Text>
-                        </span>
+                        <Plus className="size-3.5" />
                     </Button>
                 </div>
             </ViewTopBar>
 
-            {/* Nodes Grid */}
             <div className="flex-1 min-h-0">
                 {session.agent_ids.length === 0 ? (
                     <EmptyState
-                        title="No Node Agents configured"
-                        description="Add a node agent to connect to a remote server or execution hub."
+                        title="No nodes"
                         className="min-h-48 font-mono"
                         action={
                             <Button
                                 variant="primary"
                                 size="sm"
                                 shape="none"
-                                onClick={handle_open_add_modal}
-                                className="rounded-lg font-mono"
+                                onClick={handle_open_add_sheet}
+                                title="Add node"
+                                aria-label="Add node"
+                                className="rounded-lg"
                             >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Plus className="size-3.5" />
-                                    <Text variant="caption" weight="medium" tone="inherit" mono>
-                                        Add Node
-                                    </Text>
-                                </span>
+                                <Plus className="size-3.5" />
                             </Button>
                         }
                     />
@@ -119,17 +149,36 @@ export function NodesView() {
                             if (!agent) return null
                             const is_active = agent_id === session.active_agent_id
                             const is_revealed = !!show_tokens[agent_id]
+                            const has_partial_channels =
+                                !!agent.channels &&
+                                (agent.channels.pty ||
+                                    agent.channels.exec ||
+                                    agent.channels.file ||
+                                    agent.channels.forward)
+                            const status_label = agent.is_online
+                                ? "Online"
+                                : has_partial_channels
+                                  ? "Partial"
+                                  : "Offline"
 
                             return (
                                 <div
                                     key={agent_id}
-                                    className={`p-3.5 rounded-2xl transition flex flex-col gap-2.5 ${
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => handle_open_edit_sheet(agent_id)}
+                                    onKeyDown={(e) => {
+                                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                                            e.preventDefault()
+                                            handle_open_edit_sheet(agent_id)
+                                        }
+                                    }}
+                                    className={`p-3.5 rounded-2xl transition flex flex-col gap-2.5 cursor-pointer ${
                                         is_active
                                             ? "bg-ui-fill-subtle ring-1 ring-inset ring-ui-border-hover"
                                             : "bg-ui-fill-subtle hover:bg-ui-fill-hover/60"
                                     }`}
                                 >
-                                    {/* Card Top: Status & Name */}
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span
@@ -144,9 +193,10 @@ export function NodesView() {
                                                 <Badge
                                                     tone="custom"
                                                     mono
-                                                    className="bg-foreground/10 font-bold text-foreground"
+                                                    title="Active"
+                                                    className="bg-foreground/10 text-foreground"
                                                 >
-                                                    ACTIVE
+                                                    <Check className="size-3" />
                                                 </Badge>
                                             )}
                                             {agent.node_id && (
@@ -167,50 +217,46 @@ export function NodesView() {
                                                 </Text>
                                             )}
                                             <Text variant="caption" tone="secondary" mono>
-                                                {agent.is_online
-                                                    ? "Online"
-                                                    : agent.channels &&
-                                                        (agent.channels.pty ||
-                                                            agent.channels.exec ||
-                                                            agent.channels.file ||
-                                                            agent.channels.forward)
-                                                      ? "Partial"
-                                                      : "Offline"}
+                                                {status_label}
                                             </Text>
                                         </div>
                                     </div>
 
-                                    {/* Card Details: Hub URL & Token */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-background/60 p-2.5 rounded-xl">
                                         <div className="min-w-0 flex items-center gap-1.5">
-                                            <Text variant="caption" tone="secondary" mono className="shrink-0">
-                                                Hub:
-                                            </Text>
+                                            <Globe className="size-3.5 shrink-0 text-ui-label-tertiary" />
                                             <Text variant="caption" mono truncate title={agent.hub_url}>
-                                                {agent.hub_url || "(none)"}
+                                                {agent.hub_url || "-"}
                                             </Text>
                                         </div>
 
                                         <div className="min-w-0 flex items-center justify-between gap-1">
                                             <div className="min-w-0 flex items-center gap-1.5">
-                                                <Text variant="caption" tone="secondary" mono className="shrink-0">
-                                                    Token:
-                                                </Text>
+                                                <KeyRound className="size-3.5 shrink-0 text-ui-label-tertiary" />
                                                 <Text variant="caption" mono truncate>
                                                     {is_revealed
                                                         ? agent.token
                                                         : agent.token
                                                           ? `${agent.token.slice(0, 4)}••••••••`
-                                                          : "(none)"}
+                                                          : "-"}
                                                 </Text>
                                             </div>
                                             {agent.token && (
                                                 <Button
                                                     variant="unstyled"
-                                                    onClick={() => toggle_show_token(agent_id)}
-                                                    className="text-[10px] text-ui-label-secondary hover:text-ui-label-strong underline shrink-0"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation()
+                                                        toggle_show_token(agent_id)
+                                                    }}
+                                                    title={is_revealed ? "Hide token" : "Show token"}
+                                                    aria-label={is_revealed ? "Hide token" : "Show token"}
+                                                    className="size-6 text-ui-label-secondary hover:text-ui-label-strong shrink-0"
                                                 >
-                                                    {is_revealed ? "hide" : "show"}
+                                                    {is_revealed ? (
+                                                        <EyeOff className="size-3.5" />
+                                                    ) : (
+                                                        <Eye className="size-3.5" />
+                                                    )}
                                                 </Button>
                                             )}
                                         </div>
@@ -232,9 +278,7 @@ export function NodesView() {
                                                         }
                                                     >
                                                         <span
-                                                            className={`size-1.5 rounded-full ${
-                                                                active ? "bg-ui-success" : "bg-foreground/25"
-                                                            }`}
+                                                            className={`size-1.5 rounded-full ${active ? "bg-ui-success" : "bg-foreground/25"}`}
                                                         />
                                                         {channel}
                                                     </Badge>
@@ -243,36 +287,49 @@ export function NodesView() {
                                         </div>
                                     )}
 
-                                    {/* Card Actions */}
-                                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                                        <div className="flex items-center gap-1.5">
-                                            {!is_active ? (
+                                    <div
+                                        className="flex items-center justify-between gap-2 pt-0.5"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <div className="flex items-center gap-1">
+                                            {!is_active && (
                                                 <Button
                                                     variant="ghost"
-                                                    size="xs"
                                                     shape="none"
                                                     onClick={() => session_controller.select_agent(agent_id)}
-                                                    className="rounded-lg bg-background/80 hover:bg-background text-ui-label-strong font-mono"
+                                                    title="Activate"
+                                                    aria-label="Activate"
+                                                    className="size-7 rounded-lg bg-background/80 hover:bg-background text-ui-label-strong"
                                                 >
-                                                    Activate
+                                                    <Power className="size-3.5" />
                                                 </Button>
-                                            ) : (
-                                                <Text variant="caption" tone="secondary" mono className="italic pl-1">
-                                                    Current active target
-                                                </Text>
                                             )}
 
                                             <Button
                                                 variant="ghost"
-                                                size="xs"
                                                 shape="none"
                                                 onClick={() => {
                                                     if (agent.is_checking) return
                                                     session_controller.refresh_agent_status(agent_id)
                                                 }}
-                                                className="rounded-lg font-mono"
+                                                title="Check"
+                                                aria-label="Check"
+                                                className="size-7 rounded-lg"
                                             >
-                                                Check
+                                                <Activity
+                                                    className={`size-3.5 ${agent.is_checking ? "animate-pulse" : ""}`}
+                                                />
+                                            </Button>
+
+                                            <Button
+                                                variant="ghost"
+                                                shape="none"
+                                                onClick={() => handle_open_edit_sheet(agent_id)}
+                                                title="Edit"
+                                                aria-label="Edit"
+                                                className="size-7 rounded-lg"
+                                            >
+                                                <Pencil className="size-3.5" />
                                             </Button>
                                         </div>
 
@@ -280,7 +337,8 @@ export function NodesView() {
                                             variant="ghost"
                                             shape="none"
                                             onClick={() => session_controller.remove_agent(agent_id)}
-                                            title="Delete node agent"
+                                            title="Delete"
+                                            aria-label="Delete"
                                             className="size-7 rounded-lg text-ui-label-tertiary hover:text-ui-destructive hover:bg-ui-destructive-subtle"
                                         >
                                             <Trash2 className="size-3.5" />
@@ -293,20 +351,20 @@ export function NodesView() {
                 )}
             </div>
 
-            {/* Add Node Fullscreen Modal */}
-            <FullscreenSheet open={is_add_modal_open} on_close={handle_close_add_modal} duration={250} safe_inset>
+            <FullscreenSheet open={is_sheet_open} on_close={handle_close_sheet} duration={250} safe_inset>
                 <div className="flex flex-col w-full h-full">
                     <div className="w-full max-w-xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-separator shrink-0">
                         <Text variant="headline" mono>
-                            Add Node Agent
+                            {editing_agent_id ? "Edit Node" : "Add Node"}
                         </Text>
                         <Button
                             variant="ghost"
                             size="icon"
                             shape="none"
-                            onClick={handle_close_add_modal}
+                            onClick={handle_close_sheet}
                             className="rounded-lg"
                             title="Close"
+                            aria-label="Close"
                         >
                             <X className="size-5" />
                         </Button>
@@ -314,62 +372,47 @@ export function NodesView() {
 
                     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
                         <form
-                            onSubmit={handle_add_node}
+                            onSubmit={handle_submit}
                             className="w-full max-w-xl mx-auto px-2 sm:px-4 py-4 flex flex-col gap-4"
                         >
-                            <div className="flex flex-col gap-1.5">
-                                <Text as="label" variant="caption" tone="secondary" mono>
-                                    Name (optional)
-                                </Text>
-                                <TextField
-                                    value={new_name}
-                                    on_change={set_new_name}
-                                    placeholder="e.g. Colab GPU, AWS Node"
-                                    bordered={false}
-                                    input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-ui-fill-subtle"
-                                />
-                            </div>
+                            <TextField
+                                value={form_name}
+                                on_change={set_form_name}
+                                placeholder="Name"
+                                icon={<Tag className="size-4" />}
+                                bordered={false}
+                                input_text_class_name="text-sm font-mono text-foreground"
+                                className="bg-ui-fill-subtle"
+                            />
 
-                            <div className="flex flex-col gap-1.5">
-                                <Text as="label" variant="caption" tone="secondary" mono>
-                                    Hub URL
-                                </Text>
-                                <TextField
-                                    value={new_hub}
-                                    on_change={set_new_hub}
-                                    placeholder="e.g. https://hub.example.com"
-                                    bordered={false}
-                                    input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-ui-fill-subtle"
-                                />
-                            </div>
+                            <TextField
+                                value={form_hub}
+                                on_change={set_form_hub}
+                                placeholder="Hub URL"
+                                icon={<Globe className="size-4" />}
+                                bordered={false}
+                                input_text_class_name="text-sm font-mono text-foreground"
+                                className="bg-ui-fill-subtle"
+                            />
 
-                            <div className="flex flex-col gap-1.5">
-                                <Text as="label" variant="caption" tone="secondary" mono>
-                                    Session Token
-                                </Text>
-                                <TextField
-                                    value={new_token}
-                                    on_change={set_new_token}
-                                    placeholder="Session token (optional)"
-                                    bordered={false}
-                                    input_text_class_name="text-sm font-mono text-foreground"
-                                    className="bg-ui-fill-subtle"
-                                />
-                            </div>
+                            <TextField
+                                value={form_token}
+                                on_change={set_form_token}
+                                placeholder="Token"
+                                icon={<KeyRound className="size-4" />}
+                                bordered={false}
+                                input_text_class_name="text-sm font-mono text-foreground"
+                                className="bg-ui-fill-subtle"
+                            />
 
                             <div className="flex items-center justify-end gap-3 pt-2">
-                                <Button
-                                    variant="ghost"
-                                    size="md"
-                                    onClick={handle_close_add_modal}
-                                    className="font-mono"
-                                >
+                                <Button variant="ghost" size="md" onClick={handle_close_sheet} className="font-mono">
+                                    <X className="size-4" />
                                     Cancel
                                 </Button>
                                 <Button type="submit" variant="primary" size="md" className="px-5 font-mono">
-                                    Save & Connect
+                                    <Check className="size-4" />
+                                    Save
                                 </Button>
                             </div>
                         </form>
@@ -380,8 +423,9 @@ export function NodesView() {
                             variant="outline"
                             shape="pill"
                             className="w-16 h-10"
-                            onClick={handle_close_add_modal}
+                            onClick={handle_close_sheet}
                             title="Back"
+                            aria-label="Back"
                         >
                             <ArrowLeft className="size-4.5" />
                         </Button>
