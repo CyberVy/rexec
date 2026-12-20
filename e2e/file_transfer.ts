@@ -153,18 +153,27 @@ async function run_file_transfer_tests(): Promise<boolean> {
         all_passed = false
     }
 
-    // 6. Double Dash Escape Test
-    const test_6 = "test:double_dash_escape"
+    // 6. Double Dash Escape inside 'exec' & Reject Unknown Top-Level Command
+    const test_6 = "test:exec_double_dash_and_unknown_subcommand"
     try {
-        const res = await run_rexec_cli(["--", "echo", "escaped_arg_1"])
-        const passed = res.exit_code === 0 && res.stdout.includes("escaped_arg_1")
-        print_verdict(test_6, passed, `exit_code: ${res.exit_code}, stdout: ${res.stdout.trim()}`)
+        const res = await run_rexec_cli(["exec", "--", "echo", "-d", "escaped_arg_1"])
+        const bad = await run_rexec_cli(["echo", "should_fail_without_exec"])
+        const passed =
+            res.exit_code === 0 &&
+            res.stdout.includes("-d escaped_arg_1") &&
+            bad.exit_code === 1 &&
+            bad.stderr.includes("Unknown command")
+        print_verdict(
+            test_6,
+            passed,
+            `exec_code=${res.exit_code}, exec_out=${JSON.stringify(res.stdout.trim())}, bad_code=${bad.exit_code}, bad_err=${JSON.stringify(bad.stderr.trim())}`
+        )
         record_history({
             test_name: test_6,
-            command: "rexec -- echo escaped_arg_1",
+            command: "rexec exec -- echo -d escaped_arg_1",
             verdict: passed ? "PASS" : "FAIL",
-            exit_code: res.exit_code,
-            duration_ms: res.duration_ms
+            exit_code: passed ? 0 : 1,
+            duration_ms: res.duration_ms + bad.duration_ms
         })
         if (!passed) all_passed = false
     } catch (err) {

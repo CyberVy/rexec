@@ -4,6 +4,7 @@ import {
     AGENT_REPLACED_REASON,
     HUB_ROUTES,
     type AgentChannelName,
+    type AgentTaskMessage,
     type AgentToHubMessage,
     type HubChannelHealth,
     type HubHealthResponse,
@@ -79,6 +80,41 @@ export class RexecHub extends DurableObject {
                 return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
             }
             return this.tasks.handle_kill_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.TASK_LIST.path) {
+            if (request.method !== HUB_ROUTES.TASK_LIST.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_task_list_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.TASK_STATUS.path) {
+            if (request.method !== HUB_ROUTES.TASK_STATUS.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_task_status_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.TASK_LOGS.path) {
+            if (request.method !== HUB_ROUTES.TASK_LOGS.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_task_logs_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.TASK_WAIT.path) {
+            if (request.method !== HUB_ROUTES.TASK_WAIT.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_task_wait_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.TASK_KILL.path) {
+            if (request.method !== HUB_ROUTES.TASK_KILL.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_task_kill_request(request, url)
         }
 
         if (url.pathname === HUB_ROUTES.FILE_PULL.path) {
@@ -277,8 +313,8 @@ export class RexecHub extends DurableObject {
         if (msg.type === "register") {
             if (msg.hostname) group.hostname = msg.hostname
             if (msg.node_id) group.node_id = msg.node_id
-        } else if (channel === "exec" && (msg.type === "task:chunk" || msg.type === "task:exit")) {
-            this.tasks.on_agent_message(group.token, msg)
+        } else if (channel === "exec" && msg.type.startsWith("task:")) {
+            this.tasks.on_agent_message(group.token, msg as AgentTaskMessage)
         } else if (
             channel === "file" &&
             (msg.type === "file:pull_meta" ||

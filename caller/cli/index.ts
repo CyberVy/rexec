@@ -5,6 +5,7 @@ import { RexecCaller } from "../sdk"
 import { create_node_sink, create_node_source } from "@adapters/node"
 import { parse_cli_args, print_usage, type ParsedCli } from "./args"
 import { run_port_forward } from "./forward"
+import { kill_cli_task, list_cli_tasks, run_task_logs, run_task_wait, show_task_status } from "./task"
 import { list_tty_sessions, resolve_tty_session, run_tty } from "./tty"
 import { format_bytes, render_progress } from "./ui"
 
@@ -149,18 +150,29 @@ async function handle_push(
     }
 }
 
-async function handle_exec(
-    caller: RexecCaller,
-    command_parts: string[],
-    cwd?: string,
-    timeout_ms = 300000
-): Promise<void> {
-    const cmd = command_parts.join(" ").trim()
+async function handle_exec(caller: RexecCaller, parsed: ParsedCli): Promise<void> {
+    const cmd = parsed.args.join(" ").trim()
     if (!cmd) {
-        console.error("Error: No command provided to execute.")
+        console.error("Error: No command provided to execute. Usage: rexec exec [options] <command...>")
         process.exit(1)
     }
 
+    if (parsed.detach) {
+        try {
+            const task = await caller.start_task({
+                cmd,
+                cwd: parsed.cwd,
+                timeout_ms: parsed.timeout_ms
+            })
+            console.log(task.task_id)
+        } catch (err) {
+            console.error(`[rexec exec error] ${(err as Error).message}`)
+            process.exit(1)
+        }
+        return
+    }
+
+    const timeout_ms = parsed.timeout_ms ?? 300000
     const abort_controller = new AbortController()
     let is_interrupted = false
 
@@ -187,7 +199,7 @@ async function handle_exec(
 
     try {
         const exit_code = await caller.exec(
-            { cmd, cwd, timeout_ms, signal: abort_controller.signal },
+            { cmd, cwd: parsed.cwd, timeout_ms, signal: abort_controller.signal },
             (stream, data) => {
                 if (is_interrupted) return
                 if (stream === "stdout") process.stdout.write(data)
@@ -211,94 +223,50 @@ async function handle_exec(
     }
 }
 
-async function main(): Promise<void> {
-    const raw_args = process.argv.slice(2)
-    if (raw_args.length === 0) {
-        print_usage()
-        process.exit(0)
-    }
-
-    const parsed = parse_cli_args(raw_args)
-    if (parsed.help) {
-        print_usage()
-        process.exit(0)
-    }
-
-    if (!parsed.hub_url) {
-        console.error("Error: Missing Hub URL. Provide --hub <url> or set REXEC_HUB env var.")
+async function handle_task(caller: RexecCaller, parsed: ParsedCli): Promise<void> {
+    try {
+        if (!parsed.task_action) {
+            throw new Error("Missing task action. Usage: rexec task <list|status|logs|wait|kill> ...")
+        }
+        if (parsed.task_action !== "logs" && (parsed.follow || parsed.tail !== undefined)) {
+            throw new Error("-f/--follow and --tail only apply to 'rexec task logs'")
+        }
+        if (parsed.task_action === "list") {
+            if (parsed.args.length > 0) throw new Error("Usage: rexec task list")
+            await list_cli_tasks(caller)
+            return
+        }
+        if (parsed.task_action === "status") {
+            await show_task_status(caller, require_single_arg("rexec task status <task_id>", parsed.args))
+            return
+        }
+        if (parsed.task_action === "logs") {
+            const code = await run_task_logs(
+                caller,
+                require_single_arg("rexec task logs [-f] [--tail N] <task_id>", parsed.args),
+                {
+                    follow: parsed.follow,
+                    tail: parsed.tail
+                }
+            )
+            await exit_after_flush(code)
+        }
+        if (parsed.task_action === "wait") {
+            const code = await run_task_wait(caller, require_single_arg("rexec task wait <task_id>", parsed.args))
+            await exit_after_flush(code)
+        }
+        if (parsed.task_action === "kill") {
+            await kill_cli_task(caller, require_single_arg("rexec task kill <task_id>", parsed.args))
+            return
+        }
+    } catch (err) {
+        console.error(`[rexec task error] ${(err as Error).message}`)
         process.exit(1)
     }
-
-    if (!parsed.token) {
-        console.error(
-            "Error: Missing Auth Token. Provide --token <secret> (printed when rexec-agent starts) or set REXEC_TOKEN env var."
-        )
-        process.exit(1)
-    }
-
-    const caller = new RexecCaller({ hub_url: parsed.hub_url, token: parsed.token })
-
-    if (parsed.subcommand === "status") {
-        await handle_status(caller)
-        return
-    }
-
-    if (parsed.subcommand === "pull") {
-        await handle_pull(caller, parsed.args[0], parsed.args[1], parsed.force, parsed.recursive)
-        return
-    }
-
-    if (parsed.subcommand === "push") {
-        await handle_push(caller, parsed.args[0], parsed.args[1], parsed.recursive)
-        return
-    }
-
-    if (parsed.subcommand === "forward") {
-        await handle_forward(caller, parsed.args[0], parsed.args[1])
-        return
-    }
-
-    if (parsed.subcommand === "tty") {
-        await handle_tty(caller, parsed)
-        return
-    }
-
-    // Default or "run" subcommand
-    await handle_exec(caller, parsed.args, parsed.cwd, parsed.timeout_ms)
 }
 
 async function handle_tty(caller: RexecCaller, parsed: ParsedCli): Promise<void> {
     try {
-        if (parsed.persistent && parsed.tty_action !== "run") {
-            throw new Error("--persistent applies when opening a new PTY session")
-        }
-        if (parsed.tty_action === "list") {
-            if (parsed.args.length > 0) throw new Error("Usage: rexec tty list")
-            await list_tty_sessions(caller)
-            return
-        }
-        if (parsed.tty_action === "attach") {
-            const session = await resolve_tty_session(caller, require_session_arg("attach", parsed.args))
-            await exit_after_flush(await run_tty(caller, { session_id: session.session_id }))
-        }
-        if (parsed.tty_action === "kill") {
-            const session = await resolve_tty_session(caller, require_session_arg("kill", parsed.args))
-            await caller.kill_pty(session.session_id)
-            console.log(`Killed session ${session.session_id.slice(0, 8)} (${session.command || "shell"})`)
-            return
-        }
-        if (parsed.tty_action === "persist") {
-            const [session_arg, flag, ...extra] = parsed.args
-            if (!session_arg || (flag !== "on" && flag !== "off") || extra.length > 0) {
-                throw new Error("Usage: rexec tty persist <session_id> on|off")
-            }
-            const session = await resolve_tty_session(caller, session_arg)
-            const persistent = flag === "on"
-            await caller.set_pty_persistent(session.session_id, persistent)
-            console.log(`Session ${session.session_id.slice(0, 8)} persistent ${flag}`)
-            return
-        }
-
         const file = parsed.args[0]
         await exit_after_flush(
             await run_tty(caller, {
@@ -310,6 +278,49 @@ async function handle_tty(caller: RexecCaller, parsed: ParsedCli): Promise<void>
         )
     } catch (err) {
         console.error(`[rexec tty error] ${(err as Error).message}`)
+        process.exit(1)
+    }
+}
+
+async function handle_session(caller: RexecCaller, parsed: ParsedCli): Promise<void> {
+    try {
+        if (!parsed.session_action) {
+            throw new Error("Missing session action. Usage: rexec session <list|attach|persist|kill> ...")
+        }
+        if (parsed.session_action === "list") {
+            if (parsed.args.length > 0) throw new Error("Usage: rexec session list")
+            await list_tty_sessions(caller)
+            return
+        }
+        if (parsed.session_action === "attach") {
+            const session = await resolve_tty_session(
+                caller,
+                require_single_arg("rexec session attach <session_id>", parsed.args)
+            )
+            await exit_after_flush(await run_tty(caller, { session_id: session.session_id }))
+        }
+        if (parsed.session_action === "kill") {
+            const session = await resolve_tty_session(
+                caller,
+                require_single_arg("rexec session kill <session_id>", parsed.args)
+            )
+            await caller.kill_pty(session.session_id)
+            console.log(`Killed session ${session.session_id.slice(0, 8)} (${session.command || "shell"})`)
+            return
+        }
+        if (parsed.session_action === "persist") {
+            const [session_arg, flag, ...extra] = parsed.args
+            if (!session_arg || (flag !== "on" && flag !== "off") || extra.length > 0) {
+                throw new Error("Usage: rexec session persist <session_id> on|off")
+            }
+            const session = await resolve_tty_session(caller, session_arg)
+            const persistent = flag === "on"
+            await caller.set_pty_persistent(session.session_id, persistent)
+            console.log(`Session ${session.session_id.slice(0, 8)} persistent ${flag}`)
+            return
+        }
+    } catch (err) {
+        console.error(`[rexec session error] ${(err as Error).message}`)
         process.exit(1)
     }
 }
@@ -333,9 +344,9 @@ function flush_stream(stream: NodeJS.WriteStream): Promise<void> {
     })
 }
 
-function require_session_arg(action: "attach" | "kill", args: string[]): string {
+function require_single_arg(usage: string, args: string[]): string {
     if (args.length !== 1 || !args[0]) {
-        throw new Error(`Usage: rexec tty ${action} <session_id>`)
+        throw new Error(`Usage: ${usage}`)
     }
     return args[0]
 }
@@ -379,6 +390,86 @@ async function handle_forward(caller: RexecCaller, port_arg: string | undefined,
         console.error(`[rexec forward error] ${(err as Error).message}`)
         process.exit(1)
     }
+}
+
+async function main(): Promise<void> {
+    const raw_args = process.argv.slice(2)
+    if (raw_args.length === 0) {
+        print_usage()
+        process.exit(0)
+    }
+
+    const parsed = parse_cli_args(raw_args)
+    if (parsed.help) {
+        print_usage()
+        process.exit(0)
+    }
+
+    if (parsed.parse_error) {
+        console.error(`Error: ${parsed.parse_error}`)
+        process.exit(1)
+    }
+
+    if (parsed.unknown_command) {
+        console.error(`Error: Unknown command '${parsed.unknown_command}'. Run 'rexec --help' for usage.`)
+        process.exit(1)
+    }
+
+    if (!parsed.subcommand) {
+        print_usage()
+        process.exit(0)
+    }
+
+    if (!parsed.hub_url) {
+        console.error("Error: Missing Hub URL. Provide --hub <url> or set REXEC_HUB env var.")
+        process.exit(1)
+    }
+
+    if (!parsed.token) {
+        console.error(
+            "Error: Missing Auth Token. Provide --token <secret> (printed when rexec-agent starts) or set REXEC_TOKEN env var."
+        )
+        process.exit(1)
+    }
+
+    const caller = new RexecCaller({ hub_url: parsed.hub_url, token: parsed.token })
+
+    if (parsed.subcommand === "status") {
+        await handle_status(caller)
+        return
+    }
+
+    if (parsed.subcommand === "pull") {
+        await handle_pull(caller, parsed.args[0], parsed.args[1], parsed.force, parsed.recursive)
+        return
+    }
+
+    if (parsed.subcommand === "push") {
+        await handle_push(caller, parsed.args[0], parsed.args[1], parsed.recursive)
+        return
+    }
+
+    if (parsed.subcommand === "forward") {
+        await handle_forward(caller, parsed.args[0], parsed.args[1])
+        return
+    }
+
+    if (parsed.subcommand === "tty") {
+        await handle_tty(caller, parsed)
+        return
+    }
+
+    if (parsed.subcommand === "session") {
+        await handle_session(caller, parsed)
+        return
+    }
+
+    if (parsed.subcommand === "task") {
+        await handle_task(caller, parsed)
+        return
+    }
+
+    await handle_exec(caller, parsed)
 }
 
 main().catch((err) => {

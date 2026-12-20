@@ -35,12 +35,41 @@ export interface PongMessage {
 // ==========================================
 // Task Domain Messages (Remote Execution)
 // ==========================================
+export type TaskStatus = "running" | "exited"
+
+export interface TaskInfo {
+    task_id: string
+    cmd: string
+    cwd?: string
+    status: TaskStatus
+    started_at: number
+    ended_at?: number
+    exit_code: number | null
+    signal?: string | null
+    log_bytes: number
+    log_truncated?: boolean
+}
+
 export interface TaskExecMessage {
     type: "task:exec"
     task_id: string
     cmd: string
     cwd?: string
     env?: Record<string, string>
+    detach?: boolean
+    timeout_ms?: number
+}
+
+export interface TaskStartedMessage {
+    type: "task:started"
+    task_id: string
+    task: TaskInfo
+}
+
+export interface TaskStartErrorMessage {
+    type: "task:start_error"
+    task_id: string
+    error: string
 }
 
 export interface TaskChunkMessage {
@@ -61,7 +90,131 @@ export interface TaskKillMessage {
     type: "task:kill"
     task_id: string
     signal?: string
+    req_id?: string
 }
+
+export interface TaskKillResMessage {
+    type: "task:kill_res"
+    req_id: string
+    task_id: string
+    killed: boolean
+    error?: string
+}
+
+export interface TaskListReqMessage {
+    type: "task:list_req"
+    req_id: string
+}
+
+export interface TaskListResMessage {
+    type: "task:list_res"
+    req_id: string
+    tasks: TaskInfo[]
+}
+
+export interface TaskStatusReqMessage {
+    type: "task:status_req"
+    req_id: string
+    task_id: string
+}
+
+export interface TaskStatusResMessage {
+    type: "task:status_res"
+    req_id: string
+    task?: TaskInfo
+    error?: string
+}
+
+export interface TaskLogsOpenMessage {
+    type: "task:logs_open"
+    stream_id: string
+    task_id: string
+    offset?: number
+    tail?: number
+    follow?: boolean
+}
+
+export interface TaskLogsCloseMessage {
+    type: "task:logs_close"
+    stream_id: string
+}
+
+export interface TaskLogsStartedMessage {
+    type: "task:logs_started"
+    stream_id: string
+    offset: number
+    truncated?: boolean
+}
+
+export interface TaskLogsChunkMessage {
+    type: "task:logs_chunk"
+    stream_id: string
+    stream: StreamType
+    data: string
+    offset: number
+}
+
+export interface TaskLogsEndMessage {
+    type: "task:logs_end"
+    stream_id: string
+    offset: number
+    status: TaskStatus
+    exit_code: number | null
+    signal?: string | null
+    truncated?: boolean
+}
+
+export interface TaskLogsErrorMessage {
+    type: "task:logs_error"
+    stream_id: string
+    error: string
+}
+
+export interface TaskWaitOpenMessage {
+    type: "task:wait_open"
+    req_id: string
+    task_id: string
+}
+
+export interface TaskWaitCloseMessage {
+    type: "task:wait_close"
+    req_id: string
+}
+
+export interface TaskWaitStartedMessage {
+    type: "task:wait_started"
+    req_id: string
+}
+
+export interface TaskWaitResMessage {
+    type: "task:wait_res"
+    req_id: string
+    task_id: string
+    code: number | null
+    signal?: string | null
+}
+
+export interface TaskWaitErrorMessage {
+    type: "task:wait_error"
+    req_id: string
+    error: string
+}
+
+export type AgentTaskMessage =
+    | TaskStartedMessage
+    | TaskStartErrorMessage
+    | TaskChunkMessage
+    | TaskExitMessage
+    | TaskKillResMessage
+    | TaskListResMessage
+    | TaskStatusResMessage
+    | TaskLogsStartedMessage
+    | TaskLogsChunkMessage
+    | TaskLogsEndMessage
+    | TaskLogsErrorMessage
+    | TaskWaitStartedMessage
+    | TaskWaitResMessage
+    | TaskWaitErrorMessage
 
 // ==========================================
 // Transfer Domain Messages (File Transfer Signaling)
@@ -290,8 +443,7 @@ export interface ClientCloseMessage {
 // ==========================================
 export type AgentToHubMessage =
     | AgentRegisterMessage
-    | TaskChunkMessage
-    | TaskExitMessage
+    | AgentTaskMessage
     | PingMessage
     | PongMessage
     | FilePullMetaMessage
@@ -313,6 +465,12 @@ export type HubToAgentMessage =
     | ClientCloseMessage
     | TaskExecMessage
     | TaskKillMessage
+    | TaskListReqMessage
+    | TaskStatusReqMessage
+    | TaskLogsOpenMessage
+    | TaskLogsCloseMessage
+    | TaskWaitOpenMessage
+    | TaskWaitCloseMessage
     | PingMessage
     | PongMessage
     | FilePullStartMessage
@@ -338,6 +496,11 @@ export const HUB_ROUTES = {
     HEALTH: { path: "/health", method: "GET" },
     EXEC: { path: "/exec", method: "POST" },
     EXEC_KILL: { path: "/exec/kill", method: "POST" },
+    TASK_LIST: { path: "/task/list", method: "GET" },
+    TASK_STATUS: { path: "/task/status", method: "GET" },
+    TASK_LOGS: { path: "/task/logs", method: "GET" },
+    TASK_WAIT: { path: "/task/wait", method: "GET" },
+    TASK_KILL: { path: "/task/kill", method: "POST" },
     FILE_PULL: { path: "/file/pull", method: "GET" },
     FILE_PUSH: { path: "/file/push", method: "POST" },
     WS_AGENT_PTY: { path: "/ws/agent/pty", method: "WS" },
@@ -382,12 +545,54 @@ export interface HubHealthResponse {
 
 export type HubStatus = HubHealthResponse
 
-// 2. /exec & /exec/kill
+// 2. /exec, /exec/kill & /task/*
 export interface ExecRequestPayload {
     cmd: string
     cwd?: string
     env?: Record<string, string>
     timeout_ms?: number
+    detach?: boolean
+}
+
+export interface ExecDetachedResponse {
+    task_id: string
+    task: TaskInfo
+}
+
+export interface TaskListResponse {
+    tasks: TaskInfo[]
+}
+
+export interface TaskStatusResponse {
+    task: TaskInfo
+}
+
+export interface TaskKillRequestPayload {
+    task_id: string
+    signal?: string
+}
+
+export interface TaskKillResponse {
+    status: "ok"
+}
+
+export interface TaskLogsChunkEvent {
+    stream: StreamType
+    data: string
+    offset: number
+}
+
+export interface TaskLogsDoneEvent {
+    offset: number
+    status: TaskStatus
+    exit_code: number | null
+    signal?: string | null
+    truncated?: boolean
+}
+
+export interface TaskWaitExitEvent {
+    code: number | null
+    signal?: string | null
 }
 
 export interface ExecStartEvent {

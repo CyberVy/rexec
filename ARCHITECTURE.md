@@ -31,7 +31,7 @@ flowchart LR
     end
 
     Caller -- "1a. /ws/pty (Multiplexed PTY + RPCs)\n1b. /ws/forward (Multiplexed TCP Tunnels)" <--> Hub
-    Caller -- "1c. POST /exec (HTTP SSE)\n1d. GET/POST /file/* (Web Streams)" <--> Hub
+    Caller -- "1c. POST /exec, /task/* (HTTP JSON & SSE)\n1d. GET/POST /file/* (Web Streams)" <--> Hub
 
     Hub -- "2a. /ws/agent/pty (client_id passthrough)" <--> Agent
     Hub -- "2b. /ws/agent/forward (client_id passthrough)" <--> Agent
@@ -57,7 +57,8 @@ Heartbeat and reconnect timers are configurable through the `REXEC_*_MS` environ
 
 ## Command Execution
 
-Output is streamed in chunks over the dedicated `exec` WebSocket and Server-Sent Events (`POST /exec`). `Ctrl+C` is forwarded as SIGINT for clean process termination. `TaskManager` owns subprocess lifecycles on the agent.
+- **Foreground (`POST /exec`)**: Output is streamed in chunks over the dedicated `exec` WebSocket and Server-Sent Events. `Ctrl+C` or client disconnect sends `SIGTERM` to the remote process group for clean termination.
+- **Detached background tasks (`POST /exec` with `detach: true`, `/task/*`)**: `TaskManager` owns detached subprocess lifecycles and framed per-task log files on the agent (preserving separate `stdout`/`stderr` streams with bounded log size and post-exit retention). Callers inspect, tail/follow (`GET /task/logs` with byte-offset resume), wait (`GET /task/wait`), and kill (`POST /task/kill`) tasks through the stateless `TaskRelay` on the Hub. Detached tasks survive caller disconnects and `exec` channel reconnects.
 
 ## Interactive PTY
 

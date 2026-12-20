@@ -90,7 +90,7 @@ Without `--token`, the agent generates a session token and prints ready-to-use c
 ======================================================
 Session Token generated!
 To run commands from your local machine, use:
-  rexec --hub <hub-url> --token rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b <command...>
+  rexec --hub <hub-url> --token rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b exec <command...>
 
 Or set environment variables:
   export REXEC_HUB=<hub-url>
@@ -137,28 +137,51 @@ Active Tasks: 0
 #### Execute Commands
 
 ```bash
-# Run a remote command
-rexec "nvidia-smi"
+# Run a remote command in the foreground
+rexec exec "nvidia-smi"
 
-# Explicit subcommand syntax
+# Alias: 'run'
 rexec run python train.py --epochs 10 --batch-size 32
 
 # Set a working directory relative to the remote workspace
-rexec --cwd backend "pytest tests/"
+rexec exec --cwd backend "pytest tests/"
 
 # Override the timeout in milliseconds (default: 300000 / 5 minutes)
-rexec --timeout 600000 "make build"
+rexec exec --timeout 600000 "make build"
 
 # Pipes and complex commands
-rexec "cat /proc/cpuinfo | grep 'model name' | head -n 1"
+rexec exec "cat /proc/cpuinfo | grep 'model name' | head -n 1"
+```
 
-# Escape commands that collide with subcommand names
-rexec -- pull origin main
+#### Background Tasks
+
+Use `-d` / `--detach` to run long-running commands in the background on the agent. Detached tasks have no timeout by default, preserve separate `stdout`/`stderr` logs on the agent, survive client disconnects and channel reconnects, and are managed via `rexec task`:
+
+```bash
+# Start a detached background task (prints task_id)
+rexec exec -d python train.py --epochs 100
+
+# List running and recently exited background tasks
+rexec task list
+
+# Inspect a single task (by id or unique prefix)
+rexec task status a1b2c3d4
+
+# Read logs (snapshot, tail, or live follow; Ctrl+C exits follow without killing the task)
+rexec task logs a1b2c3d4
+rexec task logs --tail 50 a1b2c3d4
+rexec task logs -f a1b2c3d4
+
+# Wait for completion and propagate the remote exit code
+rexec task wait a1b2c3d4
+
+# Terminate a running background task
+rexec task kill a1b2c3d4
 ```
 
 #### Interactive Terminal
 
-`rexec tty` opens a remote pseudoterminal and attaches your local terminal to it. With no command it starts the remote login shell. Keystrokes (including `Ctrl-C`) and window resizes go straight to the remote process. Press `Ctrl-]` to detach and leave the session running.
+`rexec tty` opens a remote pseudoterminal and attaches your local terminal to it. With no command it starts the remote login shell. Keystrokes (including `Ctrl-C`) and window resizes go straight to the remote process. Press `Ctrl-]` to detach and leave the session running. Manage existing sessions with `rexec session`:
 
 ```bash
 # Open the remote login shell
@@ -172,10 +195,10 @@ rexec tty bash -lc "htop"
 rexec tty --persistent bash
 
 # List, re-attach, toggle persistence, or kill remote sessions
-rexec tty list
-rexec tty attach <session_id>
-rexec tty persist <session_id> on
-rexec tty kill <session_id>
+rexec session list
+rexec session attach <session_id>
+rexec session persist <session_id> on
+rexec session kill <session_id>
 ```
 
 If the connection drops, `rexec tty` reconnects automatically and replays missed output. Attaching to a session from another terminal detaches the previous one without affecting its other sessions.
@@ -227,24 +250,30 @@ All forwarded ports share a single connection to the Hub. If that connection dro
 
 ```text
 Usage:
-  rexec [options] <command...>        Execute remote command (default fallback)
-  rexec run [options] <command...>    Explicitly execute remote command
-  rexec forward [options] <port...>   Forward local port to remote agent port
-  rexec tty [options] [command...]    Open a remote PTY (default login shell) and attach
-  rexec tty list                      List remote PTY sessions
-  rexec tty attach <session>          Attach to a session by id or unique prefix
-  rexec tty kill <session>            Kill a remote PTY session
-  rexec tty persist <session> on|off  Keep a session after detach, or restore orphan TTL
-  rexec pull [options] <remote> [loc] Download a file or directory from remote agent
-  rexec push [options] <loc> [remote] Upload a file or directory to remote agent
-  rexec status [options]              Check connection and agent status
-  rexec -- [options] <command...>     Escape command collisions with subcommands
+  rexec exec [options] [--] <cmd...>     Execute a remote command (alias: run)
+  rexec task list                        List detached background tasks
+  rexec task status <task>               Show details for a task by id or unique prefix
+  rexec task logs [options] <task>       Show or follow logs for a detached task
+  rexec task wait <task>                 Wait for a task to exit and return its exit code
+  rexec task kill <task>                 Kill a running detached task
+  rexec tty [options] [--] [cmd...]      Open a remote PTY (default login shell) and attach
+  rexec session list                     List remote PTY sessions
+  rexec session attach <session>         Attach to a PTY session by id or unique prefix
+  rexec session persist <session> on|off Keep a session after detach, or restore orphan TTL
+  rexec session kill <session>           Kill a remote PTY session
+  rexec forward [options] <port...>      Forward local port to remote agent port
+  rexec pull [options] <remote> [local]  Download a file or directory from remote agent
+  rexec push [options] <local> [remote]  Upload a file or directory to remote agent
+  rexec status [options]                 Check connection and agent status
 
 Options:
   --hub <url>        Hub URL (or via REXEC_HUB env var)
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace
-  --timeout <ms>     Command execution timeout in milliseconds (default: 300000)
+  --timeout <ms>     Command timeout in ms (exec default: 300000; exec -d default: none)
+  -d, --detach       Run exec command in background and print task id
+  -f, --follow       Follow live log output (for 'task logs')
+  --tail <lines>     Show only the last N lines (for 'task logs')
   -r, --recursive    Transfer directories recursively
   -f, --force        Overwrite local target file when pulling
   --persistent       Keep a new PTY session after the local client detaches

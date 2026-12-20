@@ -325,16 +325,35 @@ async function run(): Promise<void> {
         }
         console.log("✓ session persistence disabled (TTL restored)")
 
-        // Kill the session
-        await caller.kill_pty(session3.session_id)
+        // Verify 'rexec session list/persist/kill' CLI management commands
+        console.log("[test:tty] Checking 'rexec session' CLI commands...")
+        const prefix = session3.session_id.slice(0, 8)
+        const session_list_cli = await run_cli(["session", "list"], 15000)
+        if (session_list_cli.exit_code !== 0 || !session_list_cli.stdout.includes(prefix)) {
+            throw new Error(
+                `Expected 'rexec session list' to show ${prefix}, got code=${session_list_cli.exit_code} out=${session_list_cli.stdout} err=${session_list_cli.stderr}`
+            )
+        }
+        const session_persist_cli = await run_cli(["session", "persist", prefix, "on"], 15000)
+        if (session_persist_cli.exit_code !== 0 || !session_persist_cli.stdout.includes("persistent on")) {
+            throw new Error(
+                `Expected 'rexec session persist ${prefix} on' to succeed, got code=${session_persist_cli.exit_code} out=${session_persist_cli.stdout} err=${session_persist_cli.stderr}`
+            )
+        }
+        const session_kill_cli = await run_cli(["session", "kill", prefix], 15000)
+        if (session_kill_cli.exit_code !== 0 || !session_kill_cli.stdout.includes(`Killed session ${prefix}`)) {
+            throw new Error(
+                `Expected 'rexec session kill ${prefix}' to succeed, got code=${session_kill_cli.exit_code} out=${session_kill_cli.stdout} err=${session_kill_cli.stderr}`
+            )
+        }
         await new Promise((resolve) => setTimeout(resolve, 400))
 
         const list_after = await caller.list_ptys()
         const still_exists = list_after.find((s) => s.session_id === session3.session_id)
         if (still_exists) {
-            throw new Error(`Session ${session3.session_id} still exists after kill_pty`)
+            throw new Error(`Session ${session3.session_id} still exists after session kill`)
         }
-        console.log("✓ list_ptys and kill_pty passed")
+        console.log("✓ rexec session list / persist / kill passed")
 
         if (process.platform !== "win32") {
             console.log("[test:tty] Checking default login shell and color environment...")

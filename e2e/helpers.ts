@@ -60,7 +60,7 @@ export async function run_rexec(
     const config = read_debug_config()
     const start_time = Date.now()
 
-    const cli_args = [CLI_BIN, "--hub", config.hub_url, "--token", DEBUG_TOKEN]
+    const cli_args = [CLI_BIN, "--hub", config.hub_url, "--token", DEBUG_TOKEN, "exec"]
 
     if (options.cwd) {
         cli_args.push("--cwd", options.cwd)

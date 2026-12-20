@@ -10,8 +10,18 @@ import {
     type PtyConnection
 } from "./pty"
 import {
+    TaskRequestError,
+    get_task_status,
+    kill_task,
+    list_tasks,
+    start_detached_task,
+    stream_task_logs,
+    wait_task
+} from "./task"
+import {
     HUB_ROUTES,
     type CallerOptions,
+    type ExecDetachedOptions,
     type ExecOptions,
     type HubStatus,
     type PullOptions,
@@ -20,16 +30,24 @@ import {
     type PushResult,
     type PtyOptions,
     type PtySessionInfo,
+    type StreamType,
+    type TaskInfo,
+    type TaskLogsDoneEvent,
+    type TaskLogsOptions,
+    type TaskWaitExitEvent,
     type TransferSink,
     type TransferSource
 } from "./types"
 
 export { HUB_ROUTES } from "./types"
+export { TaskRequestError } from "./task"
 export type {
     CallerOptions,
     AgentChannelName,
     ApiErrorResponse,
     ApiSuccessResponse,
+    ExecDetachedOptions,
+    ExecDetachedResponse,
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
@@ -42,6 +60,16 @@ export type {
     PtySessionInfo,
     PtyOptions,
     ExecOptions,
+    StreamType,
+    TaskInfo,
+    TaskKillRequestPayload,
+    TaskKillResponse,
+    TaskListResponse,
+    TaskLogsDoneEvent,
+    TaskLogsOptions,
+    TaskStatus,
+    TaskStatusResponse,
+    TaskWaitExitEvent,
     ProgressInfo,
     FileSource,
     FileSink,
@@ -135,6 +163,52 @@ export class RexecCaller {
         on_chunk?: (stream: "stdout" | "stderr", data: string) => void
     ): Promise<number> {
         return exec_command(this.hub_url, this.token, options, on_chunk)
+    }
+
+    /**
+     * Start a detached background task on the remote agent.
+     */
+    public async start_task(options: ExecDetachedOptions): Promise<TaskInfo> {
+        return start_detached_task(this.hub_url, this.token, options)
+    }
+
+    /**
+     * List running and retained exited detached tasks on the remote agent.
+     */
+    public async list_tasks(signal?: AbortSignal): Promise<TaskInfo[]> {
+        return list_tasks(this.hub_url, this.token, signal)
+    }
+
+    /**
+     * Fetch status and metadata for a detached task.
+     */
+    public async get_task(task_id: string, signal?: AbortSignal): Promise<TaskInfo> {
+        return get_task_status(this.hub_url, this.token, task_id, signal)
+    }
+
+    /**
+     * Read or follow framed logs of a detached task.
+     */
+    public async stream_task_logs(
+        task_id: string,
+        options?: TaskLogsOptions,
+        on_chunk?: (stream: StreamType, data: string, offset: number) => void
+    ): Promise<TaskLogsDoneEvent> {
+        return stream_task_logs(this.hub_url, this.token, task_id, options, on_chunk)
+    }
+
+    /**
+     * Wait until a detached task exits and return its exit code and signal.
+     */
+    public async wait_task(task_id: string, options?: { signal?: AbortSignal }): Promise<TaskWaitExitEvent> {
+        return wait_task(this.hub_url, this.token, task_id, options)
+    }
+
+    /**
+     * Terminate a running detached task on the remote agent.
+     */
+    public async kill_task(task_id: string, options?: { signal?: string; abort_signal?: AbortSignal }): Promise<void> {
+        return kill_task(this.hub_url, this.token, task_id, options)
     }
 
     /**

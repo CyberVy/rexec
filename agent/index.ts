@@ -46,7 +46,7 @@ export class RexecAgent {
     private options: AgentOptions
     private readonly instance_id = crypto.randomUUID().replace(/-/g, "").slice(0, 16)
     private readonly clients: Partial<Record<AgentChannelName, WsClient>> = {}
-    private tasks = new TaskManager()
+    private tasks: TaskManager
     private transfers = new TransferManager()
     private forwards = new ForwardManager()
     private ptys: PtyManager
@@ -55,6 +55,7 @@ export class RexecAgent {
 
     public constructor(options: AgentOptions) {
         this.options = options
+        this.tasks = new TaskManager(this.instance_id)
         this.ptys = new PtyManager(options.hub_url)
     }
 
@@ -88,12 +89,15 @@ export class RexecAgent {
                 },
                 on_dead: (reason) => {
                     console.log(`[rexec-agent] [${channel}] Session dead (${reason}). Reconnecting.`)
+                    if (channel === "exec") this.tasks.detach_streams()
                 },
                 on_close: (event) => {
                     if (event.code === 1000 && event.reason === AGENT_REPLACED_REASON) {
                         console.log(`[rexec-agent] Connection closed (${AGENT_REPLACED_REASON}).`)
                         this.shutdown(AGENT_REPLACED_REASON)
+                        return
                     }
+                    if (channel === "exec") this.tasks.detach_streams()
                 }
             })
 
@@ -120,7 +124,7 @@ export class RexecAgent {
 ======================================================
 Session Token generated!
 To run commands from your local machine, use:
-  rexec --hub ${this.options.hub_url} --token ${this.options.token} <command...>
+  rexec --hub ${this.options.hub_url} --token ${this.options.token} exec <command...>
 
 Or set environment variables:
   export REXEC_HUB=${this.options.hub_url}
@@ -191,10 +195,28 @@ Or set environment variables:
 
             const msg = JSON.parse(raw_data) as HubToAgentMessage
             if (channel === "exec") {
+                const send_exec = (m: AgentToHubMessage) => this.send_channel_json("exec", m)
                 if (msg.type === "task:exec") {
-                    this.tasks.execute(msg, this.options.workspace, (m) => this.send_channel_json("exec", m))
+                    this.tasks.execute(msg, this.options.workspace, send_exec)
                 } else if (msg.type === "task:kill") {
-                    this.tasks.kill(msg)
+                    this.tasks.kill(msg, send_exec)
+                } else if (msg.type === "task:list_req") {
+                    send_exec({ type: "task:list_res", req_id: msg.req_id, tasks: this.tasks.list_detached() })
+                } else if (msg.type === "task:status_req") {
+                    const task = this.tasks.get_detached(msg.task_id)
+                    send_exec(
+                        task
+                            ? { type: "task:status_res", req_id: msg.req_id, task }
+                            : { type: "task:status_res", req_id: msg.req_id, error: "Task not found" }
+                    )
+                } else if (msg.type === "task:logs_open") {
+                    this.tasks.open_logs(msg, send_exec)
+                } else if (msg.type === "task:logs_close") {
+                    this.tasks.close_logs(msg.stream_id)
+                } else if (msg.type === "task:wait_open") {
+                    this.tasks.open_wait(msg, send_exec)
+                } else if (msg.type === "task:wait_close") {
+                    this.tasks.close_wait(msg.req_id)
                 }
                 return
             }

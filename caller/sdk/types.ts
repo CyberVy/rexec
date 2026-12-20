@@ -9,6 +9,7 @@ export type {
     AgentChannelName,
     ApiErrorResponse,
     ApiSuccessResponse,
+    ExecDetachedResponse,
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
@@ -18,7 +19,16 @@ export type {
     HubRouteKey,
     HubRoutePath,
     HubStatus,
-    PtySessionInfo
+    PtySessionInfo,
+    StreamType,
+    TaskInfo,
+    TaskKillRequestPayload,
+    TaskKillResponse,
+    TaskListResponse,
+    TaskLogsDoneEvent,
+    TaskStatus,
+    TaskStatusResponse,
+    TaskWaitExitEvent
 } from "@core/protocol"
 
 export interface PtyOptions {
@@ -40,6 +50,21 @@ export interface ExecOptions {
     cwd?: string
     env?: Record<string, string>
     timeout_ms?: number
+    signal?: AbortSignal
+}
+
+export interface ExecDetachedOptions {
+    cmd: string
+    cwd?: string
+    env?: Record<string, string>
+    timeout_ms?: number
+    signal?: AbortSignal
+}
+
+export interface TaskLogsOptions {
+    offset?: number
+    tail?: number
+    follow?: boolean
     signal?: AbortSignal
 }
 

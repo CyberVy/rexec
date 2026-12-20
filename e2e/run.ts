@@ -34,6 +34,12 @@ const SUITES: SuiteSpec[] = [
         summary: "Streaming fidelity under high-volume output"
     },
     {
+        name: "task",
+        file: "task.ts",
+        requires_hub: true,
+        summary: "Detached exec -d tasks, list, status, logs, wait, kill"
+    },
+    {
         name: "file_transfer",
         file: "file_transfer.ts",
         requires_hub: true,
