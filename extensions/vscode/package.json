@@ -1,8 +1,8 @@
 {
   "name": "rexec-vscode",
   "displayName": "Rexec",
-  "description": "Remote execution engine: agent status monitoring, terminal, and port forwarding for VS Code",
-  "version": "0.3.0",
+  "description": "Remote execution engine: agent status, task panel, resource monitor, terminal, and port forwarding for VS Code",
+  "version": "0.4.0",
   "publisher": "rexec",
   "engines": {
     "vscode": "^1.85.0"
@@ -68,6 +68,36 @@
         "command": "rexec.stopForward",
         "title": "Stop Port Forwarding...",
         "category": "Rexec"
+      },
+      {
+        "command": "rexec.refreshTasks",
+        "title": "Refresh Tasks",
+        "category": "Rexec",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "rexec.refreshResources",
+        "title": "Refresh Resources",
+        "category": "Rexec",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "rexec.showTaskLogs",
+        "title": "Show Task Logs",
+        "category": "Rexec",
+        "icon": "$(output)"
+      },
+      {
+        "command": "rexec.killTask",
+        "title": "Kill Task",
+        "category": "Rexec",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "rexec.copyTaskCommand",
+        "title": "Copy Task Command",
+        "category": "Rexec",
+        "icon": "$(copy)"
       }
     ],
     "configuration": {
@@ -96,6 +126,82 @@
           "description": "Automatically detect REXEC_HUB and REXEC_TOKEN from workspace .env file or environment variables if not configured in VS Code settings."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "rexec",
+          "title": "Rexec",
+          "icon": "media/rexec.svg"
+        }
+      ]
+    },
+    "views": {
+      "rexec": [
+        {
+          "id": "rexec.tasks",
+          "name": "Tasks"
+        },
+        {
+          "id": "rexec.resources",
+          "name": "Resources"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "rexec.refreshTasks",
+          "when": "view == rexec.tasks",
+          "group": "navigation"
+        },
+        {
+          "command": "rexec.refreshResources",
+          "when": "view == rexec.resources",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "rexec.showTaskLogs",
+          "when": "view == rexec.tasks && (viewItem == rexec.task.running || viewItem == rexec.task.exited)",
+          "group": "inline@1"
+        },
+        {
+          "command": "rexec.killTask",
+          "when": "view == rexec.tasks && viewItem == rexec.task.running",
+          "group": "inline@2"
+        },
+        {
+          "command": "rexec.showTaskLogs",
+          "when": "view == rexec.tasks && (viewItem == rexec.task.running || viewItem == rexec.task.exited)",
+          "group": "1_logs@1"
+        },
+        {
+          "command": "rexec.killTask",
+          "when": "view == rexec.tasks && viewItem == rexec.task.running",
+          "group": "2_kill@1"
+        },
+        {
+          "command": "rexec.copyTaskCommand",
+          "when": "view == rexec.tasks && (viewItem == rexec.task.running || viewItem == rexec.task.exited)",
+          "group": "3_copy@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "rexec.showTaskLogs",
+          "when": "false"
+        },
+        {
+          "command": "rexec.killTask",
+          "when": "false"
+        },
+        {
+          "command": "rexec.copyTaskCommand",
+          "when": "false"
+        }
+      ]
     }
   }
 }

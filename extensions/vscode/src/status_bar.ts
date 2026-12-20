@@ -1,5 +1,7 @@
 import * as vscode from "vscode"
 import type { ForwardManager } from "./forward_manager"
+import { summarize_metrics } from "./format"
+import type { MetricsManager } from "./metrics_manager"
 import type { StateManager } from "./state_manager"
 import type { AgentStatusInfo, PortForwardInfo } from "./types"
 
@@ -9,7 +11,8 @@ export class StatusBarController implements vscode.Disposable {
 
     public constructor(
         private readonly state_manager: StateManager,
-        private readonly forward_manager: ForwardManager
+        private readonly forward_manager: ForwardManager,
+        private readonly metrics_manager: MetricsManager
     ) {
         this.status_bar_item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
         this.status_bar_item.command = "rexec.showMenu"
@@ -17,7 +20,8 @@ export class StatusBarController implements vscode.Disposable {
         this.disposables.push(
             this.status_bar_item,
             this.state_manager.on_did_change_status(() => this.update()),
-            this.forward_manager.on_did_change_tunnels(() => this.update())
+            this.forward_manager.on_did_change_tunnels(() => this.update()),
+            this.metrics_manager.on_did_change(() => this.update())
         )
 
         this.update()
@@ -98,6 +102,11 @@ export class StatusBarController implements vscode.Disposable {
             case "unconfigured":
                 md.appendMarkdown(`- **Status**: $(info) No remote server configured\n`)
                 break
+        }
+
+        const resources = this.metrics_manager.get_fresh(30000)
+        if (status.status === "connected" && resources) {
+            md.appendMarkdown(`- **Resources**: ${summarize_metrics(resources)}\n`)
         }
 
         if (status.hub_url) {

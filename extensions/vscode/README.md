@@ -20,10 +20,23 @@ Official VS Code extension for [Rexec](https://github.com/rexec), providing remo
 - Each workspace independently selects its active remote server without writing sensitive authentication tokens into `.vscode/settings.json`.
 - Automatic detection of workspace `.env` files (`REXEC_HUB`, `REXEC_TOKEN`) as dynamic workspace server profiles.
 
+### Task Panel
+- A dedicated **Rexec** activity bar container with a **Tasks** view listing detached tasks on the active server: command, status icon, elapsed time and exit code.
+- Click a task (or the inline output icon) to stream its logs into a dedicated Output channel; running tasks are followed live.
+- Kill a running task or copy its command from the inline buttons and context menu.
+- A notification appears when a tracked task exits, with a **Show Logs** shortcut.
+- The view only polls while it is visible and the window is focused.
+
+### Resource Monitor
+- A **Resources** view shows CPU usage and load, memory, every reported disk, and each NVIDIA GPU (utilization, VRAM, temperature), plus platform and uptime.
+- Values turn yellow above 75% and red above 90%.
+- The status bar tooltip includes a one-line summary (CPU / MEM / GPU) while the Resources view is being refreshed.
+- Requires an agent that supports the `/metrics` endpoint; redeploy older agents to see data.
+
 ### Multiplexed Port Forwarding
 - Forward remote server ports to `127.0.0.1:<local_port>` with a single click.
 - Fully multiplexed over the edge Rexec Hub WebSocket tunnel.
-- Active tunnel status indicator badge in the status bar (`[Tunnels: N]`).
+- Active tunnel status indicator badge in the status bar (`[$(zap)N]`).
 - Quick actions to open forwarded ports in your default browser or terminate active tunnels.
 
 ### Integrated Rexec Terminal
@@ -47,3 +60,5 @@ Official VS Code extension for [Rexec](https://github.com/rexec), providing remo
 * `rexec.openTerminal`: Open a terminal with active server credentials set.
 * `rexec.forwardPort`: Forward a remote port to localhost.
 * `rexec.stopForward`: Stop active port forward tunnels.
+* `rexec.refreshTasks`: Refresh the Tasks view.
+* `rexec.refreshResources`: Refresh the Resources view.

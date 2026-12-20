@@ -1,3 +1,5 @@
+import type { TaskInfo } from "@caller/sdk"
+
 export type AgentConnectionStatus = "unconfigured" | "checking" | "connected" | "disconnected" | "error"
 
 export interface RemoteServer {
@@ -32,4 +34,9 @@ export interface RexecConfig {
     token: string
     refresh_interval_sec: number
     auto_detect_env: boolean
+}
+
+export interface TaskNode {
+    kind: "task"
+    task: TaskInfo
 }
