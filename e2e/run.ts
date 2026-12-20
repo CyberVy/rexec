@@ -128,7 +128,8 @@ function select_suites(raw_args: string[]): SuiteSpec[] {
 async function run_suite(file_name: string): Promise<boolean> {
     const file_path = path.join(script_dir, file_name)
     const child = spawn("npx", ["tsx", file_path], {
-        stdio: "inherit"
+        stdio: "inherit",
+        shell: process.platform === "win32"
     })
 
     return new Promise<boolean>((resolve) => {
