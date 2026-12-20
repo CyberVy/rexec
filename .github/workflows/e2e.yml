@@ -92,6 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           npm run build:agent
+          npm run build:caller-cli
+          npm run build:installers
           log="$RUNNER_TEMP/e2e-serve.log"
           npm run e2e:serve >"$log" 2>&1 &
           pid=$!

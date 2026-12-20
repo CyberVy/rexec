@@ -99,7 +99,11 @@ async function run(): Promise<void> {
     const dist_installer = path.join(repo_root, "dist", "install", "caller")
     if (!fs.existsSync(AGENT_BUNDLE) || !fs.existsSync(CLI_BUNDLE) || !fs.existsSync(dist_installer)) {
         console.log("[e2e:serve] Building bundles and installers first...")
-        const build_proc = spawn("npm", ["run", "build"], { cwd: repo_root, stdio: "inherit" })
+        const build_proc = spawn("npm", ["run", "build"], {
+            cwd: repo_root,
+            stdio: "inherit",
+            shell: process.platform === "win32"
+        })
         await new Promise<void>((resolve, reject) => {
             build_proc.on("close", (code) => {
                 if (code === 0) resolve()
@@ -139,7 +143,8 @@ async function run(): Promise<void> {
         ["wrangler", "dev", "--ip", options.ip, "--port", String(options.port), "--show-interactive-dev-session=false"],
         {
             cwd: repo_root,
-            env: wrangler_env
+            env: wrangler_env,
+            shell: process.platform === "win32"
         }
     )
 
