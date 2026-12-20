@@ -1,5 +1,7 @@
 import type {
     AgentTaskMessage,
+    MetricsResMessage,
+    NodeMetrics,
     ApiErrorResponse,
     ExecDetachedResponse,
     ExecKillRequestPayload,
@@ -87,7 +89,7 @@ export class TaskRelay {
         return count
     }
 
-    public on_agent_message(token: string, msg: AgentTaskMessage): void {
+    public on_agent_message(token: string, msg: AgentTaskMessage | MetricsResMessage): void {
         if (msg.type === "task:chunk") {
             const task = this.active_tasks.get(msg.task_id)
             if (task && task.token === token) {
@@ -121,6 +123,15 @@ export class TaskRelay {
 
         if (msg.type === "task:start_error") {
             this.reject_rpc(token, msg.task_id, new TaskHttpError(msg.error, 500))
+            return
+        }
+
+        if (msg.type === "metrics:res") {
+            if (msg.metrics) {
+                this.resolve_rpc(token, msg.req_id, msg.metrics)
+            } else {
+                this.reject_rpc(token, msg.req_id, new TaskHttpError(msg.error || "Metrics unavailable", 500))
+            }
             return
         }
 
@@ -398,6 +409,28 @@ export class TaskRelay {
         try {
             const result = await pending
             return Response.json(result, { headers })
+        } catch (err) {
+            return this.error_response(err, headers)
+        }
+    }
+
+    public async handle_metrics_request(request: Request, url: URL): Promise<Response> {
+        const headers = get_cors_headers(request)
+        const token = accepted_token(request, url)
+        const agent_ws = this.get_open_ws(token)
+        if (!agent_ws) {
+            return Response.json(
+                { error: "No agent connected for this token. Please start rexec-agent first." },
+                { status: 503, headers }
+            )
+        }
+
+        const req_id = crypto.randomUUID()
+        const pending = this.create_rpc<NodeMetrics>(token, req_id)
+        this.send(agent_ws, { type: "metrics:req", req_id })
+
+        try {
+            return Response.json(await pending, { headers })
         } catch (err) {
             return this.error_response(err, headers)
         }

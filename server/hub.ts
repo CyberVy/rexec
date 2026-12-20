@@ -5,6 +5,7 @@ import {
     HUB_ROUTES,
     type AgentChannelName,
     type AgentTaskMessage,
+    type MetricsResMessage,
     type AgentToHubMessage,
     type HubChannelHealth,
     type HubHealthResponse,
@@ -87,6 +88,13 @@ export class RexecHub extends DurableObject {
                 return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
             }
             return this.tasks.handle_task_list_request(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.METRICS.path) {
+            if (request.method !== HUB_ROUTES.METRICS.method) {
+                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
+            }
+            return this.tasks.handle_metrics_request(request, url)
         }
 
         if (url.pathname === HUB_ROUTES.TASK_STATUS.path) {
@@ -313,8 +321,8 @@ export class RexecHub extends DurableObject {
         if (msg.type === "register") {
             if (msg.hostname) group.hostname = msg.hostname
             if (msg.node_id) group.node_id = msg.node_id
-        } else if (channel === "exec" && msg.type.startsWith("task:")) {
-            this.tasks.on_agent_message(group.token, msg as AgentTaskMessage)
+        } else if (channel === "exec" && (msg.type.startsWith("task:") || msg.type === "metrics:res")) {
+            this.tasks.on_agent_message(group.token, msg as AgentTaskMessage | MetricsResMessage)
         } else if (
             channel === "file" &&
             (msg.type === "file:pull_meta" ||

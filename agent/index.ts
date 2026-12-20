@@ -19,6 +19,7 @@ import {
 } from "@core/transport"
 import { parse_args } from "./args"
 import { ForwardManager } from "./forward_manager"
+import { collect_metrics } from "./metrics"
 import { PtyManager } from "./pty_manager"
 import { TaskManager } from "./task"
 import { TransferManager } from "./transfer_manager"
@@ -200,6 +201,16 @@ Or set environment variables:
                     this.tasks.execute(msg, this.options.workspace, send_exec)
                 } else if (msg.type === "task:kill") {
                     this.tasks.kill(msg, send_exec)
+                } else if (msg.type === "metrics:req") {
+                    void collect_metrics(this.options.workspace).then(
+                        (metrics) => send_exec({ type: "metrics:res", req_id: msg.req_id, metrics }),
+                        (err: unknown) =>
+                            send_exec({
+                                type: "metrics:res",
+                                req_id: msg.req_id,
+                                error: err instanceof Error ? err.message : String(err)
+                            })
+                    )
                 } else if (msg.type === "task:list_req") {
                     send_exec({ type: "task:list_res", req_id: msg.req_id, tasks: this.tasks.list_detached() })
                 } else if (msg.type === "task:status_req") {

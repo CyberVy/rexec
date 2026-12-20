@@ -40,6 +40,12 @@ const SUITES: SuiteSpec[] = [
         summary: "Detached exec -d tasks, list, status, logs, wait, kill"
     },
     {
+        name: "metrics",
+        file: "metrics.ts",
+        requires_hub: true,
+        summary: "Node resource metrics: CPU, memory, disks, GPUs"
+    },
+    {
         name: "file_transfer",
         file: "file_transfer.ts",
         requires_hub: true,

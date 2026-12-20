@@ -73,3 +73,56 @@ jobs:
             .debug/engine/worker.jsonl
             .debug/engine/history.jsonl
           if-no-files-found: ignore
+
+  metrics-windows:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: metrics-windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Metrics end-to-end test
+        shell: bash
+        env:
+          REXEC_DEBUG_HUB_TIMEOUT_MS: "90000"
+        run: |
+          set -euo pipefail
+          npm run build:agent
+          log="$RUNNER_TEMP/e2e-serve.log"
+          npm run e2e:serve >"$log" 2>&1 &
+          pid=$!
+          cleanup() { kill "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 50); do
+            if grep -q "rexec e2e ready" "$log"; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "e2e server exited early"
+              cat "$log"
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "e2e server did not become ready"
+            cat "$log"
+            exit 1
+          fi
+          npm run e2e -- metrics
+      - name: Upload e2e logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-logs-metrics-windows
+          path: |
+            .debug/engine/agent.jsonl
+            .debug/engine/worker.jsonl
+            .debug/engine/history.jsonl
+          if-no-files-found: ignore

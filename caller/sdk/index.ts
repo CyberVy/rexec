@@ -20,6 +20,7 @@ import {
 } from "./task"
 import {
     HUB_ROUTES,
+    type NodeMetrics,
     type CallerOptions,
     type ExecDetachedOptions,
     type ExecOptions,
@@ -53,6 +54,11 @@ export type {
     ExecRequestPayload,
     FilePushResponse,
     HubChannelHealth,
+    CpuMetrics,
+    DiskMetrics,
+    GpuMetrics,
+    MemoryMetrics,
+    NodeMetrics,
     HubHealthResponse,
     HubRouteKey,
     HubRoutePath,
@@ -152,6 +158,23 @@ export class RexecCaller {
             throw new Error(`HTTP ${res.status} ${res.statusText}`)
         }
         return (await res.json()) as HubStatus
+    }
+
+    /**
+     * Fetch a live resource usage snapshot (CPU, memory, disks, GPUs) from the connected agent.
+     */
+    public async get_metrics(signal?: AbortSignal): Promise<NodeMetrics> {
+        const url = new URL(this.hub_url)
+        url.pathname = HUB_ROUTES.METRICS.path
+
+        const res = await fetch(url.toString(), {
+            headers: { Authorization: `Bearer ${this.token}` },
+            signal
+        })
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status} ${res.statusText}`)
+        }
+        return (await res.json()) as NodeMetrics
     }
 
     /**

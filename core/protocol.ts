@@ -217,6 +217,57 @@ export type AgentTaskMessage =
     | TaskWaitErrorMessage
 
 // ==========================================
+// Metrics Domain Messages (Node Resource Usage)
+// ==========================================
+
+export interface CpuMetrics {
+    cores: number
+    usage_percent: number
+    load_avg?: [number, number, number]
+}
+
+export interface MemoryMetrics {
+    total_bytes: number
+    used_bytes: number
+}
+
+export interface DiskMetrics {
+    mount: string
+    total_bytes: number
+    used_bytes: number
+}
+
+export interface GpuMetrics {
+    index: number
+    name: string
+    utilization_percent: number
+    memory_total_bytes: number
+    memory_used_bytes: number
+    temperature_celsius?: number
+}
+
+export interface NodeMetrics {
+    platform: string
+    uptime_sec: number
+    cpu: CpuMetrics
+    memory: MemoryMetrics
+    disks: DiskMetrics[]
+    gpus: GpuMetrics[]
+}
+
+export interface MetricsReqMessage {
+    type: "metrics:req"
+    req_id: string
+}
+
+export interface MetricsResMessage {
+    type: "metrics:res"
+    req_id: string
+    metrics?: NodeMetrics
+    error?: string
+}
+
+// ==========================================
 // Transfer Domain Messages (File Transfer Signaling)
 // ==========================================
 export interface FilePullStartMessage {
@@ -446,6 +497,7 @@ export type AgentToHubMessage =
     | AgentTaskMessage
     | PingMessage
     | PongMessage
+    | MetricsResMessage
     | FilePullMetaMessage
     | FilePullEndMessage
     | FilePushEndMessage
@@ -473,6 +525,7 @@ export type HubToAgentMessage =
     | TaskWaitCloseMessage
     | PingMessage
     | PongMessage
+    | MetricsReqMessage
     | FilePullStartMessage
     | FilePushStartMessage
     | FilePushEndMessage
@@ -494,6 +547,7 @@ export type HubToAgentMessage =
 // ==========================================
 export const HUB_ROUTES = {
     HEALTH: { path: "/health", method: "GET" },
+    METRICS: { path: "/metrics", method: "GET" },
     EXEC: { path: "/exec", method: "POST" },
     EXEC_KILL: { path: "/exec/kill", method: "POST" },
     TASK_LIST: { path: "/task/list", method: "GET" },
