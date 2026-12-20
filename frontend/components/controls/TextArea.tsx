@@ -65,6 +65,10 @@ function TextArea({
             ref={ref}
             rows={rows}
             disabled={disabled}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder={placeholder}
             value={current_value}
             onChange={(event) => handle_change(event.target.value)}
