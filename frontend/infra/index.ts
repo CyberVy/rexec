@@ -71,7 +71,7 @@ export { keep_alive_for_once, auto_keep_alive_by_video_states } from "./keep_ali
 
 // storage
 export { LocalStorageMap } from "./storage/kv"
-export { LocalForageMap } from "./storage/db"
+export { LocalForageMap, IsolatedIndexedDb, open_existing_indexed_db, delete_indexed_db } from "./storage/db"
 export { inspect_storage_diagnostics, format_bytes } from "./storage/diagnostics"
 export type {
     StorageDiagnostics,

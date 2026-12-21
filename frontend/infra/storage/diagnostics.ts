@@ -1,3 +1,5 @@
+import { open_existing_indexed_db } from "./db"
+
 export type StorageQuotaDiagnostics = {
     supported: boolean
     usage: number | null
@@ -107,44 +109,56 @@ async function inspect_caches(): Promise<CacheStorageDiagnostics> {
     }
 }
 
-function inspect_single_idb(name: string, fallback_version: number | null): Promise<IndexedDbDatabaseDiagnostics> {
-    return new Promise((resolve) => {
-        let settled = false
-        let opened_db: IDBDatabase | null = null
+async function inspect_single_idb(
+    name: string,
+    fallback_version: number | null
+): Promise<IndexedDbDatabaseDiagnostics | null> {
+    if (fallback_version === 0) {
+        return { name, version: 0, stores: [] }
+    }
 
-        const finish = (result: IndexedDbDatabaseDiagnostics) => {
-            if (settled) return
-            settled = true
-            clearTimeout(timer)
-            try {
-                opened_db?.close()
-            } catch {}
-            resolve(result)
-        }
+    let timed_out = false
+    let timer: ReturnType<typeof setTimeout> | undefined
 
-        const timer = setTimeout(() => {
-            finish({ name, version: fallback_version, stores: [] })
+    const open_promise = open_existing_indexed_db(name)
+        .then((db) => {
+            if (timed_out && db) {
+                db.close()
+                return null
+            }
+            return db
+        })
+        .catch(() => undefined)
+
+    const timeout_promise = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => {
+            timed_out = true
+            resolve(undefined)
         }, IDB_INSPECT_TIMEOUT_MS)
+    })
 
-        let request: IDBOpenDBRequest
-        try {
-            request = indexedDB.open(name)
-        } catch {
-            finish({ name, version: fallback_version, stores: [] })
-            return
+    const db = await Promise.race([open_promise, timeout_promise])
+    clearTimeout(timer)
+
+    if (db === null) return null
+    if (!db) return { name, version: fallback_version, stores: [] }
+
+    try {
+        const store_names = Array.from(db.objectStoreNames).sort((a, b) => a.localeCompare(b))
+        const db_version = db.version
+
+        if (store_names.length === 0) {
+            return { name, version: db_version, stores: [] }
         }
 
-        request.onerror = () => finish({ name, version: fallback_version, stores: [] })
-        request.onblocked = () => finish({ name, version: fallback_version, stores: [] })
-        request.onsuccess = () => {
-            const db = request.result
-            opened_db = db
-            const store_names = Array.from(db.objectStoreNames).sort((a, b) => a.localeCompare(b))
-            const db_version = db.version
+        const stores = await new Promise<IndexedDbStoreDiagnostics[]>((resolve) => {
+            const tx_timer = setTimeout(() => {
+                resolve(store_names.map((store_name) => ({ name: store_name, count: null })))
+            }, IDB_INSPECT_TIMEOUT_MS)
 
-            if (store_names.length === 0) {
-                finish({ name, version: db_version, stores: [] })
-                return
+            const done = (result: IndexedDbStoreDiagnostics[]) => {
+                clearTimeout(tx_timer)
+                resolve(result)
             }
 
             try {
@@ -165,18 +179,20 @@ function inspect_single_idb(name: string, fallback_version: number | null): Prom
                         count: counts.get(store_name) as number | null
                     }))
 
-                transaction.oncomplete = () => finish({ name, version: db_version, stores: build_stores() })
-                transaction.onerror = () => finish({ name, version: db_version, stores: build_stores() })
-                transaction.onabort = () => finish({ name, version: db_version, stores: build_stores() })
+                transaction.oncomplete = () => done(build_stores())
+                transaction.onerror = () => done(build_stores())
+                transaction.onabort = () => done(build_stores())
             } catch {
-                finish({
-                    name,
-                    version: db_version,
-                    stores: store_names.map((store_name) => ({ name: store_name, count: null }))
-                })
+                done(store_names.map((store_name) => ({ name: store_name, count: null })))
             }
-        }
-    })
+        })
+
+        return { name, version: db_version, stores }
+    } finally {
+        try {
+            db.close()
+        } catch {}
+    }
 }
 
 async function inspect_indexeddb(): Promise<IndexedDbDiagnostics> {
@@ -187,9 +203,10 @@ async function inspect_indexeddb(): Promise<IndexedDbDiagnostics> {
     try {
         const db_list = await indexedDB.databases()
         const valid_dbs = db_list.filter((entry): entry is IDBDatabaseInfo & { name: string } => Boolean(entry.name))
-        const databases = await Promise.all(
+        const inspected = await Promise.all(
             valid_dbs.map((entry) => inspect_single_idb(entry.name, entry.version ?? null))
         )
+        const databases = inspected.filter((entry): entry is IndexedDbDatabaseDiagnostics => entry !== null)
         databases.sort((a, b) => a.name.localeCompare(b.name))
         return { supported: true, databases }
     } catch {

@@ -170,3 +170,228 @@ export class LocalForageMap<V> {
         return this
     }
 }
+
+/**
+ * Opens an existing IndexedDB database without creating one when absent.
+ * Checks `indexedDB.databases()` first so WebKit does not leave empty database shells
+ * behind from aborted `onupgradeneeded` transactions.
+ */
+export async function open_existing_indexed_db(db_name: string): Promise<IDBDatabase | null> {
+    if (typeof indexedDB === "undefined") return null
+
+    if (typeof indexedDB.databases === "function") {
+        const databases = await indexedDB.databases()
+        const matched = databases.find((info) => info.name === db_name)
+        if (!matched || matched.version === 0) return null
+    }
+
+    return await new Promise<IDBDatabase | null>((resolve, reject) => {
+        let aborted_missing = false
+        const request = indexedDB.open(db_name)
+        request.onupgradeneeded = (event) => {
+            if (event.oldVersion === 0) {
+                aborted_missing = true
+                request.transaction?.abort()
+            }
+        }
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => {
+            if (aborted_missing || request.error?.name === "AbortError") {
+                resolve(null)
+                return
+            }
+            reject(request.error ?? new Error(`Failed to open IndexedDB "${db_name}"`))
+        }
+    })
+}
+
+export function delete_indexed_db(db_name: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(db_name)
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error ?? new Error(`Failed to delete IndexedDB "${db_name}"`))
+    })
+}
+
+/**
+ * Manages per-entity isolated IndexedDB databases (one DB per `id` under `db_prefix`)
+ * so large Blob datasets can be dropped cleanly via `indexedDB.deleteDatabase()`.
+ */
+export class IsolatedIndexedDb<V> {
+    private open_dbs = new Map<string, Promise<IDBDatabase>>()
+
+    constructor(
+        private readonly db_prefix: string,
+        private readonly store_name = "files",
+        private readonly db_version = 1
+    ) {}
+
+    private db_name(id: string): string {
+        return `${this.db_prefix}${id}`
+    }
+
+    private attach_lifecycle(db_name: string, db: IDBDatabase, get_entry: () => Promise<IDBDatabase> | null): void {
+        const evict = () => {
+            const entry = get_entry()
+            if (entry && this.open_dbs.get(db_name) === entry) {
+                this.open_dbs.delete(db_name)
+            }
+        }
+        db.onversionchange = () => {
+            evict()
+            db.close()
+        }
+        db.onclose = evict
+    }
+
+    private open_or_create_db(db_name: string): Promise<IDBDatabase> {
+        const cached = this.open_dbs.get(db_name)
+        if (cached) return cached
+
+        const promise = new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(db_name, this.db_version)
+            request.onupgradeneeded = () => {
+                const db = request.result
+                if (!db.objectStoreNames.contains(this.store_name)) {
+                    db.createObjectStore(this.store_name)
+                }
+            }
+            request.onsuccess = () => {
+                const db = request.result
+                this.attach_lifecycle(db_name, db, () => promise)
+                resolve(db)
+            }
+            request.onerror = () => {
+                reject(request.error ?? new Error(`Failed to open IndexedDB "${db_name}"`))
+            }
+        })
+
+        this.open_dbs.set(db_name, promise)
+        promise.catch(() => {
+            if (this.open_dbs.get(db_name) === promise) {
+                this.open_dbs.delete(db_name)
+            }
+        })
+        return promise
+    }
+
+    private async open_existing_db(db_name: string): Promise<IDBDatabase | null> {
+        const cached = this.open_dbs.get(db_name)
+        if (cached) return await cached
+
+        const db = await open_existing_indexed_db(db_name)
+        if (!db) return null
+        if (!db.objectStoreNames.contains(this.store_name)) {
+            db.close()
+            return null
+        }
+
+        const concurrent = this.open_dbs.get(db_name)
+        if (concurrent) {
+            db.close()
+            return await concurrent
+        }
+
+        const entry = Promise.resolve(db)
+        this.attach_lifecycle(db_name, db, () => entry)
+        this.open_dbs.set(db_name, entry)
+        return db
+    }
+
+    private run_transaction<R>(
+        db: IDBDatabase,
+        mode: IDBTransactionMode,
+        executor: (store: IDBObjectStore) => IDBRequest<R>
+    ): Promise<R> {
+        return new Promise<R>((resolve, reject) => {
+            const transaction = db.transaction(this.store_name, mode)
+            const store = transaction.objectStore(this.store_name)
+            let request: IDBRequest<R>
+            try {
+                request = executor(store)
+            } catch (error) {
+                try {
+                    transaction.abort()
+                } catch {}
+                reject(error)
+                return
+            }
+            transaction.oncomplete = () => resolve(request.result)
+            transaction.onerror = () => reject(transaction.error ?? request.error)
+            transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"))
+        })
+    }
+
+    private async with_db<R>(
+        id: string,
+        mode: IDBTransactionMode,
+        create: boolean,
+        executor: (store: IDBObjectStore) => IDBRequest<R>
+    ): Promise<R | undefined> {
+        const db_name = this.db_name(id)
+        const attempt = async (): Promise<R | undefined> => {
+            const db = create ? await this.open_or_create_db(db_name) : await this.open_existing_db(db_name)
+            if (!db) return undefined
+            return await this.run_transaction(db, mode, executor)
+        }
+
+        try {
+            return await attempt()
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "InvalidStateError") {
+                this.open_dbs.delete(db_name)
+                return await attempt()
+            }
+            throw error
+        }
+    }
+
+    public async get(id: string, key: string): Promise<V | undefined> {
+        return await this.with_db<V | undefined>(id, "readonly", false, (store) => store.get(key))
+    }
+
+    public async has(id: string, key: string): Promise<boolean> {
+        const count = await this.with_db<number>(id, "readonly", false, (store) => store.count(key))
+        return (count ?? 0) > 0
+    }
+
+    public async put(id: string, key: string, value: V): Promise<void> {
+        await this.with_db(id, "readwrite", true, (store) => store.put(value, key))
+    }
+
+    public async keys(id: string): Promise<string[]> {
+        const raw_keys = await this.with_db<IDBValidKey[]>(id, "readonly", false, (store) => store.getAllKeys())
+        if (!raw_keys) return []
+        const result: string[] = []
+        for (const key of raw_keys) {
+            if (typeof key === "string") result.push(key)
+        }
+        return result
+    }
+
+    public async list_ids(): Promise<string[]> {
+        if (typeof indexedDB !== "undefined" && typeof indexedDB.databases === "function") {
+            const databases = await indexedDB.databases()
+            const ids: string[] = []
+            for (const info of databases) {
+                if (!info.name || info.version === 0 || !info.name.startsWith(this.db_prefix)) continue
+                ids.push(info.name.slice(this.db_prefix.length))
+            }
+            return ids
+        }
+        return [...this.open_dbs.keys()].map((name) => name.slice(this.db_prefix.length))
+    }
+
+    public async delete_db(id: string): Promise<void> {
+        const db_name = this.db_name(id)
+        const existing = this.open_dbs.get(db_name)
+        if (existing) {
+            this.open_dbs.delete(db_name)
+            try {
+                const db = await existing
+                db.close()
+            } catch {}
+        }
+        await delete_indexed_db(db_name)
+    }
+}
