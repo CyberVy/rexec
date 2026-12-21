@@ -81,48 +81,26 @@ export class StaticResourceCache {
 
         if (url.pathname === "/") {
             const root_url = new URL("/", location.origin)
-            const response_promise = (async () => {
-                const cached_root =
-                    (await this.cache.get(root_url)) ?? (await this.cache.get(root_url, { ignoreSearch: true }))
+            const root_lookup = this.cache
+                .get(root_url)
+                .then((cached) => cached ?? this.cache.get(root_url, { ignoreSearch: true }))
 
-                if (cached_root) {
-                    event.waitUntil(
-                        this.update().catch((error) => {
-                            logger.warn("Background static cache update failed", error)
-                        })
-                    )
-                    return cached_root
-                }
-
-                const response = await fetch(event.request, { cache: "no-store" })
-                if (response.status === 200) {
-                    await this.cache.set(root_url, response.clone())
-                    event.waitUntil(
-                        this.update().catch((error) => {
-                            logger.warn("Initial static cache warm failed", error)
-                        })
-                    )
-                }
-                return response
-            })()
-
-            event.respondWith(response_promise)
+            event.respondWith(
+                root_lookup.then((cached_root) => cached_root ?? fetch(event.request, { cache: "no-store" }))
+            )
+            event.waitUntil(
+                root_lookup
+                    .then(() => this.update())
+                    .catch((error) => {
+                        logger.warn("Background static cache update failed", error)
+                    })
+            )
             return
         }
 
-        const fetch_and_cache = async () => {
-            const cached = await this.cache.get(event.request)
-            if (cached) {
-                return cached
-            }
-            const response = await fetch(event.request, { cache: "no-store" })
-            if (is_cacheable_response(url.pathname, response)) {
-                await this.cache.set(event.request, response.clone())
-            }
-            return response
-        }
-
-        event.respondWith(fetch_and_cache())
+        event.respondWith(
+            this.cache.get(event.request).then((cached) => cached ?? fetch(event.request, { cache: "no-store" }))
+        )
     }
 
     private async update_content(): Promise<void> {
