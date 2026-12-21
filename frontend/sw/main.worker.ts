@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { router } from "@/sw/infra/router"
-import { handle_fetch_for_static_resource, update_static_resource_cache } from "@/sw/infra/static_cache"
+import { ASSET_MANIFEST_PATH, static_resource_cache } from "@/sw/infra/static_cache"
 import { SERVICE_WORKER_API_PATH, type ServiceWorkerApiRequestEnvelope } from "@/infra/service_worker"
 import { is_dev } from "@/infra/version"
 import { HUB_ROUTES } from "@core/protocol"
@@ -31,7 +31,7 @@ router.intercept(
         try {
             const body = (await event.request.json()) as ServiceWorkerApiRequestEnvelope
             if (body?.type === "static_cache_update") {
-                await update_static_resource_cache()
+                await static_resource_cache.update()
                 return new Response(JSON.stringify({ ok: true, data: undefined }), {
                     headers: {
                         "Content-Type": "application/json; charset=utf-8",
@@ -83,6 +83,7 @@ const HUB_API_PREFIXES: readonly string[] = [...Object.values(HUB_ROUTES).map((r
 router.intercept((request, url) => {
     if (url.hostname !== location.hostname) return false
     if (url.href === location.href) return false
+    if (url.pathname === ASSET_MANIFEST_PATH) return false
 
     // Bypass API requests carrying authorization headers or tokens
     if (request.headers.has("Authorization") || url.searchParams.has("token")) {
@@ -95,7 +96,7 @@ router.intercept((request, url) => {
     }
 
     return url.pathname.startsWith("/")
-}, handle_fetch_for_static_resource)
+}, static_resource_cache.handle_fetch)
 
 router.listen()
 

@@ -1,5 +1,5 @@
 export function is_apple_device() {
-    if (typeof window === "undefined") {
+    if (typeof navigator === "undefined") {
         return false
     }
     const user_agent = navigator.userAgent.toLowerCase()
@@ -7,7 +7,7 @@ export function is_apple_device() {
 }
 
 export function is_apple_webkit() {
-    if (typeof window === "undefined") {
+    if (typeof navigator === "undefined") {
         return false
     }
     const user_agent = navigator.userAgent
