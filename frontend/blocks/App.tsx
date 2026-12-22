@@ -1,25 +1,19 @@
 "use client"
 
+import "./globals.css"
 import { Terminal, Zap, Server } from "lucide-react"
-import { useState, useEffect } from "react"
-import { TerminalView, ExecView, NodesView, LaunchAnimation } from "@/blocks"
+import { useState } from "react"
 import { ViewSwitcher } from "@/components"
-import { session_controller } from "@/core/controllers/session_controller"
-import { mount_debug_controllers } from "@/core/controllers/mount"
+import { TerminalView } from "./views/TerminalView"
+import { ExecView } from "./views/ExecView"
+import { NodesView } from "./views/NodesView"
+import { LaunchAnimation } from "./LaunchAnimation"
 
 type ActiveView = "terminal" | "exec" | "nodes"
 
-export default function App() {
+export function App() {
     const [active_view, set_active_view] = useState<ActiveView>("terminal")
     const [show_launch_animation, set_show_launch_animation] = useState(true)
-
-    useEffect(() => {
-        mount_debug_controllers()
-        const cleanup_session = session_controller.start_auto_refresh(10000)
-        return () => {
-            cleanup_session()
-        }
-    }, [])
 
     return (
         <>

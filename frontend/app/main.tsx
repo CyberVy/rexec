@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client"
-import "./globals.css"
-import App from "./App"
+import { App } from "@/blocks"
+import { session_controller } from "@/core/controllers/session_controller"
+import { mount_debug_controllers } from "@/core/controllers/mount"
 import { consola } from "consola"
 import { is_in_native } from "@/infra/device"
 import { register_runtime_inject_script } from "@/infra/runtime_inject"
@@ -26,6 +27,8 @@ async function init_runtime_inject(): Promise<void> {
 
 function mount() {
     void init_runtime_inject().finally(() => {
+        mount_debug_controllers()
+        session_controller.start_auto_refresh(10000)
         const root_element = document.getElementById("root")
         if (root_element) {
             createRoot(root_element).render(<App />)

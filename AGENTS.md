@@ -19,13 +19,12 @@
     - `sdk/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_http`, `push_http`, `open_forward_tunnel`, `open_pty_session`), consumed by `caller/cli/`, `frontend/`, and `extensions/vscode/`.
     - `cli/`: Local command-line interface caller for terminal users (Node.js, builds `dist/rexec.mjs`).
 - `frontend/`: Application frontend GUI and Web UI (React, Vite, Tailwind; isolated via `frontend/tsconfig.json`).
-    - `app/`: Application UI entry points and shells.
+    - `app/`: SPA runtime bootstrap entry (Vite root).
         - `index.html`: SPA HTML shell entry.
-        - `main.tsx`: SPA entry mount point.
-        - `App.tsx`: Main application root component.
-        - `globals.css`: Global styles, font imports, and Tailwind setup.
-    - `blocks/`: Business-facing React UI blocks composed from base components (e.g. `ExecBlock.tsx`, `TerminalBlock.tsx`, `StatusHeader.tsx`).
-        - Put app-specific composite UI here and bind it directly to domain controllers.
+        - `main.tsx`: Runtime bootstrap (service worker, debug controllers, session auto-refresh, native inject) and React root mount for `@/blocks`.
+        - `favicon.ico`: Hashed favicon asset bundled from Vite root.
+    - `blocks/`: Self-contained business UI layer composed from base components and domain controllers, exposed solely through `App` (`@/blocks`).
+        - Put app-specific composite UI here (including root shell `App.tsx` and `globals.css`) and bind it directly to domain controllers.
     - `components/`: Base reusable UI components and UI infrastructure.
         - Put framework-level or reusable domain-agnostic primitives here.
         - Organized by UI system role into `views/` (display primitives), `controls/` (interactive controls), `presentation/` (portals, transitions, modals, sheets, popovers, context menus), `containers/` (view/lifecycle containers), `observers/` (DOM/viewport observers), `feedback/` (haptic feedback), and `styles/` (global tokens, palette, and base CSS), exposed solely through `@/components`, `@/components/hooks`, and `@/components/utils`.
