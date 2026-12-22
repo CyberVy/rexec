@@ -21,9 +21,9 @@ import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, view_switcher_controller } from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
-import { ViewTopBar } from "../ViewTopBar"
+import { ViewTopBar } from "../shared"
 
-export function NodesView() {
+export function NodesScreen() {
     const session = useController(session_controller, {
         events: ["change", "status_change"]
     })

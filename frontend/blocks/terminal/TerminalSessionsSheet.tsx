@@ -5,12 +5,12 @@ import { useController } from "@/components/hooks"
 import { Badge, Button, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 
-export interface TerminalSessionsModalProps {
+export interface TerminalSessionsSheetProps {
     open: boolean
     on_close: () => void
 }
 
-export function TerminalSessionsModal({ open, on_close }: TerminalSessionsModalProps) {
+export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetProps) {
     const pty_state = useController(pty_controller, {
         events: ["change", "ready", "exit"]
     })

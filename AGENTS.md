@@ -24,7 +24,8 @@
         - `main.tsx`: Runtime bootstrap (service worker, debug controllers, session auto-refresh, native inject) and React root mount for `@/blocks`.
         - `favicon.ico`: Hashed favicon asset bundled from Vite root.
     - `blocks/`: Self-contained business UI layer composed from base components and domain controllers, exposed solely through `App` (`@/blocks`).
-        - Put app-specific composite UI here (including root shell `App.tsx` and `globals.css`) and bind it directly to domain controllers.
+        - Root shell: `App.tsx`, `LaunchAnimation.tsx`, and `globals.css`.
+        - Vertical domain slices (`terminal/`, `exec/`, `nodes/`) plus cross-domain `shared/` primitives, forming a strict DAG with zero controllers inside `blocks/`.
     - `components/`: Base reusable UI components and UI infrastructure.
         - Put framework-level or reusable domain-agnostic primitives here.
         - Organized by UI system role into `views/` (display primitives), `controls/` (interactive controls), `presentation/` (portals, transitions, modals, sheets, popovers, context menus), `containers/` (view/lifecycle containers), `observers/` (DOM/viewport observers), `feedback/` (haptic feedback), and `styles/` (global tokens, palette, and base CSS), exposed solely through `@/components`, `@/components/hooks`, and `@/components/utils`.

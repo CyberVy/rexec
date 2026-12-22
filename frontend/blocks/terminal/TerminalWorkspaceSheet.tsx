@@ -6,12 +6,12 @@ import { Badge, Button, EmptyState, FullscreenSheet, List, ListRow, Text } from 
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { format_entry_size } from "@/core/workspace"
 
-export interface TerminalWorkspaceModalProps {
+export interface TerminalWorkspaceSheetProps {
     open: boolean
     on_close: () => void
 }
 
-export function TerminalWorkspaceModal({ open, on_close }: TerminalWorkspaceModalProps) {
+export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceSheetProps) {
     const pty_state = useController(pty_controller, {
         events: ["change", "ready", "exit"]
     })

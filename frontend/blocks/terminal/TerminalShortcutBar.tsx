@@ -5,8 +5,7 @@ import { useController } from "@/components/hooks"
 import { Button, Segmented, Text, TextField, view_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { pty_shortcut_controller, type PtyShortcutKind } from "@/core/controllers/pty_shortcut_controller"
-import { ShortcutEditorField, ShortcutEditorModal } from "../modals"
-import { ShortcutStrip } from "./ShortcutStrip"
+import { ShortcutEditorField, ShortcutEditorSheet, ShortcutStrip } from "../shared"
 
 interface TerminalShortcutForm {
     label: string
@@ -86,7 +85,7 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                 }}
                 on_manage={handle_open_editor}
             />
-            <ShortcutEditorModal
+            <ShortcutEditorSheet
                 title="Terminal Shortcuts"
                 open={is_editor_open}
                 editing_id={editing_id}
@@ -171,7 +170,7 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                         </Button>
                     </div>
                 </form>
-            </ShortcutEditorModal>
+            </ShortcutEditorSheet>
         </>
     )
 }

@@ -9,8 +9,8 @@ import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
 import { session_controller } from "@/core/controllers/session_controller"
-import { ExecShortcutBar } from "../shortcuts"
-import { ViewTopBar } from "../ViewTopBar"
+import { ExecShortcutBar } from "./ExecShortcutBar"
+import { ViewTopBar } from "../shared"
 
 function subscribe_dark_mode(on_change: () => void): () => void {
     if (typeof window === "undefined") return () => {}
@@ -61,7 +61,7 @@ function build_run_style(run: ExecAnsiRun): CSSProperties | undefined {
     return has_style ? style : undefined
 }
 
-export function ExecView() {
+export function ExecScreen() {
     const exec_state = useController(exec_controller, {
         events: ["change"]
     })

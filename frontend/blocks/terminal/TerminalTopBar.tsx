@@ -6,7 +6,7 @@ import { useController } from "@/components/hooks"
 import { Button, Menu, Popover, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
-import { ViewTopBar } from "../ViewTopBar"
+import { ViewTopBar } from "../shared"
 
 function format_display_path(cwd: string | null): string {
     if (!cwd) return "Workspace"

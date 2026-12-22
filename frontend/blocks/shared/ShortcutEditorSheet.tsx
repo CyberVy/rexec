@@ -3,16 +3,16 @@
 import { ArrowLeft, X, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button, EmptyState, FullscreenSheet, List, ListRow, SectionHeader, Text } from "@/components"
-export interface ShortcutEditorModalEntry {
+export interface ShortcutEditorSheetEntry {
     id: string
     label: string
     detail: string
 }
 
-export interface ShortcutEditorModalProps {
+export interface ShortcutEditorSheetProps {
     title: string
     open: boolean
-    entries: ShortcutEditorModalEntry[]
+    entries: ShortcutEditorSheetEntry[]
     editing_id: string | null
     on_close: () => void
     on_edit: (id: string) => void
@@ -32,7 +32,7 @@ export function ShortcutEditorField({ label, children }: { label: string; childr
     )
 }
 
-export function ShortcutEditorModal({
+export function ShortcutEditorSheet({
     title,
     open,
     entries,
@@ -42,7 +42,7 @@ export function ShortcutEditorModal({
     on_remove,
     on_move,
     children
-}: ShortcutEditorModalProps) {
+}: ShortcutEditorSheetProps) {
     return (
         <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">

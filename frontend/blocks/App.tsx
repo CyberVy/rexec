@@ -4,9 +4,9 @@ import "./globals.css"
 import { Terminal, Zap, Server } from "lucide-react"
 import { useState } from "react"
 import { ViewSwitcher } from "@/components"
-import { TerminalView } from "./views/TerminalView"
-import { ExecView } from "./views/ExecView"
-import { NodesView } from "./views/NodesView"
+import { TerminalScreen } from "./terminal"
+import { ExecScreen } from "./exec"
+import { NodesScreen } from "./nodes"
 import { LaunchAnimation } from "./LaunchAnimation"
 
 type ActiveView = "terminal" | "exec" | "nodes"
@@ -33,7 +33,7 @@ export function App() {
                             label: "Terminal",
                             swipe_enabled: true,
                             hide_toolbar: true,
-                            content: <TerminalView />,
+                            content: <TerminalScreen />,
                             overscroll_enabled: false
                         },
                         {
@@ -42,7 +42,7 @@ export function App() {
                             native_icon: "bolt.fill",
                             label: "Exec",
                             swipe_enabled: true,
-                            content: <ExecView />,
+                            content: <ExecScreen />,
                             overscroll_enabled: false
                         },
                         {
@@ -51,7 +51,7 @@ export function App() {
                             native_icon: "server.rack",
                             label: "Nodes",
                             swipe_enabled: true,
-                            content: <NodesView />
+                            content: <NodesScreen />
                         }
                     ]}
                 />

@@ -6,19 +6,17 @@ import { useController } from "@/components/hooks"
 import { Button, List, ListRow, SectionHeader, Text, view_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
-import { TerminalShortcutBar } from "../shortcuts"
-import {
-    TerminalAccessoryBar,
-    TerminalCommandBar,
-    TerminalSessionsModal,
-    TerminalSurface,
-    TerminalTopBar,
-    TerminalWorkspaceModal
-} from "../terminal"
+import { TerminalAccessoryBar } from "./TerminalAccessoryBar"
+import { TerminalCommandBar } from "./TerminalCommandBar"
+import { TerminalSessionsSheet } from "./TerminalSessionsSheet"
+import { TerminalShortcutBar } from "./TerminalShortcutBar"
+import { TerminalSurface } from "./TerminalSurface"
+import { TerminalTopBar } from "./TerminalTopBar"
+import { TerminalWorkspaceSheet } from "./TerminalWorkspaceSheet"
 
-export function TerminalView() {
-    const [is_sessions_modal_open, set_is_sessions_modal_open] = useState(false)
-    const [is_workspace_modal_open, set_is_workspace_modal_open] = useState(false)
+export function TerminalScreen() {
+    const [is_sessions_sheet_open, set_is_sessions_sheet_open] = useState(false)
+    const [is_workspace_sheet_open, set_is_workspace_sheet_open] = useState(false)
     const [is_accessory_bar_open, set_is_accessory_bar_open] = useState(true)
 
     const pty_state = useController(pty_controller, {
@@ -35,26 +33,26 @@ export function TerminalView() {
     const show_node_context =
         active_agent !== null && (detached_sessions.length > 0 || is_checking_sessions || session_state.agent_online)
 
-    const handle_open_sessions_modal = useCallback(() => {
+    const handle_open_sessions_sheet = useCallback(() => {
         void pty_controller.refresh_sessions()
         view_switcher_controller.hide_toolbar()
-        set_is_sessions_modal_open(true)
+        set_is_sessions_sheet_open(true)
     }, [])
 
-    const handle_close_sessions_modal = useCallback(() => {
+    const handle_close_sessions_sheet = useCallback(() => {
         view_switcher_controller.show_toolbar()
-        set_is_sessions_modal_open(false)
+        set_is_sessions_sheet_open(false)
     }, [])
 
-    const handle_open_workspace_modal = useCallback(() => {
+    const handle_open_workspace_sheet = useCallback(() => {
         void pty_controller.load_directory(pty_controller.state.cwd ?? undefined)
         view_switcher_controller.hide_toolbar()
-        set_is_workspace_modal_open(true)
+        set_is_workspace_sheet_open(true)
     }, [])
 
-    const handle_close_workspace_modal = useCallback(() => {
+    const handle_close_workspace_sheet = useCallback(() => {
         view_switcher_controller.show_toolbar()
-        set_is_workspace_modal_open(false)
+        set_is_workspace_sheet_open(false)
     }, [])
 
     const handle_toggle_accessory_bar = useCallback(() => {
@@ -80,8 +78,8 @@ export function TerminalView() {
             <TerminalTopBar
                 is_accessory_bar_open={is_accessory_bar_open}
                 on_toggle_accessory_bar={handle_toggle_accessory_bar}
-                on_open_sessions={handle_open_sessions_modal}
-                on_open_workspace={handle_open_workspace_modal}
+                on_open_sessions={handle_open_sessions_sheet}
+                on_open_workspace={handle_open_workspace_sheet}
             />
 
             {/* Unified Styled DOM Terminal Container */}
@@ -237,8 +235,8 @@ export function TerminalView() {
                 <TerminalCommandBar />
             </div>
 
-            <TerminalSessionsModal open={is_sessions_modal_open} on_close={handle_close_sessions_modal} />
-            <TerminalWorkspaceModal open={is_workspace_modal_open} on_close={handle_close_workspace_modal} />
+            <TerminalSessionsSheet open={is_sessions_sheet_open} on_close={handle_close_sessions_sheet} />
+            <TerminalWorkspaceSheet open={is_workspace_sheet_open} on_close={handle_close_workspace_sheet} />
         </div>
     )
 }

@@ -4,8 +4,7 @@ import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Button, TextField, view_switcher_controller } from "@/components"
 import { exec_shortcut_controller } from "@/core/controllers/exec_shortcut_controller"
-import { ShortcutEditorField, ShortcutEditorModal } from "../modals"
-import { ShortcutStrip } from "./ShortcutStrip"
+import { ShortcutEditorField, ShortcutEditorSheet, ShortcutStrip } from "../shared"
 
 interface ExecShortcutForm {
     label: string
@@ -69,7 +68,7 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
                 }}
                 on_manage={handle_open_editor}
             />
-            <ShortcutEditorModal
+            <ShortcutEditorSheet
                 title="Exec Shortcuts"
                 open={is_editor_open}
                 editing_id={editing_id}
@@ -129,7 +128,7 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
                         </Button>
                     </div>
                 </form>
-            </ShortcutEditorModal>
+            </ShortcutEditorSheet>
         </>
     )
 }
