@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, TextField, view_switcher_controller } from "@/components"
+import { Button, TextField, screen_switcher_controller } from "@/components"
 import { exec_shortcut_controller } from "@/core/controllers/exec_shortcut_controller"
 import { ShortcutEditorField, ShortcutEditorSheet, ShortcutStrip } from "../shared"
 
@@ -30,12 +30,12 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
     }, [])
 
     const handle_open_editor = useCallback(() => {
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_is_editor_open(true)
     }, [])
 
     const handle_close_editor = useCallback(() => {
-        view_switcher_controller.show_toolbar()
+        screen_switcher_controller.show_toolbar()
         set_is_editor_open(false)
         reset_form()
     }, [reset_form])

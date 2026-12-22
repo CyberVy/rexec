@@ -61,7 +61,7 @@ function read_translate_x(node: HTMLElement): number {
 
 /**
  * Row that slides sideways to reveal leading or trailing actions.
- * Touch gestures stop at this row so an ancestor ViewSwitcher does not treat them as a page swipe.
+ * Touch gestures stop at this row so an ancestor ScreenSwitcher does not treat them as a page swipe.
  * Releasing short of half the action width snaps shut. Actions only run their on_click.
  */
 function Swipeout({ leading = [], trailing = [], children, className, ref }: SwipeoutProps) {

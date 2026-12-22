@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, view_switcher_controller } from "@/components"
+import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, screen_switcher_controller } from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
 import { ViewTopBar } from "../shared"
 
@@ -36,7 +36,7 @@ export function NodesScreen() {
     const [show_tokens, set_show_tokens] = useState<Record<string, boolean>>({})
 
     const handle_open_add_sheet = useCallback(() => {
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_editing_agent_id(null)
         set_form_name("")
         set_form_hub("")
@@ -47,7 +47,7 @@ export function NodesScreen() {
     const handle_open_edit_sheet = (agent_id: string) => {
         const agent = session.agents[agent_id]
         if (!agent) return
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_editing_agent_id(agent_id)
         set_form_name(agent.name)
         set_form_hub(agent.hub_url)
@@ -56,7 +56,7 @@ export function NodesScreen() {
     }
 
     const handle_close_sheet = useCallback(() => {
-        view_switcher_controller.show_toolbar()
+        screen_switcher_controller.show_toolbar()
         set_is_sheet_open(false)
     }, [])
 
@@ -89,7 +89,7 @@ export function NodesScreen() {
 
     return (
         <div className="flex flex-col px-4 pt-3 pb-24 gap-2 min-h-0">
-            <ViewTopBar active_view="nodes">
+            <ViewTopBar active_screen="nodes">
                 <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
                     <Badge tone="subtle" shape="pill" mono className="bg-background/60 px-2 gap-1 text-[11px] shrink-0">
                         <Wifi className="size-3" />

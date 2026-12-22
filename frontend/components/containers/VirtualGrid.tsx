@@ -224,7 +224,7 @@ function VirtualGrid<T>({
             const grid_el = grid_ref.current
             if (!track_el || !grid_el) return
 
-            // Freeze state while hidden (e.g., inactive ViewSwitcher keep-alive panel with `display: none`).
+            // Freeze state while hidden (e.g., inactive ScreenSwitcher keep-alive panel with `display: none`).
             if (is_element_hidden(track_el)) {
                 was_hidden_ref.current = true
                 return

@@ -10,12 +10,18 @@ import {
     normalize_toolbar_color,
     resolve_host_status,
     resolve_toolbar_color_override,
-    view_switcher_controller
-} from "./ViewSwitcherController"
+    screen_switcher_controller
+} from "./ScreenSwitcherController"
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react"
 import type { UIKitEasing, UIKitNodeStyle, UIKitTransition, UIKitViewportPlacement } from "@/infra"
-import type { ResolvedToolbarColor, ToolbarColor, ToolbarLayout, View, ViewSwitcherToolbarProps } from "./types"
-import styles from "./ViewSwitcherToolbar.module.css"
+import type {
+    ResolvedToolbarColor,
+    ScreenSwitcherItem,
+    ScreenSwitcherToolbarProps,
+    ToolbarColor,
+    ToolbarLayout
+} from "./types"
+import styles from "./ScreenSwitcherToolbar.module.css"
 
 const TOOLBAR_TRANSITION_EASING: UIKitEasing = [0.4, 0, 0.2, 1]
 const TOOLBAR_TRANSITION_DURATION = 0.3
@@ -129,44 +135,44 @@ function get_tab_active_appearance(
     }
     return {
         style: {
-            "--viewswitcher-active-light": active_color.light,
-            "--viewswitcher-active-dark": active_color.dark
+            "--screenswitcher-active-light": active_color.light,
+            "--screenswitcher-active-dark": active_color.dark
         } as CSSProperties,
-        text_class: "text-(--viewswitcher-active-light) dark:text-(--viewswitcher-active-dark)"
+        text_class: "text-(--screenswitcher-active-light) dark:text-(--screenswitcher-active-dark)"
     }
 }
 
 /**
  * Isolated controller subscriber for web and iOS native toolbars.
- * Keeping this subscription out of ViewSwitcher ensures toolbar preview/visibility
+ * Keeping this subscription out of ScreenSwitcher ensures toolbar preview/visibility
  * changes during Step 3-5 never trigger panel tree re-renders.
  */
-export function ViewSwitcherToolbarHost<T extends string>({
+export function ScreenSwitcherToolbarHost<T extends string>({
     switcher_id,
     host_switcher_id,
-    host_view_id,
-    views,
-    active_view_id,
+    host_screen_id,
+    screens,
+    active_screen_id,
     toolbar_layout,
     toolbar_suppressed,
     active_color,
-    on_view_select
+    on_screen_select
 }: {
     switcher_id: string
     host_switcher_id: string | null
-    host_view_id: string | null
-    views: View<T>[]
-    active_view_id: T
+    host_screen_id: string | null
+    screens: ScreenSwitcherItem<T>[]
+    active_screen_id: T
     toolbar_layout: ToolbarLayout
     toolbar_suppressed: boolean
     active_color?: ToolbarColor
-    on_view_select: (view_id: T) => boolean
+    on_screen_select: (screen_id: T) => boolean
 }) {
-    const host_status_key = useController(view_switcher_controller, {
+    const host_status_key = useController(screen_switcher_controller, {
         events: "change",
         selector: (state) => {
             if (host_switcher_id === null) return "100"
-            const status = resolve_host_status(state, host_switcher_id, host_view_id)
+            const status = resolve_host_status(state, host_switcher_id, host_screen_id)
             return `${status.is_host_visible ? 1 : 0}${status.is_host_transitioning ? 1 : 0}${status.is_host_animated ? 1 : 0}`
         },
         server_snapshot: "100"
@@ -175,42 +181,42 @@ export function ViewSwitcherToolbarHost<T extends string>({
     const is_host_transitioning = host_status_key[1] === "1"
     const is_host_animated = host_status_key[2] === "1"
 
-    const preview_view_id = useController(view_switcher_controller, {
+    const preview_screen_id = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => (state.instances[switcher_id]?.preview_view_id as T | null) ?? null,
+        selector: (state) => (state.instances[switcher_id]?.preview_screen_id as T | null) ?? null,
         server_snapshot: null
     })
-    const is_interactive = useController(view_switcher_controller, {
+    const is_interactive = useController(screen_switcher_controller, {
         events: "change",
         selector: (state) => state.active_transition_switcher_id === null,
         server_snapshot: true
     })
-    const is_controller_toolbar_hidden = useController(view_switcher_controller, {
+    const is_controller_toolbar_hidden = useController(screen_switcher_controller, {
         events: "change",
         selector: (state) => state.is_toolbar_hidden,
         server_snapshot: false
     })
 
-    const visual_active_view_id = preview_view_id ?? active_view_id
-    const visual_active_view = views.find((view) => view.id === visual_active_view_id)
+    const visual_active_screen_id = preview_screen_id ?? active_screen_id
+    const visual_active_screen = screens.find((screen) => screen.id === visual_active_screen_id)
 
-    const color_override = useController(view_switcher_controller, {
+    const color_override = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => resolve_toolbar_color_override(state, switcher_id, visual_active_view_id),
+        selector: (state) => resolve_toolbar_color_override(state, switcher_id, visual_active_screen_id),
         server_snapshot: null
     })
 
-    const is_visible = !visual_active_view?.hide_toolbar && !is_controller_toolbar_hidden
+    const is_visible = !visual_active_screen?.hide_toolbar && !is_controller_toolbar_hidden
     const resolved_active_color =
         color_override ??
-        normalize_toolbar_color(visual_active_view?.active_color) ??
+        normalize_toolbar_color(visual_active_screen?.active_color) ??
         normalize_toolbar_color(active_color) ??
         null
 
     const native_toolbar_active = is_native_toolbar_available(toolbar_layout)
     const native_enabled = native_toolbar_active && !toolbar_suppressed
     const is_top = toolbar_layout === "top-floating"
-    const should_show = is_host_visible && is_visible && views.length > 0
+    const should_show = is_host_visible && is_visible && screens.length > 0
 
     // Animate visibility changes triggered by hide/show or host swipes;
     // keep initial mounts and instant host tab taps non-animated.
@@ -247,31 +253,31 @@ export function ViewSwitcherToolbarHost<T extends string>({
               anchor: "bottom-center",
               insets: { bottom: BOTTOM_INSET },
               size: {
-                  width: Math.max(views.length, 1) * BOTTOM_ITEM_WIDTH + BOTTOM_CHROME_WIDTH,
+                  width: Math.max(screens.length, 1) * BOTTOM_ITEM_WIDTH + BOTTOM_CHROME_WIDTH,
                   height: BOTTOM_PILL_HEIGHT
               }
           }
 
-    const native_items = views.map((view) => ({
-        id: view.id,
-        label: view.label ?? "",
-        icon: view.native_icon ?? ""
+    const native_items = screens.map((screen) => ({
+        id: screen.id,
+        label: screen.label ?? "",
+        icon: screen.native_icon ?? ""
     }))
 
     const native_props = is_top
         ? {
               items: native_items,
-              active_id: visual_active_view_id,
+              active_id: visual_active_screen_id,
               active_color: resolved_active_color
           }
         : {
               items: native_items,
-              active_id: visual_active_view_id,
+              active_id: visual_active_screen_id,
               tint_color: resolved_active_color ?? NATIVE_TAB_BAR_DEFAULT_TINT_COLOR
           }
 
     useNativeSurface({
-        id: `view_switcher_toolbar:${toolbar_layout}:${switcher_id}`,
+        id: `screen_switcher_toolbar:${toolbar_layout}:${switcher_id}`,
         kind: is_top ? "segmented_control" : "tab_bar",
         enabled: native_enabled,
         space: "viewport",
@@ -283,27 +289,27 @@ export function ViewSwitcherToolbarHost<T extends string>({
         props: native_props,
         on_event: (event) => {
             if (event.type !== "select" || !event.payload.id) return
-            return on_view_select(event.payload.id as T)
+            return on_screen_select(event.payload.id as T)
         }
     })
 
     if (native_toolbar_active || toolbar_suppressed) return null
 
     return (
-        <ViewSwitcherToolbar
-            views={views}
-            active_view_id={visual_active_view_id}
+        <ScreenSwitcherToolbar
+            screens={screens}
+            active_screen_id={visual_active_screen_id}
             toolbar_layout={toolbar_layout}
             visible={is_visible}
             interactive={is_interactive}
             active_color={resolved_active_color}
-            on_view_select={on_view_select}
+            on_screen_select={on_screen_select}
         />
     )
 }
 
-/** Presentation only; ViewSwitcherToolbarHost owns reactive controller state. */
-export function ViewSwitcherToolbar<T extends string>(props: ViewSwitcherToolbarProps<T>) {
+/** Presentation only; ScreenSwitcherToolbarHost owns reactive controller state. */
+export function ScreenSwitcherToolbar<T extends string>(props: ScreenSwitcherToolbarProps<T>) {
     if (props.toolbar_layout === "bottom-floating") {
         return <BottomFloatingToolbar {...props} />
     }
@@ -312,18 +318,18 @@ export function ViewSwitcherToolbar<T extends string>(props: ViewSwitcherToolbar
 }
 
 function BottomFloatingToolbar<T extends string>({
-    views,
-    active_view_id,
+    screens,
+    active_screen_id,
     visible,
     interactive,
     active_color,
-    on_view_select
-}: ViewSwitcherToolbarProps<T>) {
+    on_screen_select
+}: ScreenSwitcherToolbarProps<T>) {
     const [preview_index, set_preview_index] = useState<number | null>(null)
 
-    const active_index = views.findIndex((view) => view.id === active_view_id)
+    const active_index = screens.findIndex((screen) => screen.id === active_screen_id)
     const visual_index = preview_index ?? active_index
-    const tab_count = views.length
+    const tab_count = screens.length
 
     const shell_ref = useRef<HTMLDivElement | null>(null)
     const track_ref = useRef<HTMLDivElement | null>(null)
@@ -331,23 +337,23 @@ function BottomFloatingToolbar<T extends string>({
     const gesture_ref = useRef<ScrubGestureSession | null>(null)
     const cancel_commit_ref = useRef<(() => void) | null>(null)
     const last_layout_ref = useRef({ visual_index, tab_count })
-    const latest_ref = useRef({ views, active_view_id, active_index, on_view_select })
+    const latest_ref = useRef({ screens, active_screen_id, active_index, on_screen_select })
 
     const cancel_pending_commit = () => {
         cancel_commit_ref.current?.()
         cancel_commit_ref.current = null
     }
 
-    const commit_view_select = (view_id: T) => {
+    const commit_screen_select = (screen_id: T) => {
         cancel_pending_commit()
         let committed = false
         const cancel = get_spring().when_motion_committed(() => {
             committed = true
             cancel_commit_ref.current = null
             set_preview_index(null)
-            const { active_view_id: current_active_view_id, on_view_select: select_view } = latest_ref.current
-            if (view_id === current_active_view_id) return
-            select_view(view_id)
+            const { active_screen_id: current_active_screen_id, on_screen_select: select_screen } = latest_ref.current
+            if (screen_id === current_active_screen_id) return
+            select_screen(screen_id)
         })
         if (!committed) {
             cancel_commit_ref.current = cancel
@@ -356,7 +362,7 @@ function BottomFloatingToolbar<T extends string>({
 
     const measure_cell_width = (): number => {
         const track_el = track_ref.current
-        const count = latest_ref.current.views.length
+        const count = latest_ref.current.screens.length
         if (!track_el || count <= 0) return 0
         const width = track_el.offsetWidth || track_el.getBoundingClientRect().width
         return width > 0 ? width / count : 0
@@ -418,8 +424,8 @@ function BottomFloatingToolbar<T extends string>({
         if (!gesture) return
 
         const {
-            views: current_views,
-            active_view_id: current_active_view_id,
+            screens: current_screens,
+            active_screen_id: current_active_screen_id,
             active_index: current_active_index
         } = latest_ref.current
 
@@ -441,27 +447,30 @@ function BottomFloatingToolbar<T extends string>({
                     spring.get_shell_scale_x()
                 )
                 within_tap_release_zone =
-                    clamp_index(Math.floor(local_x / gesture.cell_width), current_views.length) ===
+                    clamp_index(Math.floor(local_x / gesture.cell_width), current_screens.length) ===
                     gesture.current_target_index
             }
         }
 
         const did_scroll_during_tap = !gesture.is_dragging && Math.abs(window.scrollY - gesture.start_scroll_y) > 0.5
         const commit_intent =
-            should_commit && within_tap_release_zone && !did_scroll_during_tap && view_switcher_controller.can_switch()
+            should_commit &&
+            within_tap_release_zone &&
+            !did_scroll_during_tap &&
+            screen_switcher_controller.can_switch()
         const target_index = commit_intent ? gesture.current_target_index : current_active_index
-        const target_view = target_index >= 0 ? current_views[target_index] : undefined
-        const will_switch = commit_intent && Boolean(target_view && target_view.id !== current_active_view_id)
+        const target_screen = target_index >= 0 ? current_screens[target_index] : undefined
+        const will_switch = commit_intent && Boolean(target_screen && target_screen.id !== current_active_screen_id)
 
         spring.release_lift(should_commit ? timestamp : undefined)
 
-        if (will_switch && target_view) {
+        if (will_switch && target_screen) {
             if (gesture.is_dragging) {
                 spring.spring_to(target_index * gesture.cell_width, "snap", undefined, gesture.cell_width)
             } else {
                 trigger_selection_haptic()
             }
-            commit_view_select(target_view.id)
+            commit_screen_select(target_screen.id)
             return
         }
 
@@ -476,10 +485,10 @@ function BottomFloatingToolbar<T extends string>({
     }
 
     useLayoutEffect(() => {
-        latest_ref.current = { views, active_view_id, active_index, on_view_select }
+        latest_ref.current = { screens, active_screen_id, active_index, on_screen_select }
     })
 
-    // Single owner for discrete slot transitions (press-down glide, external view switches,
+    // Single owner for discrete slot transitions (press-down glide, external screen switches,
     // cancelled/blocked press bounce-back). Tracks visual_index so committing a previewed tab
     // on long-press release (visual_index unchanged) never replays the slide animation.
     useLayoutEffect(() => {
@@ -525,7 +534,7 @@ function BottomFloatingToolbar<T extends string>({
     }, [])
 
     const handle_pointer_down = (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (!interactive || !visible || tab_count === 0 || !view_switcher_controller.can_switch()) return
+        if (!interactive || !visible || tab_count === 0 || !screen_switcher_controller.can_switch()) return
         if (event.pointerType === "mouse" && event.button !== 0) return
         if (gesture_ref.current !== null) return
 
@@ -708,8 +717,8 @@ function BottomFloatingToolbar<T extends string>({
                     aria-orientation="horizontal"
                     className="relative z-1 grid grid-flow-col auto-cols-fr items-center size-full rounded-[inherit] overflow-hidden"
                 >
-                    {views.map((view, index) => {
-                        const is_committed_active = view.id === active_view_id
+                    {screens.map((screen, index) => {
+                        const is_committed_active = screen.id === active_screen_id
                         const is_visual_active = index === visual_index
                         const { style: custom_active_style, text_class } = get_tab_active_appearance(
                             is_visual_active,
@@ -718,7 +727,7 @@ function BottomFloatingToolbar<T extends string>({
 
                         return (
                             <button
-                                key={view.id}
+                                key={screen.id}
                                 type="button"
                                 role="tab"
                                 aria-selected={is_visual_active}
@@ -734,7 +743,7 @@ function BottomFloatingToolbar<T extends string>({
                                     // Pointer interactions are owned exclusively by PointerEvents;
                                     // handle only non-pointer activations (keyboard/AT/programmatic click).
                                     if (event.detail !== 0 || gesture_ref.current !== null) return
-                                    if (!view_switcher_controller.can_switch()) return
+                                    if (!screen_switcher_controller.can_switch()) return
                                     const cell_width = measure_cell_width()
                                     const spring = get_spring()
                                     spring.begin_lift(
@@ -746,7 +755,7 @@ function BottomFloatingToolbar<T extends string>({
                                     if (is_committed_active) return
                                     trigger_selection_haptic()
                                     set_preview_index(index)
-                                    commit_view_select(view.id)
+                                    commit_screen_select(screen.id)
                                 }}
                             >
                                 <span
@@ -763,15 +772,15 @@ function BottomFloatingToolbar<T extends string>({
                                         text_class
                                     )}
                                 >
-                                    {view.icon}
-                                    {view.label && (
+                                    {screen.icon}
+                                    {screen.label && (
                                         <span
                                             className={join_classes(
                                                 "max-w-full truncate font-medium leading-none",
-                                                view.icon ? "text-[10px]" : "text-[13px]"
+                                                screen.icon ? "text-[10px]" : "text-[13px]"
                                             )}
                                         >
-                                            {view.label}
+                                            {screen.label}
                                         </span>
                                     )}
                                 </span>
@@ -785,13 +794,13 @@ function BottomFloatingToolbar<T extends string>({
 }
 
 function TopFloatingToolbar<T extends string>({
-    views,
-    active_view_id,
+    screens,
+    active_screen_id,
     visible,
     interactive,
     active_color,
-    on_view_select
-}: ViewSwitcherToolbarProps<T>) {
+    on_screen_select
+}: ScreenSwitcherToolbarProps<T>) {
     return (
         <div
             ref={attach_touch_bubble_guard}
@@ -806,8 +815,8 @@ function TopFloatingToolbar<T extends string>({
             )}
         >
             <div className="inline-flex flex-row items-center bg-transparent! backdrop-blur-none! gap-0.5">
-                {views.map((view) => {
-                    const is_active = view.id === active_view_id
+                {screens.map((screen) => {
+                    const is_active = screen.id === active_screen_id
                     const { style: custom_active_style, text_class } = get_tab_active_appearance(
                         is_active,
                         active_color
@@ -815,11 +824,11 @@ function TopFloatingToolbar<T extends string>({
 
                     return (
                         <button
-                            key={view.id}
+                            key={screen.id}
                             type="button"
                             className="focus-visible:outline-none disabled:pointer-events-none"
                             disabled={!interactive || is_active}
-                            onClick={() => on_view_select(view.id)}
+                            onClick={() => on_screen_select(screen.id)}
                         >
                             <HapticContainer>
                                 <span
@@ -835,13 +844,15 @@ function TopFloatingToolbar<T extends string>({
                                             style={custom_active_style}
                                             className={join_classes(
                                                 "flex flex-row items-center justify-center gap-1 transition-colors",
-                                                view.label ? "[&_svg]:size-3.5!" : "[&_svg]:size-4!",
+                                                screen.label ? "[&_svg]:size-3.5!" : "[&_svg]:size-4!",
                                                 text_class
                                             )}
                                         >
-                                            {view.icon}
-                                            {view.label && (
-                                                <span className="text-xs font-semibold leading-none">{view.label}</span>
+                                            {screen.icon}
+                                            {screen.label && (
+                                                <span className="text-xs font-semibold leading-none">
+                                                    {screen.label}
+                                                </span>
                                             )}
                                         </span>
                                     </span>

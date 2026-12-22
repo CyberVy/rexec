@@ -3,7 +3,7 @@
 import { Loader2, Play, Plus, Server } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, List, ListRow, SectionHeader, Text, view_switcher_controller } from "@/components"
+import { Button, List, ListRow, SectionHeader, Text, screen_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
 import { TerminalAccessoryBar } from "./TerminalAccessoryBar"
@@ -35,23 +35,23 @@ export function TerminalScreen() {
 
     const handle_open_sessions_sheet = useCallback(() => {
         void pty_controller.refresh_sessions()
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_is_sessions_sheet_open(true)
     }, [])
 
     const handle_close_sessions_sheet = useCallback(() => {
-        view_switcher_controller.show_toolbar()
+        screen_switcher_controller.show_toolbar()
         set_is_sessions_sheet_open(false)
     }, [])
 
     const handle_open_workspace_sheet = useCallback(() => {
         void pty_controller.load_directory(pty_controller.state.cwd ?? undefined)
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_is_workspace_sheet_open(true)
     }, [])
 
     const handle_close_workspace_sheet = useCallback(() => {
-        view_switcher_controller.show_toolbar()
+        screen_switcher_controller.show_toolbar()
         set_is_workspace_sheet_open(false)
     }, [])
 
@@ -64,7 +64,7 @@ export function TerminalScreen() {
     }
 
     const handle_open_nodes = () => {
-        view_switcher_controller.switch_view("nodes")
+        screen_switcher_controller.switch_screen("nodes")
     }
 
     return (

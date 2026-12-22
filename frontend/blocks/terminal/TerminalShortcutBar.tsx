@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, Segmented, Text, TextField, view_switcher_controller } from "@/components"
+import { Button, Segmented, Text, TextField, screen_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { pty_shortcut_controller, type PtyShortcutKind } from "@/core/controllers/pty_shortcut_controller"
 import { ShortcutEditorField, ShortcutEditorSheet, ShortcutStrip } from "../shared"
@@ -43,12 +43,12 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
     }, [])
 
     const handle_open_editor = useCallback(() => {
-        view_switcher_controller.hide_toolbar()
+        screen_switcher_controller.hide_toolbar()
         set_is_editor_open(true)
     }, [])
 
     const handle_close_editor = useCallback(() => {
-        view_switcher_controller.show_toolbar()
+        screen_switcher_controller.show_toolbar()
         set_is_editor_open(false)
         reset_form()
     }, [reset_form])

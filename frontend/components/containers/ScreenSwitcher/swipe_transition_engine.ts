@@ -1,7 +1,7 @@
 import { create_swipe_gesture, is_virtual_keyboard_open, run_spring_animation } from "@/infra"
 import type { SwipeEndResult } from "@/infra/gestures"
-import { view_switcher_controller } from "./ViewSwitcherController"
-import type { View } from "./types"
+import { screen_switcher_controller } from "./ScreenSwitcherController"
+import type { ScreenSwitcherItem } from "./types"
 
 const COMMIT_SYNC_FRAMES = 3
 
@@ -19,7 +19,7 @@ function clamp_scroll_y(scroll_y: number): number {
  *
  * On iOS WebKit, window.scrollTo updates the WebContent process immediately while UIKit's
  * UIScrollView syncs contentOffset on a later composited layer-tree commit. Any touch that
- * begins before that commit is anchored to the previous view's offset; letting its touchmove
+ * begins before that commit is anchored to the previous screen's offset; letting its touchmove
  * proceed allows UIKit to push the stale offset back over the restored scrollY.
  */
 class ScrollSyncBarrier {
@@ -143,16 +143,16 @@ class ScrollSyncBarrier {
     }
 }
 
-/** Shared across all ViewSwitcher instances because they coordinate a single document UIScrollView. */
+/** Shared across all ScreenSwitcher instances because they coordinate a single document UIScrollView. */
 const shared_scroll_barrier = new ScrollSyncBarrier()
 
 export function resolve_remember_scroll<T extends string>(
-    view: View<T>,
+    screen: ScreenSwitcherItem<T>,
     keep_alive_default: boolean,
     remember_scroll_default: boolean
 ): boolean {
-    const is_keep_alive = view.keep_alive ?? keep_alive_default
-    return is_keep_alive && (view.remember_scroll ?? remember_scroll_default)
+    const is_keep_alive = screen.keep_alive ?? keep_alive_default
+    return is_keep_alive && (screen.remember_scroll ?? remember_scroll_default)
 }
 
 interface TransitionSlot<T extends string> {
@@ -194,20 +194,20 @@ type EngineState<T extends string> =
       }
 
 export interface EngineHostSnapshot<T extends string> {
-    views: View<T>[]
-    active_view_id: T
+    screens: ScreenSwitcherItem<T>[]
+    active_screen_id: T
     keep_alive_default: boolean
     remember_scroll_default: boolean
     container_el: HTMLDivElement | null
     spacer_el: HTMLDivElement | null
-    get_panel_el: (view_id: T) => HTMLDivElement | null
+    get_panel_el: (screen_id: T) => HTMLDivElement | null
 }
 
 export interface SwipeTransitionEngineHost<T extends string> {
     get_snapshot: () => EngineHostSnapshot<T>
-    ensure_views_mounted: (view_ids: T[]) => void
-    on_view_change_start: (view_id: T) => void
-    on_transition_settled: (switched_view_id: T | null) => void
+    ensure_screens_mounted: (screen_ids: T[]) => void
+    on_screen_change_start: (screen_id: T) => void
+    on_transition_settled: (switched_screen_id: T | null) => void
 }
 
 function clear_panel_transition_styles(el: HTMLDivElement): void {
@@ -257,11 +257,11 @@ function measure_containing_block_origin(container_el: HTMLElement): { x: number
 /**
  * Pure DOM finite-state machine enforcing the strict 6-step swipe transition sequence:
  * 1. touchstart   -> record touch origin without blocking propagation
- * 2. touchmove    -> lock direction; stop propagation if this switcher has a target view, otherwise bubble to parent
+ * 2. touchmove    -> lock direction; stop propagation if this switcher has a target screen, otherwise bubble to parent
  * 3. lock success -> record window.scrollY once, hold height with spacer, compensate containing block, switch to fixed
  * 4. drag move    -> pure GPU translate3d updates with zero React renders
- * 5. touchend     -> threshold check, notify on_view_change_start, run velocity-matched WAAPI spring transition
- * 6. settle       -> restore static flow, collapse spacer, restore target window.scrollY once, commit view change
+ * 5. touchend     -> threshold check, notify on_screen_change_start, run velocity-matched WAAPI spring transition
+ * 6. settle       -> restore static flow, collapse spacer, restore target window.scrollY once, commit screen change
  */
 export class SwipeTransitionEngine<T extends string> {
     private readonly switcher_id: string
@@ -284,14 +284,14 @@ export class SwipeTransitionEngine<T extends string> {
         shared_scroll_barrier.release_after_commit(this.switcher_id, true)
     }
 
-    public record_scroll(view_id: T, remember_scroll: boolean): void {
+    public record_scroll(screen_id: T, remember_scroll: boolean): void {
         if (!remember_scroll) return
-        this.scroll_positions.set(view_id, clamp_scroll_y(window.scrollY))
+        this.scroll_positions.set(screen_id, clamp_scroll_y(window.scrollY))
     }
 
-    public get_restore_scroll_y(view_id: T, remember_scroll: boolean): number {
+    public get_restore_scroll_y(screen_id: T, remember_scroll: boolean): number {
         if (!remember_scroll) return 0
-        return this.scroll_positions.get(view_id) ?? 0
+        return this.scroll_positions.get(screen_id) ?? 0
     }
 
     public bind(container_el: HTMLDivElement): void {
@@ -300,17 +300,17 @@ export class SwipeTransitionEngine<T extends string> {
         const swipe_gesture = create_swipe_gesture({
             enabled: (direction) => {
                 if (this.state.phase !== "idle" || shared_scroll_barrier.is_active()) return false
-                if (!view_switcher_controller.can_switch()) return false
+                if (!screen_switcher_controller.can_switch()) return false
                 if (is_virtual_keyboard_open()) return false
 
-                const { views, active_view_id } = this.host.get_snapshot()
-                const active_index = views.findIndex((view) => view.id === active_view_id)
+                const { screens, active_screen_id } = this.host.get_snapshot()
+                const active_index = screens.findIndex((screen) => screen.id === active_screen_id)
                 if (active_index === -1) return false
 
-                const active_view = views[active_index]
-                if (active_view.swipe_enabled === false) return false
+                const active_screen = screens[active_index]
+                if (active_screen.swipe_enabled === false) return false
                 if (direction === "right" && active_index <= 0) return false
-                if (direction === "left" && active_index >= views.length - 1) return false
+                if (direction === "left" && active_index >= screens.length - 1) return false
 
                 return true
             },
@@ -342,7 +342,7 @@ export class SwipeTransitionEngine<T extends string> {
 
         if (current_state.phase === "entering") {
             cancelAnimationFrame(current_state.raf_id)
-            view_switcher_controller.release_transition(this.switcher_id)
+            screen_switcher_controller.release_transition(this.switcher_id)
             return
         }
 
@@ -356,7 +356,7 @@ export class SwipeTransitionEngine<T extends string> {
         current_state.geometry.spacer_el.style.display = "none"
         current_state.geometry.spacer_el.style.height = ""
 
-        view_switcher_controller.release_transition(this.switcher_id)
+        screen_switcher_controller.release_transition(this.switcher_id)
     }
 
     // ============================================================================
@@ -365,7 +365,7 @@ export class SwipeTransitionEngine<T extends string> {
 
     private schedule_enter_dragging(): boolean {
         if (this.state.phase !== "idle") return false
-        if (!view_switcher_controller.claim_transition(this.switcher_id)) return false
+        if (!screen_switcher_controller.claim_transition(this.switcher_id)) return false
 
         const raf_id = requestAnimationFrame(() => {
             this.commit_enter_dragging()
@@ -385,37 +385,38 @@ export class SwipeTransitionEngine<T extends string> {
 
         const initial_raw_dx = this.state.pending_dx
         const snapshot = this.host.get_snapshot()
-        const { views, active_view_id, keep_alive_default, remember_scroll_default, container_el, spacer_el } = snapshot
-        const active_index = views.findIndex((view) => view.id === active_view_id)
+        const { screens, active_screen_id, keep_alive_default, remember_scroll_default, container_el, spacer_el } =
+            snapshot
+        const active_index = screens.findIndex((screen) => screen.id === active_screen_id)
 
         if (active_index === -1 || !container_el || !spacer_el) {
             this.state = { phase: "idle" }
-            view_switcher_controller.release_transition(this.switcher_id)
+            screen_switcher_controller.release_transition(this.switcher_id)
             return false
         }
 
-        const active_view = views[active_index]
-        const prev_view = active_index > 0 ? views[active_index - 1] : null
-        const next_view = active_index < views.length - 1 ? views[active_index + 1] : null
+        const active_screen = screens[active_index]
+        const prev_screen = active_index > 0 ? screens[active_index - 1] : null
+        const next_screen = active_index < screens.length - 1 ? screens[active_index + 1] : null
 
         const missing_neighbor_ids: T[] = []
-        if (prev_view && !snapshot.get_panel_el(prev_view.id)) missing_neighbor_ids.push(prev_view.id)
-        if (next_view && !snapshot.get_panel_el(next_view.id)) missing_neighbor_ids.push(next_view.id)
+        if (prev_screen && !snapshot.get_panel_el(prev_screen.id)) missing_neighbor_ids.push(prev_screen.id)
+        if (next_screen && !snapshot.get_panel_el(next_screen.id)) missing_neighbor_ids.push(next_screen.id)
         if (missing_neighbor_ids.length > 0) {
-            this.host.ensure_views_mounted(missing_neighbor_ids)
+            this.host.ensure_screens_mounted(missing_neighbor_ids)
         }
 
-        const active_el = snapshot.get_panel_el(active_view.id)
+        const active_el = snapshot.get_panel_el(active_screen.id)
         if (!active_el) {
             this.state = { phase: "idle" }
-            view_switcher_controller.release_transition(this.switcher_id)
+            screen_switcher_controller.release_transition(this.switcher_id)
             return false
         }
 
         // Single synchronous read pass before ANY DOM writes
         const active_scroll_y = window.scrollY
-        if (resolve_remember_scroll(active_view, keep_alive_default, remember_scroll_default)) {
-            this.scroll_positions.set(active_view.id, clamp_scroll_y(active_scroll_y))
+        if (resolve_remember_scroll(active_screen, keep_alive_default, remember_scroll_default)) {
+            this.scroll_positions.set(active_screen.id, clamp_scroll_y(active_scroll_y))
         }
 
         const active_rect = active_el.getBoundingClientRect()
@@ -427,20 +428,24 @@ export class SwipeTransitionEngine<T extends string> {
         const base_x = active_rect.left - cb_origin.x
 
         let initial_dx = initial_raw_dx
-        if (initial_dx < 0 && !next_view) initial_dx = 0
-        if (initial_dx > 0 && !prev_view) initial_dx = 0
+        if (initial_dx < 0 && !next_screen) initial_dx = 0
+        if (initial_dx > 0 && !prev_screen) initial_dx = 0
         initial_dx = Math.max(-viewport_width, Math.min(viewport_width, initial_dx))
 
         // Single pure write pass: hold spacer first, then promote participating panels to fixed
         spacer_el.style.height = `${active_height}px`
         spacer_el.style.display = "block"
 
-        const prepare_slot = (view: View<T>, slot_offset_x: number, is_active: boolean): TransitionSlot<T> | null => {
-            const el = snapshot.get_panel_el(view.id)
+        const prepare_slot = (
+            screen: ScreenSwitcherItem<T>,
+            slot_offset_x: number,
+            is_active: boolean
+        ): TransitionSlot<T> | null => {
+            const el = snapshot.get_panel_el(screen.id)
             if (!el) return null
 
-            const remember = resolve_remember_scroll(view, keep_alive_default, remember_scroll_default)
-            const scroll_y = is_active ? active_scroll_y : remember ? (this.scroll_positions.get(view.id) ?? 0) : 0
+            const remember = resolve_remember_scroll(screen, keep_alive_default, remember_scroll_default)
+            const scroll_y = is_active ? active_scroll_y : remember ? (this.scroll_positions.get(screen.id) ?? 0) : 0
             const viewport_y = doc_top - scroll_y
             const top_offset = viewport_y - cb_origin.y
             const box_height = Math.max(0, viewport_height - viewport_y)
@@ -459,7 +464,7 @@ export class SwipeTransitionEngine<T extends string> {
             el.style.transform = `translate3d(${base_x + slot_offset_x + initial_dx}px, ${top_offset}px, 0)`
 
             return {
-                id: view.id,
+                id: screen.id,
                 el,
                 slot_offset_x,
                 scroll_y,
@@ -467,18 +472,18 @@ export class SwipeTransitionEngine<T extends string> {
             }
         }
 
-        const active_slot = prepare_slot(active_view, 0, true)
+        const active_slot = prepare_slot(active_screen, 0, true)
         if (!active_slot) {
             clear_panel_transition_styles(active_el)
             spacer_el.style.display = "none"
             spacer_el.style.height = ""
             this.state = { phase: "idle" }
-            view_switcher_controller.release_transition(this.switcher_id)
+            screen_switcher_controller.release_transition(this.switcher_id)
             return false
         }
 
-        const prev_slot = prev_view ? prepare_slot(prev_view, -viewport_width, false) : null
-        const next_slot = next_view ? prepare_slot(next_view, viewport_width, false) : null
+        const prev_slot = prev_screen ? prepare_slot(prev_screen, -viewport_width, false) : null
+        const next_slot = next_screen ? prepare_slot(next_screen, viewport_width, false) : null
 
         const slots: TransitionSlot<T>[] = [active_slot]
         if (prev_slot) slots.push(prev_slot)
@@ -500,7 +505,7 @@ export class SwipeTransitionEngine<T extends string> {
             current_dx: initial_dx
         }
 
-        view_switcher_controller.notify_transition_started(this.switcher_id)
+        screen_switcher_controller.notify_transition_started(this.switcher_id)
         return true
     }
 
@@ -537,7 +542,7 @@ export class SwipeTransitionEngine<T extends string> {
             cancelAnimationFrame(this.state.raf_id)
             if (!result.should_complete) {
                 this.state = { phase: "idle" }
-                view_switcher_controller.release_transition(this.switcher_id)
+                screen_switcher_controller.release_transition(this.switcher_id)
                 return
             }
             if (!this.commit_enter_dragging()) return
@@ -555,8 +560,8 @@ export class SwipeTransitionEngine<T extends string> {
         const target_dx = will_switch ? (is_next ? -geometry.viewport_width : geometry.viewport_width) : 0
 
         if (outcome === "switch") {
-            view_switcher_controller.notify_transition_preview(this.switcher_id, target_slot.id)
-            this.host.on_view_change_start(target_slot.id)
+            screen_switcher_controller.notify_transition_preview(this.switcher_id, target_slot.id)
+            this.host.on_screen_change_start(target_slot.id)
         }
 
         const anim = run_spring_animation({
@@ -624,11 +629,11 @@ export class SwipeTransitionEngine<T extends string> {
             target_slot.el.dataset.active = "true"
         }
 
-        // 3. Remove spacer so document height equals target view's real height
+        // 3. Remove spacer so document height equals target screen's real height
         geometry.spacer_el.style.display = "none"
         geometry.spacer_el.style.height = ""
 
-        // 4. Restore target view's scroll height exactly once (including return if iOS UIScrollView drifted during drag)
+        // 4. Restore target screen's scroll height exactly once (including return if iOS UIScrollView drifted during drag)
         const needs_scroll_restore = outcome === "switch" || Math.abs(window.scrollY - target_slot.scroll_y) >= 1
         if (needs_scroll_restore) {
             window.scrollTo(0, target_slot.scroll_y)
@@ -638,7 +643,10 @@ export class SwipeTransitionEngine<T extends string> {
         shared_scroll_barrier.release_after_commit(this.switcher_id, needs_scroll_restore)
 
         // 6. Release global transition lock and notify React
-        view_switcher_controller.release_transition(this.switcher_id, outcome === "switch" ? target_slot.id : undefined)
+        screen_switcher_controller.release_transition(
+            this.switcher_id,
+            outcome === "switch" ? target_slot.id : undefined
+        )
         this.host.on_transition_settled(outcome === "switch" ? target_slot.id : null)
     }
 }

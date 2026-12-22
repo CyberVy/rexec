@@ -131,8 +131,8 @@ export type {
     VirtualGridProps,
     VirtualGridScrollOptions
 } from "./containers/VirtualGrid"
-export { ViewSwitcher, view_switcher_controller } from "./containers/ViewSwitcher"
-export type { ToolbarColor, ToolbarLayout, View, ViewSwitcherProps } from "./containers/ViewSwitcher"
+export { ScreenSwitcher, screen_switcher_controller } from "./containers/ScreenSwitcher"
+export type { ScreenSwitcherItem, ScreenSwitcherProps, ToolbarColor, ToolbarLayout } from "./containers/ScreenSwitcher"
 export { HorizontalScroller } from "./containers/HorizontalScroller"
 export type { HorizontalScrollerProps } from "./containers/HorizontalScroller"
 export { Pager } from "./containers/Pager"

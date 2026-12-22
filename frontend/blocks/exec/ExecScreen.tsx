@@ -3,7 +3,7 @@
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
 import { useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
 import type { CSSProperties } from "react"
-import { Badge, Button, EmptyState, Text, TextField, view_switcher_controller } from "@/components"
+import { Badge, Button, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
 import { useController } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
@@ -132,11 +132,11 @@ export function ExecScreen() {
 
     return (
         <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-3 pb-24 gap-2 min-h-0">
-            <ViewTopBar active_view="exec">
+            <ViewTopBar active_screen="exec">
                 <Button
                     variant="ghost"
                     shape="none"
-                    onClick={() => view_switcher_controller.switch_view("nodes")}
+                    onClick={() => screen_switcher_controller.switch_screen("nodes")}
                     title={
                         active_agent
                             ? `Active node: ${active_agent.name} (${session_state.agent_online ? "Online" : "Offline"})`

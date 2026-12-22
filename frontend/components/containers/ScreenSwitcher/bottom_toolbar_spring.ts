@@ -106,7 +106,7 @@ export interface BottomToolbarSpringTargets {
  *
  * - Autonomous natural transitions (`snap` slide, press-lift, glow, and lens magnification)
  *   pre-integrate the spring ODE into sampled Web Animations API keyframes so they run on
- *   the browser's compositor thread and remain smooth even while heavy view switches occupy
+ *   the browser's compositor thread and remain smooth even while heavy screen switches occupy
  *   the main thread.
  * - Interactive `drag` scrubbing tracks live `pointermove` targets via `requestAnimationFrame`
  *   and hands off seamlessly to compositor trajectories on release.

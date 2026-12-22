@@ -79,7 +79,7 @@ export function TerminalTopBar({
         ) : null
 
     return (
-        <ViewTopBar active_view="terminal" notice={status_notice}>
+        <ViewTopBar active_screen="terminal" notice={status_notice}>
             {/* Status + Session Picker */}
             <Button
                 variant="ghost"
