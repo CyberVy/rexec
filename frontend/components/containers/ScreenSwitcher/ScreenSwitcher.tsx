@@ -52,8 +52,7 @@ function RootOverscrollLock({
 }) {
     const is_host_visible = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => resolve_host_status(state, host_switcher_id, host_screen_id).is_host_visible,
-        server_snapshot: true
+        selector: (state) => resolve_host_status(state, host_switcher_id, host_screen_id).is_host_visible
     })
     const disabled = is_host_visible && !overscroll_enabled
 

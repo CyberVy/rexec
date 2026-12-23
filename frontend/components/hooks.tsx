@@ -6,14 +6,13 @@ import { is_ios_device } from "@/infra/device"
 export interface UseControllerOptions<State, Selected = State> {
     events: string | string[]
     selector?: (state: State) => Selected
-    server_snapshot?: Selected | (() => Selected)
 }
 
 export function useController<State, Selected = State>(
     controller: BaseController<State, any>,
     options: UseControllerOptions<State, Selected>
 ): Selected {
-    const { events, selector, server_snapshot } = options
+    const { events, selector } = options
     const events_key = (Array.isArray(events) ? events : [events]).slice().sort().join(",")
 
     const subscribe = useCallback(
@@ -37,14 +36,7 @@ export function useController<State, Selected = State>(
         return selector ? selector(st) : (st as unknown as Selected)
     }, [controller, selector])
 
-    const get_server_snapshot = useCallback(() => {
-        if (server_snapshot !== undefined) {
-            return typeof server_snapshot === "function" ? (server_snapshot as () => Selected)() : server_snapshot
-        }
-        return get_snapshot()
-    }, [get_snapshot, server_snapshot])
-
-    return useSyncExternalStore(subscribe, get_snapshot, get_server_snapshot)
+    return useSyncExternalStore(subscribe, get_snapshot)
 }
 
 export function useKeyedController<Key extends string | number, Value>(
@@ -74,17 +66,12 @@ export function useKeyedController<Key extends string | number, Value>(
         return controller.get_value(key, default_value)
     }, [controller, key, default_value])
 
-    const get_server_snapshot = useCallback(() => {
-        return default_value
-    }, [default_value])
-
-    return useSyncExternalStore(subscribe, get_snapshot, get_server_snapshot)
+    return useSyncExternalStore(subscribe, get_snapshot)
 }
 
-export function useMediaQuery(query: string, initial_value = false): boolean {
+export function useMediaQuery(query: string): boolean {
     const subscribe = useCallback(
         (callback: () => void) => {
-            if (typeof window === "undefined") return () => {}
             const media = window.matchMedia(query)
             media.addEventListener("change", callback)
             return () => media.removeEventListener("change", callback)
@@ -92,14 +79,9 @@ export function useMediaQuery(query: string, initial_value = false): boolean {
         [query]
     )
 
-    const get_snapshot = useCallback(() => {
-        if (typeof window === "undefined") return initial_value
-        return window.matchMedia(query).matches
-    }, [query, initial_value])
+    const get_snapshot = useCallback(() => window.matchMedia(query).matches, [query])
 
-    const get_server_snapshot = useCallback(() => initial_value, [initial_value])
-
-    return useSyncExternalStore(subscribe, get_snapshot, get_server_snapshot)
+    return useSyncExternalStore(subscribe, get_snapshot)
 }
 
 // create an auto sync state and ref object
@@ -172,7 +154,7 @@ const get_rotation_snapshot = () => is_hidden_during_rotation
 
 // beta feature: screen rotation in iOS Safari may cause a crash when document height is large
 export function useOptimizedRotation(): boolean {
-    return useSyncExternalStore(subscribe_rotation, get_rotation_snapshot, () => false)
+    return useSyncExternalStore(subscribe_rotation, get_rotation_snapshot)
 }
 
 function apply_ref_null<T>(target_ref: Ref<T> | undefined) {

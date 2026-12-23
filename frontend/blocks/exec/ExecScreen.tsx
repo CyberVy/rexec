@@ -1,27 +1,16 @@
 "use client"
 
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
-import { useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
+import { useState, useRef, useCallback, useMemo } from "react"
 import type { CSSProperties } from "react"
 import { Badge, Button, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
-import { useController } from "@/components/hooks"
+import { useController, useMediaQuery } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
 import { session_controller } from "@/core/controllers/session_controller"
 import { ExecShortcutBar } from "./ExecShortcutBar"
 import { ViewTopBar } from "../shared"
-
-function subscribe_dark_mode(on_change: () => void): () => void {
-    if (typeof window === "undefined") return () => {}
-    const media = window.matchMedia("(prefers-color-scheme: dark)")
-    media.addEventListener("change", on_change)
-    return () => media.removeEventListener("change", on_change)
-}
-
-function get_is_dark_snapshot(): boolean {
-    return typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : true
-}
 
 function build_run_style(run: ExecAnsiRun): CSSProperties | undefined {
     const style: CSSProperties = {}
@@ -69,7 +58,7 @@ export function ExecScreen() {
         events: ["change", "status_change"]
     })
     const active_agent = session_state.active_agent_id ? session_state.agents[session_state.active_agent_id] : null
-    const is_dark = useSyncExternalStore(subscribe_dark_mode, get_is_dark_snapshot, () => true)
+    const is_dark = useMediaQuery("(prefers-color-scheme: dark)")
     const rendered_runs = useMemo(() => parse_ansi_chunks(exec_state.chunks, is_dark), [exec_state.chunks, is_dark])
 
     const [cmd_input, set_cmd_input] = useState(exec_state.command)

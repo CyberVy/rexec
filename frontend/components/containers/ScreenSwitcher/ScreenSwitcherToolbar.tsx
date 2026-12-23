@@ -174,8 +174,7 @@ export function ScreenSwitcherToolbarHost<T extends string>({
             if (host_switcher_id === null) return "100"
             const status = resolve_host_status(state, host_switcher_id, host_screen_id)
             return `${status.is_host_visible ? 1 : 0}${status.is_host_transitioning ? 1 : 0}${status.is_host_animated ? 1 : 0}`
-        },
-        server_snapshot: "100"
+        }
     })
     const is_host_visible = host_status_key[0] === "1"
     const is_host_transitioning = host_status_key[1] === "1"
@@ -183,18 +182,15 @@ export function ScreenSwitcherToolbarHost<T extends string>({
 
     const preview_screen_id = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => (state.instances[switcher_id]?.preview_screen_id as T | null) ?? null,
-        server_snapshot: null
+        selector: (state) => (state.instances[switcher_id]?.preview_screen_id as T | null) ?? null
     })
     const is_interactive = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => state.active_transition_switcher_id === null,
-        server_snapshot: true
+        selector: (state) => state.active_transition_switcher_id === null
     })
     const is_controller_toolbar_hidden = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => state.is_toolbar_hidden,
-        server_snapshot: false
+        selector: (state) => state.is_toolbar_hidden
     })
 
     const visual_active_screen_id = preview_screen_id ?? active_screen_id
@@ -202,8 +198,7 @@ export function ScreenSwitcherToolbarHost<T extends string>({
 
     const color_override = useController(screen_switcher_controller, {
         events: "change",
-        selector: (state) => resolve_toolbar_color_override(state, switcher_id, visual_active_screen_id),
-        server_snapshot: null
+        selector: (state) => resolve_toolbar_color_override(state, switcher_id, visual_active_screen_id)
     })
 
     const is_visible = !visual_active_screen?.hide_toolbar && !is_controller_toolbar_hidden
