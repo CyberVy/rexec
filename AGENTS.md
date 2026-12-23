@@ -149,7 +149,7 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 
 - **Primary Key Constraint**: Every entity store must use the entity's unique identifier (`id` or `<entity>_id`) as its key, and store exclusively pure entity records (`TEntity`).
 - **Zero Key Pollution**: Entity stores must NEVER mix metadata, index arrays, or magic keys (e.g., `"order"`) into the entity key-space.
-- **Single Type Integrity**: Store instances must be strongly typed without union types (e.g., `LocalForageMap<TRecord>`, strictly avoiding `LocalForageMap<TRecord | string[]>`).
+- **Single Type Integrity**: Store instances must be strongly typed without union types (e.g., `IndexedDbMap<TRecord>`, strictly avoiding `IndexedDbMap<TRecord | string[]>`).
 
 ### 2. Dedicated Index & Sequence Stores
 

@@ -9,7 +9,7 @@ const logger = consola.withTag("CacheStorage")
  * calling `caches.open()` opens every named cache under the same origin and scans
  * all record metadata files on disk before resolving, so storing high-entry-count
  * datasets (such as HLS video segments) here stalls cold startup. Use an isolated
- * IndexedDB database (`LocalForageMap` with a dedicated `db_name`) for bulk data.
+ * IndexedDB database (`IsolatedIndexedDb`) for bulk data.
  */
 export class CacheStorageMap {
     private cache_name: string
