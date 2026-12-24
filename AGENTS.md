@@ -16,7 +16,7 @@
     - `transfer_manager.ts`: Multiplexed WebSocket transfer session management (`TransferManager`).
     - `pty_manager.ts`: Remote pseudoterminal session manager (`PtyManager`).
 - `caller/`: Calling client domain (universal SDK + CLI entry).
-    - `sdk/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_http`, `push_http`, `open_forward_tunnel`, `open_pty_session`), consumed by `caller/cli/`, `frontend/`, and `extensions/vscode/`.
+    - `sdk/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_file`, `push_file`, `open_forward_tunnel`, `open_pty_session`), consumed by `caller/cli/`, `frontend/`, and `extensions/vscode/`.
     - `cli/`: Local command-line interface caller for terminal users (Node.js, builds `dist/rexec.mjs`).
 - `frontend/`: Application frontend GUI and Web UI (React, Vite, Tailwind; isolated via `frontend/tsconfig.json`).
     - `app/`: SPA runtime bootstrap entry (Vite root).

@@ -562,17 +562,15 @@ export const HUB_ROUTES = {
     EXEC_KILL: { path: "/exec/kill", method: "POST" },
     TASK_LIST: { path: "/task/list", method: "GET" },
     TASK_STATUS: { path: "/task/status", method: "GET" },
-    TASK_LOGS: { path: "/task/logs", method: "GET" },
-    TASK_WAIT: { path: "/task/wait", method: "GET" },
     TASK_KILL: { path: "/task/kill", method: "POST" },
-    FILE_PULL: { path: "/file/pull", method: "GET" },
-    FILE_PUSH: { path: "/file/push", method: "POST" },
     WS_AGENT_PTY: { path: "/ws/agent/pty", method: "WS" },
     WS_AGENT_FORWARD: { path: "/ws/agent/forward", method: "WS" },
     WS_AGENT_EXEC: { path: "/ws/agent/exec", method: "WS" },
     WS_AGENT_FILE: { path: "/ws/agent/file", method: "WS" },
+    WS_PTY: { path: "/ws/pty", method: "WS" },
     WS_FORWARD: { path: "/ws/forward", method: "WS" },
-    WS_PTY: { path: "/ws/pty", method: "WS" }
+    WS_EXEC: { path: "/ws/exec", method: "WS" },
+    WS_FILE: { path: "/ws/file", method: "WS" }
 } as const
 
 export type HubRouteKey = keyof typeof HUB_ROUTES
@@ -686,11 +684,4 @@ export interface ExecKillRequestPayload {
 
 export interface ExecKillResponse {
     status: "ok"
-}
-
-// 3. /file/push
-export interface FilePushResponse {
-    status: "ok"
-    size: number
-    sha256?: string
 }

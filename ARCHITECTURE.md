@@ -30,8 +30,8 @@ flowchart LR
         FS["TransferManager\n(Files & tar Streams)"]
     end
 
-    Caller -- "1a. /ws/pty (Multiplexed PTY + RPCs)\n1b. /ws/forward (Multiplexed TCP Tunnels)" <--> Hub
-    Caller -- "1c. POST /exec, /task/* (HTTP JSON & SSE)\n1d. GET/POST /file/* (Web Streams)" <--> Hub
+    Caller -- "1a. /ws/pty (Multiplexed PTY + RPCs)\n1b. /ws/forward (Multiplexed TCP Tunnels)\n1c. /ws/exec (Task Logs & Wait)\n1d. /ws/file (Credit-Paced File Streams)" <--> Hub
+    Caller -- "1e. /health, /metrics, /exec, /task/{list,status,kill} (HTTP JSON & SSE)" <--> Hub
 
     Hub -- "2a. /ws/agent/pty (client_id passthrough)" <--> Agent
     Hub -- "2b. /ws/agent/forward (client_id passthrough)" <--> Agent
@@ -58,7 +58,7 @@ Heartbeat and reconnect timers are configurable through the `REXEC_*_MS` environ
 ## Command Execution
 
 - **Foreground (`POST /exec`)**: Output is streamed in chunks over the dedicated `exec` WebSocket and Server-Sent Events. `Ctrl+C` or client disconnect sends `SIGTERM` to the remote process group for clean termination.
-- **Detached background tasks (`POST /exec` with `detach: true`, `/task/*`)**: `TaskManager` owns detached subprocess lifecycles and framed per-task log files on the agent (preserving separate `stdout`/`stderr` streams with bounded log size and post-exit retention). Callers inspect, tail/follow (`GET /task/logs` with byte-offset resume), wait (`GET /task/wait`), and kill (`POST /task/kill`) tasks through the stateless `TaskRelay` on the Hub. Detached tasks survive caller disconnects and `exec` channel reconnects.
+- **Detached background tasks (`POST /exec` with `detach: true`, `/task/*`, `/ws/exec`)**: `TaskManager` owns detached subprocess lifecycles and framed per-task log files on the agent (preserving separate `stdout`/`stderr` streams with bounded log size and post-exit retention). Callers list, inspect, and kill tasks via lightweight HTTP RPCs (`GET /task/list`, `GET /task/status`, `POST /task/kill`), and stream logs (`task:logs_open` with byte-offset resume) or wait for exit (`task:wait_open`) over `/ws/exec` WebSocket with link `ping`/`pong` keepalive through `TaskRelay`. Detached tasks survive caller disconnects and `exec` channel reconnects.
 
 ## Interactive PTY
 
@@ -75,4 +75,4 @@ Heartbeat and reconnect timers are configurable through the `REXEC_*_MS` environ
 
 ## File Transfers
 
-Bi-directional file and directory transfers run over the dedicated `file` channel (`TransferManager`, `GET/POST /file/*`). They use WHATWG Web Streams and streaming `tar` pipelines, with real-time progress reporting.
+Bi-directional file and directory transfers run over the symmetric `/ws/file` ↔ `/ws/agent/file` WebSocket channels (`TransferRelay` and `TransferManager`). Payloads stream in 64 KiB binary frames (`encode_transfer_frame`) with end-to-end `CreditWindow` backpressure (2 MiB window, 512 KiB refill batches) directly between Caller and Agent so the Hub Durable Object relays frames without buffering file data.

@@ -2,7 +2,7 @@
   "name": "rexec-vscode",
   "displayName": "Rexec",
   "description": "Remote execution engine: agent status, task panel, resource monitor, terminal, and port forwarding for VS Code",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "rexec",
   "engines": {
     "vscode": "^1.85.0"

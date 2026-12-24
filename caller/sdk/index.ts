@@ -1,6 +1,6 @@
 import { exec_command } from "./exec"
 import { ForwardMuxClient, open_forward_tunnel, type ForwardTunnelClient } from "./forward"
-import { pull_http, push_http } from "./file"
+import { pull_file, push_file } from "./file"
 import {
     PtyMuxClient,
     connect_pty_session,
@@ -52,7 +52,6 @@ export type {
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
-    FilePushResponse,
     HubChannelHealth,
     CpuMetrics,
     DiskMetrics,
@@ -238,14 +237,14 @@ export class RexecCaller {
      * Pull (download) a remote file or directory into a TransferSink.
      */
     public async pull(remote_path: string, sink: TransferSink, options?: PullOptions): Promise<PullResult> {
-        return pull_http(this.hub_url, this.token, remote_path, sink, options)
+        return pull_file(this.hub_url, this.token, remote_path, sink, options)
     }
 
     /**
      * Push (upload) a TransferSource to the remote agent.
      */
     public async push(source: TransferSource, remote_path: string, options?: PushOptions): Promise<PushResult> {
-        return push_http(this.hub_url, this.token, source, remote_path, options)
+        return push_file(this.hub_url, this.token, source, remote_path, options)
     }
 
     /**

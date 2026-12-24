@@ -33,6 +33,7 @@ export interface PushOptions {
 export interface PullResult {
     transferred: number
     is_directory: boolean
+    sha256?: string
 }
 
 export interface PushResult {

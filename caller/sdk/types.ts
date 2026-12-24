@@ -13,7 +13,6 @@ export type {
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
-    FilePushResponse,
     HubChannelHealth,
     CpuMetrics,
     DiskMetrics,

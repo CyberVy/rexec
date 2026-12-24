@@ -47,13 +47,11 @@ const AUTHENTICATED_PATHS = new Set<string>([
     HUB_ROUTES.METRICS.path,
     HUB_ROUTES.TASK_LIST.path,
     HUB_ROUTES.TASK_STATUS.path,
-    HUB_ROUTES.TASK_LOGS.path,
-    HUB_ROUTES.TASK_WAIT.path,
     HUB_ROUTES.TASK_KILL.path,
-    HUB_ROUTES.FILE_PULL.path,
-    HUB_ROUTES.FILE_PUSH.path,
+    HUB_ROUTES.WS_PTY.path,
     HUB_ROUTES.WS_FORWARD.path,
-    HUB_ROUTES.WS_PTY.path
+    HUB_ROUTES.WS_EXEC.path,
+    HUB_ROUTES.WS_FILE.path
 ])
 
 export function missing_token_response(request: Request): Response | null {

@@ -1,22 +1,30 @@
 import type {
     AgentTaskMessage,
-    MetricsResMessage,
-    NodeMetrics,
     ApiErrorResponse,
     ExecDetachedResponse,
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
     HubToAgentMessage,
+    MetricsResMessage,
+    NodeMetrics,
     TaskKillRequestPayload,
     TaskKillResponse,
     TaskListResponse,
-    TaskStatusResponse
+    TaskLogsCloseMessage,
+    TaskLogsErrorMessage,
+    TaskLogsOpenMessage,
+    TaskStatusResponse,
+    TaskWaitCloseMessage,
+    TaskWaitErrorMessage,
+    TaskWaitOpenMessage
 } from "@core/protocol"
-import { accepted_token, get_cors_headers } from "./utils"
+import { LINK_PONG_PAYLOAD, is_link_ping } from "@core/transport"
+import { CALLER_IDLE_MS, accepted_token, get_cors_headers } from "./utils"
 
 const RPC_TIMEOUT_MS = 15000
-const SSE_KEEPALIVE_MS = 20000
+
+type CallerExecMessage = TaskLogsOpenMessage | TaskLogsCloseMessage | TaskWaitOpenMessage | TaskWaitCloseMessage
 
 interface ActiveTask {
     token: string
@@ -33,28 +41,26 @@ interface PendingRpc<T = unknown> {
     timeout_id: ReturnType<typeof setTimeout>
 }
 
-interface ActiveLogStream {
+interface ActiveWsLogStream {
+    stream_id: string
     token: string
-    writer: WritableStreamDefaultWriter<Uint8Array>
-    encoder: TextEncoder
-    write_queue: Promise<void>
-    started: boolean
-    resolve_start: () => void
-    reject_start: (err: Error) => void
+    caller_ws: WebSocket
     start_timeout_id?: ReturnType<typeof setTimeout>
-    keepalive_id?: ReturnType<typeof setInterval>
 }
 
-interface ActiveWaitStream {
+interface ActiveWsWaitStream {
+    req_id: string
     token: string
-    writer: WritableStreamDefaultWriter<Uint8Array>
-    encoder: TextEncoder
-    write_queue: Promise<void>
-    started: boolean
-    resolve_start: () => void
-    reject_start: (err: Error) => void
+    caller_ws: WebSocket
     start_timeout_id?: ReturnType<typeof setTimeout>
-    keepalive_id?: ReturnType<typeof setInterval>
+}
+
+interface CallerExecConn {
+    token: string
+    ws: WebSocket
+    log_streams: Set<string>
+    wait_reqs: Set<string>
+    idle_timer: ReturnType<typeof setTimeout> | null
 }
 
 class TaskHttpError extends Error {
@@ -66,11 +72,22 @@ class TaskHttpError extends Error {
     }
 }
 
+function send_json(ws: WebSocket, msg: unknown): boolean {
+    if (ws.readyState !== WebSocket.OPEN) return false
+    try {
+        ws.send(JSON.stringify(msg))
+        return true
+    } catch {
+        return false
+    }
+}
+
 export class TaskRelay {
     private active_tasks: Map<string, ActiveTask> = new Map()
     private pending_rpcs: Map<string, PendingRpc> = new Map()
-    private log_streams: Map<string, ActiveLogStream> = new Map()
-    private wait_streams: Map<string, ActiveWaitStream> = new Map()
+    private log_streams: Map<string, ActiveWsLogStream> = new Map()
+    private wait_streams: Map<string, ActiveWsWaitStream> = new Map()
+    private callers: Map<WebSocket, CallerExecConn> = new Map()
 
     public constructor(
         private readonly send: (ws: WebSocket, msg: HubToAgentMessage) => void,
@@ -87,6 +104,65 @@ export class TaskRelay {
             if (task.token === token) count++
         }
         return count
+    }
+
+    public handle_ws(request: Request, url: URL): Response {
+        if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+            return new Response("Expected WebSocket Upgrade", { status: 426, headers: get_cors_headers(request) })
+        }
+
+        const token = accepted_token(request, url)
+        const pair = new WebSocketPair()
+        const [client, server] = Object.values(pair)
+        server.accept()
+
+        const conn: CallerExecConn = {
+            token,
+            ws: server,
+            log_streams: new Set(),
+            wait_reqs: new Set(),
+            idle_timer: null
+        }
+        this.callers.set(server, conn)
+
+        const reset_idle = () => {
+            if (conn.idle_timer) clearTimeout(conn.idle_timer)
+            conn.idle_timer = setTimeout(() => {
+                this.cleanup_caller(server)
+                try {
+                    server.close(1000, "Idle timeout")
+                } catch {}
+            }, CALLER_IDLE_MS)
+        }
+        reset_idle()
+
+        server.addEventListener("message", (event) => {
+            reset_idle()
+            if (typeof event.data !== "string") return
+            if (is_link_ping(event.data)) {
+                try {
+                    server.send(LINK_PONG_PAYLOAD)
+                } catch {}
+                return
+            }
+            this.on_caller_text(conn, event.data)
+        })
+
+        server.addEventListener("close", () => {
+            this.cleanup_caller(server)
+            try {
+                server.close()
+            } catch {}
+        })
+
+        server.addEventListener("error", () => {
+            this.cleanup_caller(server)
+            try {
+                server.close()
+            } catch {}
+        })
+
+        return new Response(null, { status: 101, webSocket: client })
     }
 
     public on_agent_message(token: string, msg: AgentTaskMessage | MetricsResMessage): void {
@@ -161,13 +237,14 @@ export class TaskRelay {
 
         if (msg.type === "task:logs_started") {
             const stream = this.log_streams.get(msg.stream_id)
-            if (stream && stream.token === token && !stream.started) {
-                if (stream.start_timeout_id) clearTimeout(stream.start_timeout_id)
-                stream.start_timeout_id = undefined
-                stream.started = true
-                const payload = JSON.stringify({ offset: msg.offset, truncated: msg.truncated })
-                this.write_to_log_stream(stream, msg.stream_id, `event: start\ndata: ${payload}\n\n`)
-                stream.resolve_start()
+            if (stream && stream.token === token) {
+                if (stream.start_timeout_id) {
+                    clearTimeout(stream.start_timeout_id)
+                    stream.start_timeout_id = undefined
+                }
+                if (!send_json(stream.caller_ws, msg)) {
+                    this.close_log_stream(msg.stream_id, true)
+                }
             }
             return
         }
@@ -175,93 +252,41 @@ export class TaskRelay {
         if (msg.type === "task:logs_chunk") {
             const stream = this.log_streams.get(msg.stream_id)
             if (stream && stream.token === token) {
-                const payload = JSON.stringify({ stream: msg.stream, data: msg.data, offset: msg.offset })
-                this.write_to_log_stream(stream, msg.stream_id, `event: chunk\ndata: ${payload}\n\n`)
-            }
-            return
-        }
-
-        if (msg.type === "task:logs_end") {
-            const stream = this.log_streams.get(msg.stream_id)
-            if (stream && stream.token === token) {
-                this.clear_log_stream_timers(stream)
-                this.log_streams.delete(msg.stream_id)
-                const payload = JSON.stringify({
-                    offset: msg.offset,
-                    status: msg.status,
-                    exit_code: msg.exit_code,
-                    signal: msg.signal,
-                    truncated: msg.truncated
-                })
-                stream.write_queue = stream.write_queue
-                    .then(() => stream.writer.write(stream.encoder.encode(`event: done\ndata: ${payload}\n\n`)))
-                    .then(() => stream.writer.close())
-                    .catch(() => {})
-            }
-            return
-        }
-
-        if (msg.type === "task:logs_error") {
-            const stream = this.log_streams.get(msg.stream_id)
-            if (stream && stream.token === token) {
-                this.clear_log_stream_timers(stream)
-                this.log_streams.delete(msg.stream_id)
-                if (!stream.started) {
-                    const status = msg.error === "Task not found" ? 404 : 400
-                    stream.reject_start(new TaskHttpError(msg.error, status))
-                    stream.writer.close().catch(() => {})
-                } else {
-                    const payload = JSON.stringify({ message: msg.error })
-                    stream.write_queue = stream.write_queue
-                        .then(() => stream.writer.write(stream.encoder.encode(`event: error\ndata: ${payload}\n\n`)))
-                        .then(() => stream.writer.close())
-                        .catch(() => {})
+                if (!send_json(stream.caller_ws, msg)) {
+                    this.close_log_stream(msg.stream_id, true)
                 }
+            }
+            return
+        }
+
+        if (msg.type === "task:logs_end" || msg.type === "task:logs_error") {
+            const stream = this.log_streams.get(msg.stream_id)
+            if (stream && stream.token === token) {
+                this.close_log_stream(msg.stream_id, false)
+                send_json(stream.caller_ws, msg)
             }
             return
         }
 
         if (msg.type === "task:wait_started") {
             const stream = this.wait_streams.get(msg.req_id)
-            if (stream && stream.token === token && !stream.started) {
-                if (stream.start_timeout_id) clearTimeout(stream.start_timeout_id)
-                stream.start_timeout_id = undefined
-                stream.started = true
-                stream.resolve_start()
-            }
-            return
-        }
-
-        if (msg.type === "task:wait_res") {
-            const stream = this.wait_streams.get(msg.req_id)
             if (stream && stream.token === token) {
-                this.clear_wait_stream_timers(stream)
-                this.wait_streams.delete(msg.req_id)
-                const payload = JSON.stringify({ code: msg.code, signal: msg.signal })
-                stream.write_queue = stream.write_queue
-                    .then(() => stream.writer.write(stream.encoder.encode(`event: exit\ndata: ${payload}\n\n`)))
-                    .then(() => stream.writer.close())
-                    .catch(() => {})
-            }
-            return
-        }
-
-        if (msg.type === "task:wait_error") {
-            const stream = this.wait_streams.get(msg.req_id)
-            if (stream && stream.token === token) {
-                this.clear_wait_stream_timers(stream)
-                this.wait_streams.delete(msg.req_id)
-                if (!stream.started) {
-                    const status = msg.error === "Task not found" ? 404 : 400
-                    stream.reject_start(new TaskHttpError(msg.error, status))
-                    stream.writer.close().catch(() => {})
-                } else {
-                    const payload = JSON.stringify({ message: msg.error })
-                    stream.write_queue = stream.write_queue
-                        .then(() => stream.writer.write(stream.encoder.encode(`event: error\ndata: ${payload}\n\n`)))
-                        .then(() => stream.writer.close())
-                        .catch(() => {})
+                if (stream.start_timeout_id) {
+                    clearTimeout(stream.start_timeout_id)
+                    stream.start_timeout_id = undefined
                 }
+                if (!send_json(stream.caller_ws, msg)) {
+                    this.close_wait_stream(msg.req_id, true)
+                }
+            }
+            return
+        }
+
+        if (msg.type === "task:wait_res" || msg.type === "task:wait_error") {
+            const stream = this.wait_streams.get(msg.req_id)
+            if (stream && stream.token === token) {
+                this.close_wait_stream(msg.req_id, false)
+                send_json(stream.caller_ws, msg)
             }
         }
     }
@@ -503,200 +528,9 @@ export class TaskRelay {
         }
     }
 
-    public async handle_task_logs_request(request: Request, url: URL): Promise<Response> {
-        const headers = get_cors_headers(request)
-        const token = accepted_token(request, url)
-        const agent_ws = this.get_open_ws(token)
-        if (!agent_ws) {
-            return Response.json(
-                { error: "No agent connected for this token. Please start rexec-agent first." },
-                { status: 503, headers }
-            )
-        }
-
-        const task_id = url.searchParams.get("task_id")?.trim()
-        if (!task_id) {
-            return Response.json({ error: "Missing 'task_id' query parameter" }, { status: 400, headers })
-        }
-
-        const raw_offset = url.searchParams.get("offset")
-        const raw_tail = url.searchParams.get("tail")
-        const follow_param = url.searchParams.get("follow")
-        const follow = follow_param === "1" || follow_param === "true"
-
-        let offset: number | undefined
-        if (raw_offset !== null && raw_offset !== "") {
-            const parsed = Number(raw_offset)
-            if (!Number.isInteger(parsed) || parsed < 0) {
-                return Response.json({ error: "Invalid 'offset' query parameter" }, { status: 400, headers })
-            }
-            offset = parsed
-        }
-
-        let tail: number | undefined
-        if (raw_tail !== null && raw_tail !== "") {
-            const parsed = Number(raw_tail)
-            if (!Number.isInteger(parsed) || parsed < 0) {
-                return Response.json({ error: "Invalid 'tail' query parameter" }, { status: 400, headers })
-            }
-            tail = parsed
-        }
-
-        const stream_id = crypto.randomUUID()
-        const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
-        const writer = writable.getWriter()
-        const encoder = new TextEncoder()
-
-        let resolve_start!: () => void
-        let reject_start!: (err: Error) => void
-        const start_promise = new Promise<void>((resolve, reject) => {
-            resolve_start = resolve
-            reject_start = reject
-        })
-
-        const start_timeout_id = setTimeout(() => {
-            const existing = this.log_streams.get(stream_id)
-            if (!existing || existing.started) return
-            this.close_log_stream(stream_id)
-            reject_start(new TaskHttpError("Timed out waiting for agent response", 504))
-        }, RPC_TIMEOUT_MS)
-
-        const stream: ActiveLogStream = {
-            token,
-            writer,
-            encoder,
-            write_queue: Promise.resolve(),
-            started: false,
-            resolve_start,
-            reject_start,
-            start_timeout_id
-        }
-        this.log_streams.set(stream_id, stream)
-
-        request.signal.addEventListener("abort", () => {
-            this.close_log_stream(stream_id)
-        })
-
-        this.send(agent_ws, {
-            type: "task:logs_open",
-            stream_id,
-            task_id,
-            offset,
-            tail,
-            follow
-        })
-
-        try {
-            await start_promise
-        } catch (err) {
-            return this.error_response(err, headers)
-        }
-
-        if (follow && this.log_streams.has(stream_id)) {
-            stream.keepalive_id = setInterval(() => {
-                if (!this.log_streams.has(stream_id)) return
-                this.write_to_log_stream(stream, stream_id, ": ping\n\n")
-            }, SSE_KEEPALIVE_MS)
-        }
-
-        return new Response(readable, {
-            headers: {
-                "Content-Type": "text/event-stream; charset=utf-8",
-                "Cache-Control": "no-cache, no-transform",
-                Connection: "keep-alive",
-                ...headers
-            }
-        })
-    }
-
-    public async handle_task_wait_request(request: Request, url: URL): Promise<Response> {
-        const headers = get_cors_headers(request)
-        const token = accepted_token(request, url)
-        const agent_ws = this.get_open_ws(token)
-        if (!agent_ws) {
-            return Response.json(
-                { error: "No agent connected for this token. Please start rexec-agent first." },
-                { status: 503, headers }
-            )
-        }
-
-        const task_id = url.searchParams.get("task_id")?.trim()
-        if (!task_id) {
-            return Response.json({ error: "Missing 'task_id' query parameter" }, { status: 400, headers })
-        }
-
-        const req_id = crypto.randomUUID()
-        const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
-        const writer = writable.getWriter()
-        const encoder = new TextEncoder()
-
-        let resolve_start!: () => void
-        let reject_start!: (err: Error) => void
-        const start_promise = new Promise<void>((resolve, reject) => {
-            resolve_start = resolve
-            reject_start = reject
-        })
-
-        const start_timeout_id = setTimeout(() => {
-            const existing = this.wait_streams.get(req_id)
-            if (!existing || existing.started) return
-            this.close_wait_stream(req_id)
-            reject_start(new TaskHttpError("Timed out waiting for agent response", 504))
-        }, RPC_TIMEOUT_MS)
-
-        const stream: ActiveWaitStream = {
-            token,
-            writer,
-            encoder,
-            write_queue: Promise.resolve(),
-            started: false,
-            resolve_start,
-            reject_start,
-            start_timeout_id
-        }
-        this.wait_streams.set(req_id, stream)
-
-        request.signal.addEventListener("abort", () => {
-            this.close_wait_stream(req_id)
-        })
-
-        this.send(agent_ws, {
-            type: "task:wait_open",
-            req_id,
-            task_id
-        })
-
-        try {
-            await start_promise
-        } catch (err) {
-            return this.error_response(err, headers)
-        }
-
-        if (this.wait_streams.has(req_id)) {
-            stream.keepalive_id = setInterval(() => {
-                if (!this.wait_streams.has(req_id)) return
-                stream.write_queue = stream.write_queue
-                    .then(() => stream.writer.write(stream.encoder.encode(": ping\n\n")))
-                    .catch(() => {
-                        this.close_wait_stream(req_id)
-                    })
-            }, SSE_KEEPALIVE_MS)
-        }
-
-        return new Response(readable, {
-            headers: {
-                "Content-Type": "text/event-stream; charset=utf-8",
-                "Cache-Control": "no-cache, no-transform",
-                Connection: "keep-alive",
-                ...headers
-            }
-        })
-    }
-
     public stop_on_agent(token: string, ws: WebSocket): void {
-        for (const task_id of this.active_tasks.keys()) {
-            const task = this.active_tasks.get(task_id)
-            if (task && task.token === token) {
+        for (const [task_id, task] of this.active_tasks) {
+            if (task.token === token) {
                 this.send(ws, { type: "task:kill", task_id, signal: "SIGTERM" })
             }
         }
@@ -723,37 +557,237 @@ export class TaskRelay {
             }
         }
 
-        for (const [stream_id, stream] of this.log_streams) {
+        for (const [stream_id, stream] of Array.from(this.log_streams)) {
             if (stream.token === token) {
-                this.clear_log_stream_timers(stream)
-                this.log_streams.delete(stream_id)
-                if (!stream.started) {
-                    stream.reject_start(new TaskHttpError(reason, 503))
-                    stream.writer.close().catch(() => {})
-                } else {
-                    const payload = JSON.stringify({ message: reason })
-                    stream.write_queue = stream.write_queue
-                        .then(() => stream.writer.write(stream.encoder.encode(`event: error\ndata: ${payload}\n\n`)))
-                        .then(() => stream.writer.close())
-                        .catch(() => {})
-                }
+                this.close_log_stream(stream_id, false)
+                send_json(stream.caller_ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: reason
+                } satisfies TaskLogsErrorMessage)
             }
         }
 
-        for (const [req_id, stream] of this.wait_streams) {
+        for (const [req_id, stream] of Array.from(this.wait_streams)) {
             if (stream.token === token) {
-                this.clear_wait_stream_timers(stream)
-                this.wait_streams.delete(req_id)
-                if (!stream.started) {
-                    stream.reject_start(new TaskHttpError(reason, 503))
-                    stream.writer.close().catch(() => {})
-                } else {
-                    const payload = JSON.stringify({ message: reason })
-                    stream.write_queue = stream.write_queue
-                        .then(() => stream.writer.write(stream.encoder.encode(`event: error\ndata: ${payload}\n\n`)))
-                        .then(() => stream.writer.close())
-                        .catch(() => {})
-                }
+                this.close_wait_stream(req_id, false)
+                send_json(stream.caller_ws, {
+                    type: "task:wait_error",
+                    req_id,
+                    error: reason
+                } satisfies TaskWaitErrorMessage)
+            }
+        }
+    }
+
+    private on_caller_text(conn: CallerExecConn, raw: string): void {
+        let msg: CallerExecMessage
+        try {
+            msg = JSON.parse(raw) as CallerExecMessage
+        } catch {
+            return
+        }
+        if (!msg || typeof msg.type !== "string") return
+
+        if (msg.type === "task:logs_open") {
+            const stream_id = typeof msg.stream_id === "string" ? msg.stream_id.trim() : ""
+            const task_id = typeof msg.task_id === "string" ? msg.task_id.trim() : ""
+            if (!stream_id || !task_id) {
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "Missing 'stream_id' or 'task_id'"
+                } satisfies TaskLogsErrorMessage)
+                return
+            }
+            if (msg.offset !== undefined && (!Number.isInteger(msg.offset) || msg.offset < 0)) {
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "Invalid 'offset' parameter"
+                } satisfies TaskLogsErrorMessage)
+                return
+            }
+            if (msg.tail !== undefined && (!Number.isInteger(msg.tail) || msg.tail < 0)) {
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "Invalid 'tail' parameter"
+                } satisfies TaskLogsErrorMessage)
+                return
+            }
+            if (this.log_streams.has(stream_id)) {
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "Duplicate stream_id"
+                } satisfies TaskLogsErrorMessage)
+                return
+            }
+
+            const agent_ws = this.get_open_ws(conn.token)
+            if (!agent_ws) {
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "No agent connected for this token. Please start rexec-agent first."
+                } satisfies TaskLogsErrorMessage)
+                return
+            }
+
+            const start_timeout_id = setTimeout(() => {
+                const existing = this.log_streams.get(stream_id)
+                if (!existing) return
+                this.close_log_stream(stream_id, true)
+                send_json(conn.ws, {
+                    type: "task:logs_error",
+                    stream_id,
+                    error: "Timed out waiting for agent response"
+                } satisfies TaskLogsErrorMessage)
+            }, RPC_TIMEOUT_MS)
+
+            this.log_streams.set(stream_id, {
+                stream_id,
+                token: conn.token,
+                caller_ws: conn.ws,
+                start_timeout_id
+            })
+            conn.log_streams.add(stream_id)
+
+            this.send(agent_ws, {
+                type: "task:logs_open",
+                stream_id,
+                task_id,
+                offset: msg.offset,
+                tail: msg.tail,
+                follow: Boolean(msg.follow)
+            })
+            return
+        }
+
+        if (msg.type === "task:logs_close") {
+            const stream = this.log_streams.get(msg.stream_id)
+            if (stream && stream.caller_ws === conn.ws) {
+                this.close_log_stream(msg.stream_id, true)
+            }
+            return
+        }
+
+        if (msg.type === "task:wait_open") {
+            const req_id = typeof msg.req_id === "string" ? msg.req_id.trim() : ""
+            const task_id = typeof msg.task_id === "string" ? msg.task_id.trim() : ""
+            if (!req_id || !task_id) {
+                send_json(conn.ws, {
+                    type: "task:wait_error",
+                    req_id,
+                    error: "Missing 'req_id' or 'task_id'"
+                } satisfies TaskWaitErrorMessage)
+                return
+            }
+            if (this.wait_streams.has(req_id)) {
+                send_json(conn.ws, {
+                    type: "task:wait_error",
+                    req_id,
+                    error: "Duplicate req_id"
+                } satisfies TaskWaitErrorMessage)
+                return
+            }
+
+            const agent_ws = this.get_open_ws(conn.token)
+            if (!agent_ws) {
+                send_json(conn.ws, {
+                    type: "task:wait_error",
+                    req_id,
+                    error: "No agent connected for this token. Please start rexec-agent first."
+                } satisfies TaskWaitErrorMessage)
+                return
+            }
+
+            const start_timeout_id = setTimeout(() => {
+                const existing = this.wait_streams.get(req_id)
+                if (!existing) return
+                this.close_wait_stream(req_id, true)
+                send_json(conn.ws, {
+                    type: "task:wait_error",
+                    req_id,
+                    error: "Timed out waiting for agent response"
+                } satisfies TaskWaitErrorMessage)
+            }, RPC_TIMEOUT_MS)
+
+            this.wait_streams.set(req_id, {
+                req_id,
+                token: conn.token,
+                caller_ws: conn.ws,
+                start_timeout_id
+            })
+            conn.wait_reqs.add(req_id)
+
+            this.send(agent_ws, {
+                type: "task:wait_open",
+                req_id,
+                task_id
+            })
+            return
+        }
+
+        if (msg.type === "task:wait_close") {
+            const stream = this.wait_streams.get(msg.req_id)
+            if (stream && stream.caller_ws === conn.ws) {
+                this.close_wait_stream(msg.req_id, true)
+            }
+        }
+    }
+
+    private cleanup_caller(ws: WebSocket): void {
+        const conn = this.callers.get(ws)
+        if (!conn) return
+        this.callers.delete(ws)
+        if (conn.idle_timer) {
+            clearTimeout(conn.idle_timer)
+            conn.idle_timer = null
+        }
+
+        for (const stream_id of Array.from(conn.log_streams)) {
+            this.close_log_stream(stream_id, true)
+        }
+        conn.log_streams.clear()
+
+        for (const req_id of Array.from(conn.wait_reqs)) {
+            this.close_wait_stream(req_id, true)
+        }
+        conn.wait_reqs.clear()
+    }
+
+    private close_log_stream(stream_id: string, notify_agent: boolean): void {
+        const stream = this.log_streams.get(stream_id)
+        if (!stream) return
+        if (stream.start_timeout_id) {
+            clearTimeout(stream.start_timeout_id)
+            stream.start_timeout_id = undefined
+        }
+        this.log_streams.delete(stream_id)
+        this.callers.get(stream.caller_ws)?.log_streams.delete(stream_id)
+        if (notify_agent) {
+            const agent_ws = this.get_open_ws(stream.token)
+            if (agent_ws) {
+                this.send(agent_ws, { type: "task:logs_close", stream_id })
+            }
+        }
+    }
+
+    private close_wait_stream(req_id: string, notify_agent: boolean): void {
+        const stream = this.wait_streams.get(req_id)
+        if (!stream) return
+        if (stream.start_timeout_id) {
+            clearTimeout(stream.start_timeout_id)
+            stream.start_timeout_id = undefined
+        }
+        this.wait_streams.delete(req_id)
+        this.callers.get(stream.caller_ws)?.wait_reqs.delete(req_id)
+        if (notify_agent) {
+            const agent_ws = this.get_open_ws(stream.token)
+            if (agent_ws) {
+                this.send(agent_ws, { type: "task:wait_close", req_id })
             }
         }
     }
@@ -795,60 +829,6 @@ export class TaskRelay {
         const message = err instanceof Error ? err.message : String(err)
         const error_res: ApiErrorResponse = { error: message }
         return Response.json(error_res, { status, headers })
-    }
-
-    private clear_log_stream_timers(stream: ActiveLogStream): void {
-        if (stream.start_timeout_id) {
-            clearTimeout(stream.start_timeout_id)
-            stream.start_timeout_id = undefined
-        }
-        if (stream.keepalive_id) {
-            clearInterval(stream.keepalive_id)
-            stream.keepalive_id = undefined
-        }
-    }
-
-    private clear_wait_stream_timers(stream: ActiveWaitStream): void {
-        if (stream.start_timeout_id) {
-            clearTimeout(stream.start_timeout_id)
-            stream.start_timeout_id = undefined
-        }
-        if (stream.keepalive_id) {
-            clearInterval(stream.keepalive_id)
-            stream.keepalive_id = undefined
-        }
-    }
-
-    private close_log_stream(stream_id: string): void {
-        const stream = this.log_streams.get(stream_id)
-        if (!stream) return
-        this.clear_log_stream_timers(stream)
-        this.log_streams.delete(stream_id)
-        const agent_ws = this.get_open_ws(stream.token)
-        if (agent_ws) {
-            this.send(agent_ws, { type: "task:logs_close", stream_id })
-        }
-        stream.writer.close().catch(() => {})
-    }
-
-    private close_wait_stream(req_id: string): void {
-        const stream = this.wait_streams.get(req_id)
-        if (!stream) return
-        this.clear_wait_stream_timers(stream)
-        this.wait_streams.delete(req_id)
-        const agent_ws = this.get_open_ws(stream.token)
-        if (agent_ws) {
-            this.send(agent_ws, { type: "task:wait_close", req_id })
-        }
-        stream.writer.close().catch(() => {})
-    }
-
-    private write_to_log_stream(stream: ActiveLogStream, stream_id: string, text: string): void {
-        stream.write_queue = stream.write_queue
-            .then(() => stream.writer.write(stream.encoder.encode(text)))
-            .catch(() => {
-                this.close_log_stream(stream_id)
-            })
     }
 
     private finish_task(task_id: string): void {

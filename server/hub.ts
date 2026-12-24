@@ -69,6 +69,14 @@ export class RexecHub extends DurableObject {
             return this.ptys.handle_ws(request, url)
         }
 
+        if (url.pathname === HUB_ROUTES.WS_EXEC.path) {
+            return this.tasks.handle_ws(request, url)
+        }
+
+        if (url.pathname === HUB_ROUTES.WS_FILE.path) {
+            return this.transfers.handle_ws(request, url)
+        }
+
         if (url.pathname === HUB_ROUTES.EXEC.path) {
             if (request.method !== HUB_ROUTES.EXEC.method) {
                 return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
@@ -104,36 +112,11 @@ export class RexecHub extends DurableObject {
             return this.tasks.handle_task_status_request(request, url)
         }
 
-        if (url.pathname === HUB_ROUTES.TASK_LOGS.path) {
-            if (request.method !== HUB_ROUTES.TASK_LOGS.method) {
-                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
-            }
-            return this.tasks.handle_task_logs_request(request, url)
-        }
-
-        if (url.pathname === HUB_ROUTES.TASK_WAIT.path) {
-            if (request.method !== HUB_ROUTES.TASK_WAIT.method) {
-                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
-            }
-            return this.tasks.handle_task_wait_request(request, url)
-        }
-
         if (url.pathname === HUB_ROUTES.TASK_KILL.path) {
             if (request.method !== HUB_ROUTES.TASK_KILL.method) {
                 return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
             }
             return this.tasks.handle_task_kill_request(request, url)
-        }
-
-        if (url.pathname === HUB_ROUTES.FILE_PULL.path) {
-            return this.transfers.handle_pull_request(request, url)
-        }
-
-        if (url.pathname === HUB_ROUTES.FILE_PUSH.path) {
-            if (request.method !== HUB_ROUTES.FILE_PUSH.method) {
-                return new Response("Method Not Allowed", { status: 405, headers: get_cors_headers(request) })
-            }
-            return this.transfers.handle_push_request(request, url)
         }
 
         return new Response("Not Found", { status: 404, headers: get_cors_headers(request) })
