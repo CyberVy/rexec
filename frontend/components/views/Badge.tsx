@@ -24,7 +24,7 @@ function Badge({ tone = "overlay", shape = "rounded", mono = false, className, c
             {...props}
             ref={ref}
             className={join_classes(
-                "inline-flex shrink-0 items-center px-1.5 py-0.5 text-[10px] font-medium",
+                "inline-flex max-w-full shrink-0 items-center px-1.5 py-0.5 text-[10px] font-medium wrap-anywhere",
                 shape === "pill" ? "rounded-full" : "rounded-md",
                 mono && "font-mono",
                 TONE_CLASS[tone],
