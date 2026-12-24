@@ -107,7 +107,7 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                 </div>
 
                 {/* Directory Entries List */}
-                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
+                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain no-scrollbar">
                     <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-2 font-mono text-xs">
                         {pty_state.dir_error ? (
                             <EmptyState title={pty_state.dir_error} className="font-mono" />

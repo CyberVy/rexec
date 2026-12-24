@@ -62,7 +62,7 @@ export function ShortcutEditorSheet({
                     </Button>
                 </div>
 
-                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
+                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain no-scrollbar">
                     <div className="w-full max-w-xl mx-auto flex flex-col gap-4 px-2 sm:px-4 py-4">
                         {children}
 

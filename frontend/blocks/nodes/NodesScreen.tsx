@@ -370,7 +370,7 @@ export function NodesScreen() {
                         </Button>
                     </div>
 
-                    <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
+                    <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain no-scrollbar">
                         <form
                             onSubmit={handle_submit}
                             className="w-full max-w-xl mx-auto px-2 sm:px-4 py-4 flex flex-col gap-4"

@@ -55,7 +55,7 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                 </div>
 
                 {/* List */}
-                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-none no-scrollbar">
+                <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain no-scrollbar">
                     <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-3 font-mono text-xs">
                         {pty_state.is_listing && pty_state.sessions.length === 0 ? (
                             <EmptyState title="Checking remote sessions..." glow className="font-mono" />
