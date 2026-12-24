@@ -91,6 +91,7 @@ export class RexecAgent {
                 on_dead: (reason) => {
                     console.log(`[rexec-agent] [${channel}] Session dead (${reason}). Reconnecting.`)
                     if (channel === "exec") this.tasks.detach_streams()
+                    else if (channel === "file") this.transfers.abort_all(`File channel dead (${reason})`)
                 },
                 on_close: (event) => {
                     if (event.code === 1000 && event.reason === AGENT_REPLACED_REASON) {
@@ -99,6 +100,7 @@ export class RexecAgent {
                         return
                     }
                     if (channel === "exec") this.tasks.detach_streams()
+                    else if (channel === "file") this.transfers.abort_all("File channel closed")
                 }
             })
 
@@ -179,7 +181,7 @@ Or set environment variables:
         }
 
         if (channel === "file") {
-            void this.transfers.handle_binary_data(bytes)
+            this.transfers.handle_binary_data(bytes)
         }
     }
 
@@ -234,12 +236,17 @@ Or set environment variables:
 
             if (channel === "file") {
                 if (msg.type === "file:pull_start") {
+                    const file_client = this.clients.file
                     this.transfers.handle_pull_start(
                         msg,
                         this.options.workspace,
                         (m) => this.send_channel_json("file", m),
-                        (bin) => this.send_channel_binary("file", bin)
+                        (bin) => this.send_channel_binary("file", bin),
+                        (max_bytes, signal) =>
+                            file_client ? file_client.wait_for_drain(max_bytes, signal) : Promise.resolve(false)
                     )
+                } else if (msg.type === "transfer:credit") {
+                    this.transfers.handle_transfer_credit(msg)
                 } else if (msg.type === "file:push_start") {
                     this.transfers.handle_push_start(msg, this.options.workspace, (m) =>
                         this.send_channel_json("file", m)

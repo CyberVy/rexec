@@ -9,6 +9,27 @@ import { kill_cli_task, list_cli_tasks, run_task_logs, run_task_wait, show_task_
 import { list_tty_sessions, resolve_tty_session, run_tty } from "./tty"
 import { format_bytes, render_progress } from "./ui"
 
+function format_error(err: unknown): string {
+    if (!(err instanceof Error)) return String(err)
+    const parts: string[] = [err.message || err.name]
+    const seen = new Set<unknown>([err])
+    let cause: unknown = err.cause
+    while (cause !== undefined && cause !== null && !seen.has(cause)) {
+        seen.add(cause)
+        if (cause instanceof Error) {
+            const code = "code" in cause && typeof cause.code === "string" ? cause.code : undefined
+            const detail = cause.message || cause.name
+            parts.push(code && !detail.includes(code) ? `${detail} [${code}]` : detail)
+            cause = cause.cause
+        } else {
+            parts.push(String(cause))
+            break
+        }
+    }
+    if (parts.length === 1) return parts[0]!
+    return `${parts[0]} (cause: ${parts.slice(1).join(" -> ")})`
+}
+
 async function handle_status(caller: RexecCaller): Promise<void> {
     try {
         const data = await caller.get_status()
@@ -26,7 +47,7 @@ async function handle_status(caller: RexecCaller): Promise<void> {
         console.log(`Active Tasks: ${data.active_tasks}`)
         process.exit(data.agent_connected ? 0 : 1)
     } catch (err) {
-        console.error(`Failed to connect to Hub: ${(err as Error).message}`)
+        console.error(`Failed to connect to Hub: ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -89,7 +110,7 @@ async function handle_pull(
         if (process.stderr.isTTY) {
             process.stderr.write("\r" + " ".repeat(80) + "\r")
         }
-        console.error(`[rexec pull error] ${(err as Error).message}`)
+        console.error(`[rexec pull error] ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -145,7 +166,7 @@ async function handle_push(
         if (process.stderr.isTTY) {
             process.stderr.write("\r" + " ".repeat(80) + "\r")
         }
-        console.error(`[rexec push error] ${(err as Error).message}`)
+        console.error(`[rexec push error] ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -166,7 +187,7 @@ async function handle_exec(caller: RexecCaller, parsed: ParsedCli): Promise<void
             })
             console.log(task.task_id)
         } catch (err) {
-            console.error(`[rexec exec error] ${(err as Error).message}`)
+            console.error(`[rexec exec error] ${format_error(err)}`)
             process.exit(1)
         }
         return
@@ -211,7 +232,7 @@ async function handle_exec(caller: RexecCaller, parsed: ParsedCli): Promise<void
         }
     } catch (err) {
         if (!is_interrupted) {
-            console.error(`\n[rexec error] ${(err as Error).message}`)
+            console.error(`\n[rexec error] ${format_error(err)}`)
             process.exit(1)
         }
     } finally {
@@ -260,7 +281,7 @@ async function handle_task(caller: RexecCaller, parsed: ParsedCli): Promise<void
             return
         }
     } catch (err) {
-        console.error(`[rexec task error] ${(err as Error).message}`)
+        console.error(`[rexec task error] ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -277,7 +298,7 @@ async function handle_tty(caller: RexecCaller, parsed: ParsedCli): Promise<void>
             })
         )
     } catch (err) {
-        console.error(`[rexec tty error] ${(err as Error).message}`)
+        console.error(`[rexec tty error] ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -320,7 +341,7 @@ async function handle_session(caller: RexecCaller, parsed: ParsedCli): Promise<v
             return
         }
     } catch (err) {
-        console.error(`[rexec session error] ${(err as Error).message}`)
+        console.error(`[rexec session error] ${format_error(err)}`)
         process.exit(1)
     }
 }
@@ -387,7 +408,7 @@ async function handle_forward(caller: RexecCaller, port_arg: string | undefined,
     try {
         await run_port_forward(caller, local_port, remote_port)
     } catch (err) {
-        console.error(`[rexec forward error] ${(err as Error).message}`)
+        console.error(`[rexec forward error] ${format_error(err)}`)
         process.exit(1)
     }
 }

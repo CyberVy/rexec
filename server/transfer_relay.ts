@@ -1,3 +1,10 @@
+import {
+    CreditWindow,
+    TRANSFER_IDLE_TIMEOUT_MS,
+    TRANSFER_MAX_CHUNK_BYTES,
+    TRANSFER_WINDOW_BYTES,
+    transfer_refill_threshold
+} from "@core/file"
 import type {
     FileMetadata,
     FilePullEndMessage,
@@ -5,6 +12,7 @@ import type {
     FilePushEndMessage,
     FilePushResponse,
     HubToAgentMessage,
+    TransferCreditMessage,
     TransferErrorMessage
 } from "@core/protocol"
 import { TRANSFER_ID_BYTES, decode_transfer_frame, encode_transfer_frame } from "@core/transport"
@@ -12,19 +20,31 @@ import { accepted_token, get_cors_headers } from "./utils"
 
 interface ActivePull {
     token: string
+    agent_ws: WebSocket
     writer: WritableStreamDefaultWriter<Uint8Array>
     resolve_meta: (meta: FileMetadata) => void
     reject_meta: (err: Error) => void
     meta_received: boolean
+    ended: boolean
+    aborted: boolean
+    pending_credit_bytes: number
+    refill_threshold: number
     timeout_id?: ReturnType<typeof setTimeout>
     write_queue: Promise<void>
+    cleanup_signal?: () => void
 }
 
 interface ActivePush {
     token: string
+    agent_ws: WebSocket
+    credit: CreditWindow
     resolve_push: (result: { sha256?: string }) => void
     reject_push: (err: Error) => void
     timeout_id?: ReturnType<typeof setTimeout>
+    aborted: boolean
+    failure: Error | null
+    cancel_reader?: (err: Error) => void
+    cleanup_signal?: () => void
 }
 
 export class TransferRelay {
@@ -38,12 +58,18 @@ export class TransferRelay {
 
     public on_agent_message(
         token: string,
-        msg: FilePullMetaMessage | FilePullEndMessage | FilePushEndMessage | TransferErrorMessage
+        msg:
+            | FilePullMetaMessage
+            | FilePullEndMessage
+            | FilePushEndMessage
+            | TransferCreditMessage
+            | TransferErrorMessage
     ): void {
         if (msg.type === "file:pull_meta") {
             const pull = this.active_pulls.get(msg.transfer_id)
-            if (pull && pull.token === token) {
+            if (pull && pull.token === token && !pull.aborted) {
                 pull.meta_received = true
+                this.reset_pull_timeout(msg.transfer_id, pull)
                 pull.resolve_meta(msg.meta)
             }
             return
@@ -51,39 +77,48 @@ export class TransferRelay {
 
         if (msg.type === "file:pull_end") {
             const pull = this.active_pulls.get(msg.transfer_id)
-            if (pull && pull.token === token) {
-                if (pull.timeout_id) clearTimeout(pull.timeout_id)
-                pull.write_queue.then(() => pull.writer.close()).catch(() => {})
-                this.active_pulls.delete(msg.transfer_id)
+            if (pull && pull.token === token && !pull.aborted) {
+                pull.ended = true
+                this.reset_pull_timeout(msg.transfer_id, pull)
+                pull.write_queue = pull.write_queue.then(async () => {
+                    if (pull.aborted) return
+                    try {
+                        await pull.writer.close()
+                    } catch {
+                        // Ignore if already closed or aborted
+                    } finally {
+                        this.cleanup_pull(msg.transfer_id, pull)
+                    }
+                })
+            }
+            return
+        }
+
+        if (msg.type === "transfer:credit") {
+            const push = this.active_pushes.get(msg.transfer_id)
+            if (push && push.token === token && !push.aborted) {
+                this.reset_push_timeout(msg.transfer_id, push)
+                push.credit.grant(msg.bytes)
             }
             return
         }
 
         if (msg.type === "file:push_end") {
             const push = this.active_pushes.get(msg.transfer_id)
-            if (push && push.token === token) {
-                if (push.timeout_id) clearTimeout(push.timeout_id)
+            if (push && push.token === token && !push.aborted) {
+                this.cleanup_push(msg.transfer_id, push)
                 push.resolve_push({ sha256: msg.sha256 })
-                this.active_pushes.delete(msg.transfer_id)
             }
             return
         }
 
         const pull = this.active_pulls.get(msg.transfer_id)
         if (pull && pull.token === token) {
-            if (pull.timeout_id) clearTimeout(pull.timeout_id)
-            if (!pull.meta_received) {
-                pull.reject_meta(new Error(msg.error))
-            } else {
-                pull.writer.abort(new Error(msg.error)).catch(() => {})
-            }
-            this.active_pulls.delete(msg.transfer_id)
+            this.fail_pull(msg.transfer_id, new Error(msg.error), false)
         }
         const push = this.active_pushes.get(msg.transfer_id)
         if (push && push.token === token) {
-            if (push.timeout_id) clearTimeout(push.timeout_id)
-            push.reject_push(new Error(msg.error))
-            this.active_pushes.delete(msg.transfer_id)
+            this.fail_push(msg.transfer_id, new Error(msg.error), false)
         }
     }
 
@@ -91,10 +126,37 @@ export class TransferRelay {
         const decoded = decode_transfer_frame(bytes)
         if (!decoded) return
 
-        const pull = this.active_pulls.get(decoded.transfer_id)
-        if (pull && pull.token === token) {
-            pull.write_queue = pull.write_queue.then(() => pull.writer.write(decoded.payload)).catch(() => {})
-        }
+        const transfer_id = decoded.transfer_id
+        const pull = this.active_pulls.get(transfer_id)
+        if (!pull || pull.token !== token || pull.aborted || pull.ended) return
+
+        const payload = decoded.payload
+        const payload_bytes = payload.byteLength
+        this.reset_pull_timeout(transfer_id, pull)
+
+        pull.write_queue = pull.write_queue.then(async () => {
+            if (pull.aborted) return
+            try {
+                await pull.writer.write(payload)
+            } catch (err) {
+                this.fail_pull(transfer_id, err instanceof Error ? err : new Error(String(err)), !pull.ended)
+                return
+            }
+            if (pull.aborted) return
+            this.reset_pull_timeout(transfer_id, pull)
+            if (!pull.ended) {
+                pull.pending_credit_bytes += payload_bytes
+                if (pull.pending_credit_bytes >= pull.refill_threshold) {
+                    const credit_bytes = pull.pending_credit_bytes
+                    pull.pending_credit_bytes = 0
+                    this.send(pull.agent_ws, {
+                        type: "transfer:credit",
+                        transfer_id,
+                        bytes: credit_bytes
+                    })
+                }
+            }
+        })
     }
 
     public async handle_pull_request(request: Request, url: URL): Promise<Response> {
@@ -126,43 +188,39 @@ export class TransferRelay {
             reject_meta = rej
         })
 
-        const timeout_id = setTimeout(() => {
-            const pull = this.active_pulls.get(transfer_id)
-            if (pull) {
-                if (!pull.meta_received) {
-                    pull.reject_meta(new Error("Pull request timed out waiting for agent"))
-                } else {
-                    pull.writer.abort(new Error("Pull stream timed out")).catch(() => {})
-                }
-                this.active_pulls.delete(transfer_id)
-            }
-        }, 300000)
-
-        this.active_pulls.set(transfer_id, {
+        const pull: ActivePull = {
             token,
+            agent_ws,
             writer,
             resolve_meta,
             reject_meta,
             meta_received: false,
-            timeout_id,
+            ended: false,
+            aborted: false,
+            pending_credit_bytes: 0,
+            refill_threshold: transfer_refill_threshold(TRANSFER_WINDOW_BYTES),
             write_queue: Promise.resolve()
-        })
+        }
 
-        request.signal.addEventListener("abort", () => {
-            const pull = this.active_pulls.get(transfer_id)
-            if (pull) {
-                if (pull.timeout_id) clearTimeout(pull.timeout_id)
-                this.send(agent_ws, { type: "transfer:error", transfer_id, error: "Client aborted request" })
-                pull.writer.abort(new Error("Client aborted")).catch(() => {})
-                this.active_pulls.delete(transfer_id)
-            }
+        const on_abort = () => {
+            this.fail_pull(transfer_id, new Error("Client aborted request"), !pull.ended)
+        }
+        request.signal.addEventListener("abort", on_abort, { once: true })
+        pull.cleanup_signal = () => request.signal.removeEventListener("abort", on_abort)
+
+        this.active_pulls.set(transfer_id, pull)
+        this.reset_pull_timeout(transfer_id, pull)
+
+        void writer.closed.catch((err: unknown) => {
+            this.fail_pull(transfer_id, err instanceof Error ? err : new Error("Client closed stream"), !pull.ended)
         })
 
         this.send(agent_ws, {
             type: "file:pull_start",
             transfer_id,
             path: file_path,
-            recursive
+            recursive,
+            window_bytes: TRANSFER_WINDOW_BYTES
         })
 
         try {
@@ -183,9 +241,9 @@ export class TransferRelay {
                 headers: resp_headers
             })
         } catch (err) {
-            clearTimeout(timeout_id)
-            this.active_pulls.delete(transfer_id)
-            return Response.json({ error: (err as Error).message }, { status: 404, headers })
+            const error = err instanceof Error ? err : new Error(String(err))
+            this.fail_pull(transfer_id, error, false)
+            return Response.json({ error: error.message }, { status: 404, headers })
         }
     }
 
@@ -217,6 +275,7 @@ export class TransferRelay {
 
         const size = Number(request.headers.get("Content-Length") || url.searchParams.get("size") || 0)
         const transfer_id = crypto.randomUUID().replace(/-/g, "").slice(0, TRANSFER_ID_BYTES)
+        const reader = request.body.getReader()
 
         let resolve_push!: (result: { sha256?: string }) => void
         let reject_push!: (err: Error) => void
@@ -224,40 +283,67 @@ export class TransferRelay {
             resolve_push = res
             reject_push = rej
         })
+        // Prevent unhandled rejection if Agent or timeout rejects before the read loop finishes
+        push_promise.catch(() => {})
 
-        const timeout_id = setTimeout(() => {
-            const push = this.active_pushes.get(transfer_id)
-            if (push) {
-                push.reject_push(new Error("Push request timed out"))
-                this.active_pushes.delete(transfer_id)
-            }
-        }, 600000)
-
-        this.active_pushes.set(transfer_id, {
+        const push: ActivePush = {
             token,
+            agent_ws,
+            credit: new CreditWindow(TRANSFER_WINDOW_BYTES),
             resolve_push,
             reject_push,
-            timeout_id
-        })
+            aborted: false,
+            failure: null,
+            cancel_reader: (err) => {
+                reader.cancel(err).catch(() => {})
+            }
+        }
+
+        const on_abort = () => {
+            this.fail_push(transfer_id, new Error("Client aborted request"), true)
+        }
+        request.signal.addEventListener("abort", on_abort, { once: true })
+        push.cleanup_signal = () => request.signal.removeEventListener("abort", on_abort)
+
+        this.active_pushes.set(transfer_id, push)
+        this.reset_push_timeout(transfer_id, push)
 
         this.send(agent_ws, {
             type: "file:push_start",
             transfer_id,
             path: file_path,
             size,
-            recursive
+            recursive,
+            window_bytes: TRANSFER_WINDOW_BYTES
         })
-
-        const reader = request.body.getReader()
 
         try {
             while (true) {
                 const { done, value } = await reader.read()
+                if (push.failure) throw push.failure
                 if (done) break
-                const packet = encode_transfer_frame(transfer_id, value)
-                agent_ws.send(packet)
+                if (value.byteLength === 0) continue
+
+                this.reset_push_timeout(transfer_id, push)
+
+                let offset = 0
+                while (offset < value.byteLength) {
+                    const remaining = value.byteLength - offset
+                    const allowed = await push.credit.take(Math.min(remaining, TRANSFER_MAX_CHUNK_BYTES))
+                    if (push.failure) throw push.failure
+                    if (agent_ws.readyState !== WebSocket.OPEN) {
+                        throw new Error("Agent file channel closed during push")
+                    }
+
+                    const slice =
+                        offset === 0 && allowed === value.byteLength ? value : value.subarray(offset, offset + allowed)
+                    agent_ws.send(encode_transfer_frame(transfer_id, slice))
+                    offset += allowed
+                }
             }
 
+            if (push.failure) throw push.failure
+            this.reset_push_timeout(transfer_id, push)
             this.send(agent_ws, {
                 type: "file:push_end",
                 transfer_id
@@ -267,20 +353,18 @@ export class TransferRelay {
             const response_body: FilePushResponse = { status: "ok", size, sha256: result.sha256 }
             return Response.json(response_body, { headers })
         } catch (err) {
-            clearTimeout(timeout_id)
-            this.active_pushes.delete(transfer_id)
-            this.send(agent_ws, {
-                type: "transfer:error",
-                transfer_id,
-                error: (err as Error).message
-            })
-            return Response.json({ error: (err as Error).message }, { status: 500, headers })
+            const error = err instanceof Error ? err : new Error(String(err))
+            this.fail_push(transfer_id, error, true)
+            reader.cancel(error).catch(() => {})
+            return Response.json({ error: error.message }, { status: 500, headers })
+        } finally {
+            reader.releaseLock()
         }
     }
 
     public stop_on_agent(token: string, ws: WebSocket): void {
         for (const [transfer_id, pull] of this.active_pulls) {
-            if (pull.token === token) {
+            if (pull.token === token && !pull.ended) {
                 this.send(ws, { type: "transfer:error", transfer_id, error: "Agent session ended" })
             }
         }
@@ -293,22 +377,82 @@ export class TransferRelay {
 
     public abort_for_token(token: string, reason: string): void {
         for (const [id, pull] of this.active_pulls) {
-            if (pull.token === token) {
-                if (pull.timeout_id) clearTimeout(pull.timeout_id)
-                if (!pull.meta_received) {
-                    pull.reject_meta(new Error(reason))
-                } else {
-                    pull.writer.abort(new Error(reason)).catch(() => {})
-                }
-                this.active_pulls.delete(id)
+            if (pull.token === token && !pull.ended) {
+                this.fail_pull(id, new Error(reason), false)
             }
         }
         for (const [id, push] of this.active_pushes) {
             if (push.token === token) {
-                if (push.timeout_id) clearTimeout(push.timeout_id)
-                push.reject_push(new Error(reason))
-                this.active_pushes.delete(id)
+                this.fail_push(id, new Error(reason), false)
             }
         }
+    }
+
+    private reset_pull_timeout(transfer_id: string, pull: ActivePull): void {
+        if (pull.aborted) return
+        if (pull.timeout_id) clearTimeout(pull.timeout_id)
+        pull.timeout_id = setTimeout(() => {
+            const reason = !pull.meta_received
+                ? "Pull request timed out waiting for agent"
+                : "Pull stream timed out due to inactivity"
+            this.fail_pull(transfer_id, new Error(reason), !pull.ended)
+        }, TRANSFER_IDLE_TIMEOUT_MS)
+    }
+
+    private cleanup_pull(transfer_id: string, pull: ActivePull): void {
+        if (pull.timeout_id) {
+            clearTimeout(pull.timeout_id)
+            pull.timeout_id = undefined
+        }
+        pull.cleanup_signal?.()
+        pull.cleanup_signal = undefined
+        this.active_pulls.delete(transfer_id)
+    }
+
+    private fail_pull(transfer_id: string, err: Error, notify_agent: boolean): void {
+        const pull = this.active_pulls.get(transfer_id)
+        if (!pull || pull.aborted) return
+        pull.aborted = true
+        this.cleanup_pull(transfer_id, pull)
+        if (notify_agent) {
+            this.send(pull.agent_ws, { type: "transfer:error", transfer_id, error: err.message })
+        }
+        if (!pull.meta_received) {
+            pull.reject_meta(err)
+        } else {
+            pull.writer.abort(err).catch(() => {})
+        }
+    }
+
+    private reset_push_timeout(transfer_id: string, push: ActivePush): void {
+        if (push.aborted) return
+        if (push.timeout_id) clearTimeout(push.timeout_id)
+        push.timeout_id = setTimeout(() => {
+            this.fail_push(transfer_id, new Error("Push request timed out due to inactivity"), true)
+        }, TRANSFER_IDLE_TIMEOUT_MS)
+    }
+
+    private cleanup_push(transfer_id: string, push: ActivePush): void {
+        if (push.timeout_id) {
+            clearTimeout(push.timeout_id)
+            push.timeout_id = undefined
+        }
+        push.cleanup_signal?.()
+        push.cleanup_signal = undefined
+        this.active_pushes.delete(transfer_id)
+    }
+
+    private fail_push(transfer_id: string, err: Error, notify_agent: boolean): void {
+        const push = this.active_pushes.get(transfer_id)
+        if (!push || push.aborted) return
+        push.aborted = true
+        push.failure = err
+        this.cleanup_push(transfer_id, push)
+        push.credit.fail(err)
+        push.cancel_reader?.(err)
+        if (notify_agent) {
+            this.send(push.agent_ws, { type: "transfer:error", transfer_id, error: err.message })
+        }
+        push.reject_push(err)
     }
 }

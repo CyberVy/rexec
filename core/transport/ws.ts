@@ -213,6 +213,11 @@ export class WsClient {
         return this.ws ? this.ws.readyState : WebSocket.CLOSED
     }
 
+    public get buffered_amount(): number {
+        const ws = this.ws as (WebSocket & { bufferedAmount?: number }) | null
+        return typeof ws?.bufferedAmount === "number" ? ws.bufferedAmount : 0
+    }
+
     public connect(): Promise<void> {
         if (this.phase === "stopped") return Promise.resolve()
         this.start_watchdog()
@@ -258,6 +263,34 @@ export class WsClient {
     public send_binary(data: Uint8Array): void {
         if (!this.is_open || !this.ws) return
         this.ws.send(data as Uint8Array<ArrayBuffer>)
+    }
+
+    /**
+     * Waits until outbound WebSocket bufferedAmount drops below `max_buffered_bytes`.
+     * Returns false if the socket closes or `signal` aborts while waiting.
+     */
+    public wait_for_drain(max_buffered_bytes: number, signal?: AbortSignal): Promise<boolean> {
+        if (!this.is_open || signal?.aborted) return Promise.resolve(false)
+        if (this.buffered_amount < max_buffered_bytes) return Promise.resolve(true)
+
+        return new Promise<boolean>((resolve) => {
+            const finish = (ok: boolean) => {
+                clearInterval(timer)
+                signal?.removeEventListener("abort", on_abort)
+                resolve(ok)
+            }
+            const on_abort = () => finish(false)
+            const timer = setInterval(() => {
+                if (signal?.aborted || !this.is_open) {
+                    finish(false)
+                    return
+                }
+                if (this.buffered_amount < max_buffered_bytes) {
+                    finish(true)
+                }
+            }, 5)
+            signal?.addEventListener("abort", on_abort, { once: true })
+        })
     }
 
     /** Connecting or Open → Replacing → RST → Backoff → Connecting. */

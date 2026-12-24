@@ -328,6 +328,7 @@ export class RexecHub extends DurableObject {
             (msg.type === "file:pull_meta" ||
                 msg.type === "file:pull_end" ||
                 msg.type === "file:push_end" ||
+                msg.type === "transfer:credit" ||
                 msg.type === "transfer:error")
         ) {
             this.transfers.on_agent_message(group.token, msg)

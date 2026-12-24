@@ -275,6 +275,7 @@ export interface FilePullStartMessage {
     transfer_id: string
     path: string
     recursive?: boolean
+    window_bytes?: number
 }
 
 export interface FilePullMetaMessage {
@@ -296,12 +297,19 @@ export interface FilePushStartMessage {
     size: number
     mode?: number
     recursive?: boolean
+    window_bytes?: number
 }
 
 export interface FilePushEndMessage {
     type: "file:push_end"
     transfer_id: string
     sha256?: string
+}
+
+export interface TransferCreditMessage {
+    type: "transfer:credit"
+    transfer_id: string
+    bytes: number
 }
 
 export interface TransferErrorMessage {
@@ -501,6 +509,7 @@ export type AgentToHubMessage =
     | FilePullMetaMessage
     | FilePullEndMessage
     | FilePushEndMessage
+    | TransferCreditMessage
     | TransferErrorMessage
     | ForwardCloseMessage
     | ForwardErrorMessage
@@ -529,6 +538,7 @@ export type HubToAgentMessage =
     | FilePullStartMessage
     | FilePushStartMessage
     | FilePushEndMessage
+    | TransferCreditMessage
     | TransferErrorMessage
     | ForwardOpenMessage
     | ForwardCloseMessage
