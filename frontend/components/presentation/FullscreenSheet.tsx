@@ -113,6 +113,14 @@ function has_horizontal_scroll_ancestor(
 /**
  * Full-viewport sheet presentation with portal hosting, enter/exit transitions,
  * Escape and horizontal swipe dismissal, and iOS standalone/browser viewport height handling.
+ *
+ * iOS WebKit quirk:
+ * During vertical rubber-band overscroll (`scrollTop < 0`), a layout or compositing-layer
+ * update on the sheet or its scrollable subtree can cause WebKit to immediately clamp
+ * `scrollTop` to `0`. Observed triggers include applying `transform` during swipe-to-close
+ * over an in-flow `aspect-ratio` image with `height: 100%`, touching an element with
+ * `:active` `transform` (e.g. `active:scale-*`), or touching a `<button>` with a broad
+ * `transition`; other trigger paths likely exist as well.
  */
 function FullscreenSheet({
     open,
