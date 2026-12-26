@@ -1,0 +1,6 @@
+[[permission]]
+identifier = "webview-message"
+description = "Allows posting messages between WebViews."
+commands.allow = [
+  "post_message_to_webview",
+]

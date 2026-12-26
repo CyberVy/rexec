@@ -1,0 +1,6 @@
+[[permission]]
+identifier = "fetch"
+description = "Allows native HTTP fetch requests bypassing browser CORS restrictions."
+commands.allow = [
+  "fetch",
+]

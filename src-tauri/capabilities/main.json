@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Allow the main window on local content or the trusted remote app origin to use core and native app commands.",
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "remote": {
+    "urls": []
+  },
+  "permissions": [
+    "core:default",
+    "fetch",
+    "webview-layout",
+    "webview-message",
+    "runtime-inject"
+  ]
+}
