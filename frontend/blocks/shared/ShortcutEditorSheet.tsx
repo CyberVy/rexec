@@ -2,7 +2,7 @@
 
 import { ArrowLeft, X, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
-import { Button, EmptyState, FullscreenSheet, List, ListRow, SectionHeader, Text } from "@/components"
+import { Button, button_effects, EmptyState, FullscreenSheet, List, ListRow, SectionHeader, Text } from "@/components"
 export interface ShortcutEditorSheetEntry {
     id: string
     label: string
@@ -54,6 +54,7 @@ export function ShortcutEditorSheet({
                         variant="ghost"
                         size="icon"
                         shape="none"
+                        motion="rubber"
                         onClick={on_close}
                         className="rounded-lg"
                         title="Close"
@@ -95,6 +96,7 @@ export function ShortcutEditorSheet({
                                                         <Button
                                                             variant="ghost"
                                                             shape="none"
+                                                            click_effect={button_effects.nudge(0, -4)}
                                                             title="Move earlier"
                                                             disabled={index === 0}
                                                             onClick={() => on_move(entry.id, -1)}
@@ -105,6 +107,7 @@ export function ShortcutEditorSheet({
                                                         <Button
                                                             variant="ghost"
                                                             shape="none"
+                                                            click_effect={button_effects.nudge(0, 4)}
                                                             title="Move later"
                                                             disabled={index === entries.length - 1}
                                                             onClick={() => on_move(entry.id, 1)}
@@ -134,7 +137,15 @@ export function ShortcutEditorSheet({
                 </div>
 
                 <div className="flex justify-end px-2 my-2 shrink-0">
-                    <Button variant="outline" shape="pill" className="w-16 h-10" onClick={on_close} title="Back">
+                    <Button
+                        variant="outline"
+                        shape="pill"
+                        motion="glass"
+                        click_effect={button_effects.nudge(-4, 0)}
+                        className="w-16 h-10"
+                        onClick={on_close}
+                        title="Back"
+                    >
                         <ArrowLeft className="size-4.5" />
                     </Button>
                 </div>

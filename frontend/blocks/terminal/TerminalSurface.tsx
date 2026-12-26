@@ -3,7 +3,7 @@
 import { ArrowDown } from "lucide-react"
 import { memo, useCallback, useRef, useState } from "react"
 import type { CSSProperties } from "react"
-import { Button, EmptyState, Transition } from "@/components"
+import { Button, button_effects, EmptyState, Transition } from "@/components"
 import type { TransitionStyle } from "@/components"
 import { useController } from "@/components/hooks"
 import { is_element_hidden } from "@/components/utils"
@@ -575,15 +575,19 @@ export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title
             >
                 <Button
                     variant="unstyled"
+                    motion="glass"
+                    click_effect={button_effects.nudge(0, 5)}
                     onClick={scroll_to_bottom}
                     title={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
                     aria-label={has_unread_output ? "Jump to new output" : "Scroll to bottom"}
-                    className="relative size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-separator text-foreground shadow-ui-drop-sm inline-flex items-center justify-center hover:bg-ui-surface transition-colors"
+                    className="size-8 rounded-full bg-ui-surface-sheet backdrop-blur-md border border-ui-separator text-foreground shadow-ui-drop-sm hover:bg-ui-surface"
                 >
-                    <ArrowDown className="size-4" />
-                    {has_unread_output && (
-                        <span className="absolute top-0 right-0 size-2 rounded-full bg-foreground ring-2 ring-background" />
-                    )}
+                    <span className="relative inline-flex size-7.5 items-center justify-center">
+                        <ArrowDown className="size-4" />
+                        {has_unread_output && (
+                            <span className="absolute top-0 right-0 size-2 rounded-full bg-foreground ring-2 ring-background" />
+                        )}
+                    </span>
                 </Button>
             </Transition>
         </div>

@@ -19,7 +19,16 @@ import {
 } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, Text, TextField, screen_switcher_controller } from "@/components"
+import {
+    Badge,
+    Button,
+    button_effects,
+    EmptyState,
+    FullscreenSheet,
+    Text,
+    TextField,
+    screen_switcher_controller
+} from "@/components"
 import { session_controller } from "@/core/controllers/session_controller"
 import { ViewTopBar } from "../shared"
 
@@ -101,6 +110,8 @@ export function NodesScreen() {
                     <Button
                         variant="ghost"
                         shape="none"
+                        motion="rubber"
+                        click_effect={button_effects.spin(360)}
                         onClick={() => session_controller.refresh_all_agents()}
                         disabled={session.is_checking || session.agent_ids.length === 0}
                         title="Refresh all"
@@ -113,6 +124,8 @@ export function NodesScreen() {
                     <Button
                         variant="primary"
                         shape="none"
+                        motion="rubber"
+                        click_effect={button_effects.bounce(1, 1.15)}
                         onClick={handle_open_add_sheet}
                         title="Add node"
                         aria-label="Add node"
@@ -133,6 +146,8 @@ export function NodesScreen() {
                                 variant="primary"
                                 size="sm"
                                 shape="none"
+                                motion="rubber"
+                                click_effect={button_effects.bounce(1, 1.15)}
                                 onClick={handle_open_add_sheet}
                                 title="Add node"
                                 aria-label="Add node"
@@ -244,6 +259,7 @@ export function NodesScreen() {
                                             {agent.token && (
                                                 <Button
                                                     variant="unstyled"
+                                                    motion="rubber"
                                                     onClick={(e) => {
                                                         e.stopPropagation()
                                                         toggle_show_token(agent_id)
@@ -296,6 +312,8 @@ export function NodesScreen() {
                                                 <Button
                                                     variant="ghost"
                                                     shape="none"
+                                                    motion="rubber"
+                                                    click_effect={button_effects.bounce(1, 1.15)}
                                                     onClick={() => session_controller.select_agent(agent_id)}
                                                     title="Activate"
                                                     aria-label="Activate"
@@ -308,6 +326,8 @@ export function NodesScreen() {
                                             <Button
                                                 variant="ghost"
                                                 shape="none"
+                                                motion="rubber"
+                                                click_effect={button_effects.bounce(1, 1.15)}
                                                 onClick={() => {
                                                     if (agent.is_checking) return
                                                     session_controller.refresh_agent_status(agent_id)
@@ -361,6 +381,7 @@ export function NodesScreen() {
                             variant="ghost"
                             size="icon"
                             shape="none"
+                            motion="rubber"
                             onClick={handle_close_sheet}
                             className="rounded-lg"
                             title="Close"
@@ -422,6 +443,8 @@ export function NodesScreen() {
                         <Button
                             variant="outline"
                             shape="pill"
+                            motion="glass"
+                            click_effect={button_effects.nudge(-4, 0)}
                             className="w-16 h-10"
                             onClick={handle_close_sheet}
                             title="Back"

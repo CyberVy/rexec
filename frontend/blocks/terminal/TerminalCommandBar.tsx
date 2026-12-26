@@ -2,7 +2,7 @@
 
 import { useState, useRef } from "react"
 import { useController } from "@/components/hooks"
-import { Button, Text } from "@/components"
+import { Button, button_effects, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 
 export function TerminalCommandBar() {
@@ -113,8 +113,10 @@ export function TerminalCommandBar() {
             </div>
             <Button
                 type="submit"
+                motion="rubber"
+                click_effect={button_effects.nudge(3, 0)}
                 disabled={!is_connected || !command_input.trim()}
-                className="h-6 px-2.5 rounded-lg bg-foreground text-background font-medium text-xs hover:opacity-90 disabled:opacity-25 disabled:pointer-events-none shrink-0 transition"
+                className="h-6 px-2.5 rounded-lg bg-foreground text-background font-medium text-xs hover:opacity-90 disabled:opacity-25 disabled:pointer-events-none shrink-0"
             >
                 Send
             </Button>

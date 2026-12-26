@@ -1,7 +1,7 @@
 "use client"
 
 import { Plus } from "lucide-react"
-import { Button, HorizontalScroller, Text } from "@/components"
+import { Button, button_effects, HorizontalScroller, Text } from "@/components"
 export interface ShortcutStripItem {
     id: string
     label: string
@@ -75,6 +75,8 @@ export function ShortcutStrip({
                 variant="ghost"
                 size="icon"
                 shape="none"
+                motion="rubber"
+                click_effect={button_effects.bounce(1, 1.15)}
                 title={manage_label}
                 aria-label={manage_label}
                 onClick={on_manage}

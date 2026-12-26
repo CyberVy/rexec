@@ -2,7 +2,7 @@
 
 import { X, ArrowLeft, RefreshCw, Folder, File, FolderUp } from "lucide-react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
+import { Badge, Button, button_effects, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { format_entry_size } from "@/core/workspace"
 
@@ -35,6 +35,8 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                             variant="ghost"
                             size="icon"
                             shape="none"
+                            motion="rubber"
+                            click_effect={button_effects.spin(360)}
                             onClick={() => void pty_controller.load_directory()}
                             disabled={pty_state.is_loading_dir}
                             title="Refresh directory"
@@ -46,6 +48,7 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                             variant="ghost"
                             size="icon"
                             shape="none"
+                            motion="rubber"
                             onClick={on_close}
                             className="rounded-lg"
                             title="Close"
@@ -63,6 +66,8 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                                 variant="ghost"
                                 size="xs"
                                 shape="none"
+                                motion="rubber"
+                                click_effect={button_effects.nudge(0, -4)}
                                 onClick={() => void pty_controller.navigate_parent_directory()}
                                 disabled={pty_state.is_loading_dir || !pty_state.dir_path || pty_state.dir_path === "/"}
                                 title="Parent directory (..)"
@@ -206,6 +211,7 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                         <Button
                             variant="outline"
                             shape="pill"
+                            motion="glass"
                             className="px-5 h-10 font-mono text-xs font-medium"
                             onClick={() => void pty_controller.load_directory(pty_state.cwd ?? undefined)}
                         >
@@ -217,6 +223,8 @@ export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceShee
                     <Button
                         variant="outline"
                         shape="pill"
+                        motion="glass"
+                        click_effect={button_effects.nudge(-4, 0)}
                         className="justify-self-end w-16 h-10"
                         onClick={on_close}
                         title="Back"

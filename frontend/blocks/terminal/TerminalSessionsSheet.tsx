@@ -2,7 +2,7 @@
 
 import { X, ArrowLeft, Plus, Trash2, RefreshCw, MapPin } from "lucide-react"
 import { useController } from "@/components/hooks"
-import { Badge, Button, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
+import { Badge, Button, button_effects, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 
 export interface TerminalSessionsSheetProps {
@@ -34,6 +34,8 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                             variant="ghost"
                             size="icon"
                             shape="none"
+                            motion="rubber"
+                            click_effect={button_effects.spin(360)}
                             onClick={() => void pty_controller.refresh_sessions()}
                             disabled={pty_state.is_listing}
                             title="Refresh sessions"
@@ -45,6 +47,7 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                             variant="ghost"
                             size="icon"
                             shape="none"
+                            motion="rubber"
                             onClick={on_close}
                             className="rounded-lg"
                             title="Close"
@@ -136,6 +139,8 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                                                         variant="ghost"
                                                         size="icon"
                                                         shape="none"
+                                                        motion="rubber"
+                                                        click_effect={button_effects.bounce(1, 1.15)}
                                                         onClick={() =>
                                                             void pty_controller.set_session_persistent(
                                                                 s.session_id,
@@ -208,6 +213,8 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                     <Button
                         variant="outline"
                         shape="pill"
+                        motion="glass"
+                        click_effect={button_effects.bounce(1, 1.15)}
                         className="px-5 h-10"
                         onClick={() => {
                             void pty_controller.new_session()
@@ -224,6 +231,8 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                     <Button
                         variant="outline"
                         shape="pill"
+                        motion="glass"
+                        click_effect={button_effects.nudge(-4, 0)}
                         className="justify-self-end w-16 h-10"
                         onClick={on_close}
                         title="Back"

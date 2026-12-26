@@ -3,7 +3,7 @@
 import { Loader2, Play, Plus, Server } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
-import { Button, List, ListRow, SectionHeader, Text, screen_switcher_controller } from "@/components"
+import { Button, button_effects, List, ListRow, SectionHeader, Text, screen_switcher_controller } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
 import { TerminalAccessoryBar } from "./TerminalAccessoryBar"
@@ -136,6 +136,8 @@ export function TerminalScreen() {
                                     variant="ghost"
                                     size="sm"
                                     shape="none"
+                                    motion="rubber"
+                                    click_effect={button_effects.bounce(1, 1.15)}
                                     onClick={handle_connect}
                                     disabled={!session_state.agent_online}
                                     className="mt-1 rounded-lg bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong font-mono"
@@ -160,6 +162,8 @@ export function TerminalScreen() {
                                     variant="ghost"
                                     size="sm"
                                     shape="none"
+                                    motion="rubber"
+                                    click_effect={button_effects.bounce(1, 1.15)}
                                     onClick={handle_connect}
                                     className="rounded-lg bg-ui-fill-subtle hover:bg-ui-fill-hover text-ui-label-strong font-mono"
                                 >
@@ -174,6 +178,8 @@ export function TerminalScreen() {
                         ) : session_state.agent_online ? (
                             <Button
                                 variant="unstyled"
+                                motion="rubber"
+                                click_effect={button_effects.bounce(1, 1.15)}
                                 onClick={handle_connect}
                                 className="px-4 py-2 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 text-ui-label-overlay font-medium text-xs font-mono shadow-lg"
                             >
@@ -195,6 +201,7 @@ export function TerminalScreen() {
                                     variant="primary"
                                     size="sm"
                                     shape="none"
+                                    motion="rubber"
                                     onClick={handle_open_nodes}
                                     className="rounded-lg font-mono"
                                 >
@@ -212,10 +219,11 @@ export function TerminalScreen() {
                             <Button
                                 variant="ghost"
                                 size="xs"
-                                shape="none"
+                                shape="pill"
+                                motion="glass"
                                 onClick={handle_open_nodes}
                                 title="Switch node"
-                                className="rounded-full text-ui-label-tertiary hover:text-ui-label-strong font-mono"
+                                className="text-ui-label-tertiary hover:text-ui-label-strong font-mono"
                             >
                                 <span className="inline-flex items-center gap-1.5">
                                     <Server className="size-3 shrink-0" />

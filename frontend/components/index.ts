@@ -43,8 +43,17 @@ export { PieChart } from "./views/PieChart"
 export type { PieChartProps, PieChartSlice } from "./views/PieChart"
 
 // Controls
-export { Button } from "./controls/Button"
-export type { ButtonProps, ButtonShape, ButtonSize, ButtonVariant } from "./controls/Button"
+export { Button, button_effects } from "./controls/Button"
+export type {
+    ButtonEffect,
+    ButtonEffectCleanup,
+    ButtonEffectResult,
+    ButtonMotion,
+    ButtonProps,
+    ButtonShape,
+    ButtonSize,
+    ButtonVariant
+} from "./controls/Button"
 export { Switch } from "./controls/Switch"
 export type { SwitchProps } from "./controls/Switch"
 export { TextField } from "./controls/TextField"

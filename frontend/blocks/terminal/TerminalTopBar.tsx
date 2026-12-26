@@ -84,6 +84,7 @@ export function TerminalTopBar({
             <Button
                 variant="ghost"
                 shape="none"
+                motion="glass"
                 onClick={on_open_sessions}
                 title={
                     pty_state.session_id
@@ -142,6 +143,7 @@ export function TerminalTopBar({
             <div className="flex items-center gap-1 shrink-0">
                 <Button
                     variant="unstyled"
+                    motion="rubber"
                     onClick={on_toggle_accessory_bar}
                     aria-label={is_accessory_bar_open ? "Hide virtual keys" : "Show virtual keys"}
                     aria-pressed={is_accessory_bar_open}
@@ -163,6 +165,7 @@ export function TerminalTopBar({
                         <Button
                             variant="ghost"
                             shape="none"
+                            motion="rubber"
                             onClick={() => set_is_actions_menu_open((prev) => !prev)}
                             aria-label="Terminal actions"
                             aria-expanded={is_actions_menu_open}

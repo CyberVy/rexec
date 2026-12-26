@@ -3,7 +3,7 @@
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
 import { useState, useRef, useCallback, useMemo } from "react"
 import type { CSSProperties } from "react"
-import { Badge, Button, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
+import { Badge, Button, button_effects, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
 import { useController, useMediaQuery } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import type { ExecAnsiRun } from "@/core/ansi"
@@ -149,6 +149,8 @@ export function ExecScreen() {
                     <Button
                         variant="ghost"
                         shape="none"
+                        motion="rubber"
+                        click_effect={button_effects.bounce(1, 1.15)}
                         onClick={handle_copy_output}
                         disabled={exec_state.chunks.length === 0}
                         title={copied ? "Copied" : "Copy output"}
@@ -166,6 +168,7 @@ export function ExecScreen() {
                     <Button
                         variant="ghost"
                         shape="none"
+                        motion="rubber"
                         onClick={() => exec_controller.clear_output()}
                         disabled={exec_state.chunks.length === 0 && !exec_state.error}
                         title="Clear output"
@@ -207,6 +210,8 @@ export function ExecScreen() {
                     {exec_state.is_running ? (
                         <Button
                             variant="unstyled"
+                            motion="rubber"
+                            click_effect={button_effects.bounce(1, 1.15)}
                             onClick={() => exec_controller.abort()}
                             className="px-4 py-1.5 rounded-lg bg-ui-destructive hover:bg-ui-destructive/85 text-ui-label-overlay font-medium text-xs font-mono"
                         >
@@ -220,6 +225,8 @@ export function ExecScreen() {
                     ) : (
                         <Button
                             variant="unstyled"
+                            motion="rubber"
+                            click_effect={button_effects.bounce(1, 1.15)}
                             onClick={() => handle_run()}
                             disabled={!cmd_input.trim()}
                             className="px-4 py-1.5 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"

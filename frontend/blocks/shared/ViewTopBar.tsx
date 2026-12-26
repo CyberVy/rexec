@@ -34,6 +34,7 @@ export function ViewTopBar({ active_screen, children, notice }: ViewTopBarProps)
                                 key={view.id}
                                 type="button"
                                 variant="unstyled"
+                                motion={is_active ? "none" : "press"}
                                 role="tab"
                                 aria-selected={is_active}
                                 aria-label={view.label}
