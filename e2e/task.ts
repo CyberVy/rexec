@@ -289,6 +289,84 @@ async function run_task_tests(): Promise<boolean> {
         }
     }
 
+    // 5. Detached direct argv mode (-d -x / -d --no-shell): multiline script, nested quotes & ENOENT
+    {
+        const started = Date.now()
+        const test_name = "test:task_no_shell_multiline_and_enoent"
+        try {
+            const node_start = await run_rexec_cli([
+                "exec",
+                "-d",
+                "--no-shell",
+                "--",
+                "node",
+                "-e",
+                '\nconst msg = process.argv[1]\nconsole.log("out:" + msg)\nconsole.error("err:" + process.argv[2])\n',
+                'nested "quotes" & spaces  here',
+                "line1\nline2"
+            ])
+            const node_task_id = node_start.stdout.trim()
+            if (node_start.exit_code !== 0 || node_task_id.length < 16) {
+                throw new Error(`Failed to start detached --no-shell node task: ${node_start.stderr}`)
+            }
+            const node_wait = await run_rexec_cli(["task", "wait", node_task_id])
+            const node_logs = await run_rexec_cli(["task", "logs", node_task_id])
+            if (
+                node_wait.exit_code !== 0 ||
+                node_logs.stdout !== 'out:nested "quotes" & spaces  here\n' ||
+                node_logs.stderr !== "err:line1\nline2\n"
+            ) {
+                throw new Error(
+                    `Detached --no-shell node mismatch: code=${node_wait.exit_code} stdout=${JSON.stringify(node_logs.stdout)} stderr=${JSON.stringify(node_logs.stderr)}`
+                )
+            }
+
+            if (process.platform !== "win32") {
+                const bash_start = await run_rexec_cli([
+                    "exec",
+                    "-d",
+                    "-x",
+                    "--",
+                    "bash",
+                    "-lc",
+                    '\nset -euo pipefail\necho "hi from pipefail"\n'
+                ])
+                const bash_task_id = bash_start.stdout.trim()
+                if (bash_start.exit_code !== 0 || bash_task_id.length < 16) {
+                    throw new Error(`Failed to start detached -x bash task: ${bash_start.stderr}`)
+                }
+                const bash_wait = await run_rexec_cli(["task", "wait", bash_task_id])
+                const bash_logs = await run_rexec_cli(["task", "logs", bash_task_id])
+                if (
+                    bash_wait.exit_code !== 0 ||
+                    bash_logs.stdout.trim() !== "hi from pipefail" ||
+                    bash_logs.stderr !== ""
+                ) {
+                    throw new Error(
+                        `Detached -x bash mismatch: code=${bash_wait.exit_code} stdout=${JSON.stringify(bash_logs.stdout)} stderr=${JSON.stringify(bash_logs.stderr)}`
+                    )
+                }
+            }
+
+            const enoent_start = await run_rexec_cli(["exec", "-d", "-x", "--", "nonexistent_rexec_binary_xyz", "arg1"])
+            if (enoent_start.exit_code === 0 || !enoent_start.stderr.includes("ENOENT")) {
+                throw new Error(
+                    `Expected detached -x ENOENT error, got code=${enoent_start.exit_code} stderr=${JSON.stringify(enoent_start.stderr)}`
+                )
+            }
+
+            record(
+                test_name,
+                "rexec exec -d -x / --no-shell",
+                true,
+                `task=${node_task_id.slice(0, 8)}`,
+                Date.now() - started
+            )
+        } catch (err) {
+            record(test_name, "rexec exec -d -x / --no-shell", false, (err as Error).message, Date.now() - started)
+        }
+    }
+
     return all_passed
 }
 

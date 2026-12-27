@@ -45,15 +45,16 @@ export interface TaskInfo {
     log_truncated?: boolean
 }
 
-export interface TaskExecMessage {
+export type ExecTarget = { cmd: string; argv?: never } | { cmd?: never; argv: string[] }
+
+export type TaskExecMessage = {
     type: "task:exec"
     task_id: string
-    cmd: string
     cwd?: string
     env?: Record<string, string>
     detach?: boolean
     timeout_ms?: number
-}
+} & ExecTarget
 
 export interface TaskStartedMessage {
     type: "task:started"
@@ -602,13 +603,12 @@ export interface HubHealthResponse {
 export type HubStatus = HubHealthResponse
 
 // 2. /exec, /exec/kill & /task/*
-export interface ExecRequestPayload {
-    cmd: string
+export type ExecRequestPayload = {
     cwd?: string
     env?: Record<string, string>
     timeout_ms?: number
     detach?: boolean
-}
+} & ExecTarget
 
 export interface ExecDetachedResponse {
     task_id: string

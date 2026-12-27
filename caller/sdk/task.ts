@@ -1,7 +1,6 @@
 import {
     HUB_ROUTES,
     type ExecDetachedResponse,
-    type ExecRequestPayload,
     type StreamType,
     type TaskInfo,
     type TaskKillRequestPayload,
@@ -22,6 +21,7 @@ import {
     type TaskWaitStartedMessage
 } from "@core/protocol"
 import { WsClient, build_ws_url } from "@core/transport"
+import { build_exec_payload } from "./exec"
 import type { ExecOptions, TaskLogsOptions } from "./types"
 
 const INITIAL_RETRY_DELAY_MS = 300
@@ -97,13 +97,7 @@ export async function start_detached_task(hub_url: string, token: string, option
     const url = new URL(hub_url)
     url.pathname = HUB_ROUTES.EXEC.path
 
-    const payload: ExecRequestPayload = {
-        cmd: options.cmd,
-        cwd: options.cwd,
-        env: options.env,
-        detach: true,
-        timeout_ms: options.timeout_ms && options.timeout_ms > 0 ? options.timeout_ms : undefined
-    }
+    const payload = build_exec_payload(options, true)
 
     const res = await fetch(url.toString(), {
         method: HUB_ROUTES.EXEC.method,

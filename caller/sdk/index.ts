@@ -50,6 +50,7 @@ export type {
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
+    ExecTarget,
     HubChannelHealth,
     CpuMetrics,
     DiskMetrics,

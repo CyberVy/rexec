@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
-import { RexecCaller } from "../sdk"
+import { RexecCaller, type ExecTarget } from "../sdk"
 import { create_node_sink, create_node_source } from "@adapters/node"
 import { parse_cli_args, print_usage, type ParsedCli } from "./args"
 import { run_port_forward } from "./forward"
@@ -172,16 +172,26 @@ async function handle_push(
 }
 
 async function handle_exec(caller: RexecCaller, parsed: ParsedCli): Promise<void> {
-    const cmd = parsed.args.join(" ").trim()
-    if (!cmd) {
-        console.error("Error: No command provided to execute. Usage: rexec exec [options] <command...>")
-        process.exit(1)
+    let exec_target: ExecTarget
+    if (parsed.no_shell) {
+        if (parsed.args.length === 0 || !parsed.args[0]!.trim()) {
+            console.error("Error: No command provided to execute. Usage: rexec exec [options] [--] <command...>")
+            process.exit(1)
+        }
+        exec_target = { argv: parsed.args }
+    } else {
+        const cmd = parsed.args.join(" ").trim()
+        if (!cmd) {
+            console.error("Error: No command provided to execute. Usage: rexec exec [options] [--] <command...>")
+            process.exit(1)
+        }
+        exec_target = { cmd }
     }
 
     if (parsed.detach) {
         try {
             const task = await caller.start_task({
-                cmd,
+                ...exec_target,
                 cwd: parsed.cwd,
                 timeout_ms: parsed.timeout_ms
             })
@@ -220,7 +230,7 @@ async function handle_exec(caller: RexecCaller, parsed: ParsedCli): Promise<void
 
     try {
         const exit_code = await caller.exec(
-            { cmd, cwd: parsed.cwd, timeout_ms, signal: abort_controller.signal },
+            { ...exec_target, cwd: parsed.cwd, timeout_ms, signal: abort_controller.signal },
             (stream, data) => {
                 if (is_interrupted) return
                 if (stream === "stdout") process.stdout.write(data)

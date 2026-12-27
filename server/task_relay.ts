@@ -5,6 +5,7 @@ import type {
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
+    ExecTarget,
     HubToAgentMessage,
     MetricsResMessage,
     NodeMetrics,
@@ -80,6 +81,30 @@ function send_json(ws: WebSocket, msg: unknown): boolean {
     } catch {
         return false
     }
+}
+
+function normalize_exec_target(body: ExecRequestPayload): ExecTarget | { error: string } {
+    const has_cmd = body.cmd !== undefined
+    const has_argv = body.argv !== undefined
+    if (has_cmd && has_argv) {
+        return { error: "Specify either 'cmd' or 'argv' in request body, not both" }
+    }
+
+    if (has_argv) {
+        if (!Array.isArray(body.argv) || body.argv.length === 0 || !body.argv.every((arg) => typeof arg === "string")) {
+            return { error: "Invalid 'argv' in request body (expected non-empty string array)" }
+        }
+        if (!body.argv[0]!.trim()) {
+            return { error: "Invalid 'argv[0]' in request body (expected non-empty executable)" }
+        }
+        return { argv: body.argv }
+    }
+
+    if (typeof body.cmd !== "string" || !body.cmd.trim()) {
+        return { error: "Missing 'cmd' or 'argv' in request body" }
+    }
+
+    return { cmd: body.cmd }
 }
 
 export class TaskRelay {
@@ -309,13 +334,14 @@ export class TaskRelay {
             return Response.json({ error: "Invalid JSON body" }, { status: 400, headers })
         }
 
-        if (!body.cmd) {
-            return Response.json({ error: "Missing 'cmd' in request body" }, { status: 400, headers })
+        const target = normalize_exec_target(body)
+        if ("error" in target) {
+            return Response.json({ error: target.error }, { status: 400, headers })
         }
 
         const task_id = crypto.randomUUID()
         if (body.detach) {
-            return this.handle_detached_exec(token, agent_ws, task_id, body, headers)
+            return this.handle_detached_exec(token, agent_ws, task_id, target, body, headers)
         }
 
         const timeout_ms = body.timeout_ms || 300000
@@ -350,7 +376,7 @@ export class TaskRelay {
         this.send(agent_ws, {
             type: "task:exec",
             task_id,
-            cmd: body.cmd,
+            ...target,
             cwd: body.cwd,
             env: body.env
         })
@@ -369,6 +395,7 @@ export class TaskRelay {
         token: string,
         agent_ws: WebSocket,
         task_id: string,
+        target: ExecTarget,
         body: ExecRequestPayload,
         headers: Record<string, string>
     ): Promise<Response> {
@@ -377,7 +404,7 @@ export class TaskRelay {
         this.send(agent_ws, {
             type: "task:exec",
             task_id,
-            cmd: body.cmd,
+            ...target,
             cwd: body.cwd,
             env: body.env,
             detach: true,

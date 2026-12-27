@@ -1,6 +1,38 @@
 import { HUB_ROUTES, type ExecKillRequestPayload, type ExecRequestPayload } from "@core/protocol"
 import type { ExecOptions } from "./types"
 
+export function build_exec_payload(options: ExecOptions, detach = false): ExecRequestPayload {
+    const has_cmd = options.cmd !== undefined
+    const has_argv = options.argv !== undefined
+    if (has_cmd === has_argv) {
+        throw new Error("Exec requires exactly one of 'cmd' or 'argv'")
+    }
+
+    const common = {
+        cwd: options.cwd,
+        env: options.env,
+        ...(detach
+            ? {
+                  detach: true,
+                  ...(options.timeout_ms && options.timeout_ms > 0 ? { timeout_ms: options.timeout_ms } : {})
+              }
+            : { timeout_ms: options.timeout_ms ?? 300000 })
+    }
+
+    if (options.argv !== undefined) {
+        if (!Array.isArray(options.argv) || options.argv.length === 0 || !options.argv[0]?.trim()) {
+            throw new Error("Exec 'argv' must be a non-empty string array with a non-empty executable")
+        }
+        return { argv: options.argv, ...common }
+    }
+
+    const cmd = options.cmd.trim()
+    if (!cmd) {
+        throw new Error("Exec 'cmd' must be a non-empty string")
+    }
+    return { cmd, ...common }
+}
+
 export async function exec_command(
     hub_url: string,
     token: string,
@@ -10,12 +42,7 @@ export async function exec_command(
     const url = new URL(hub_url)
     url.pathname = HUB_ROUTES.EXEC.path
 
-    const payload: ExecRequestPayload = {
-        cmd: options.cmd,
-        cwd: options.cwd,
-        env: options.env,
-        timeout_ms: options.timeout_ms ?? 300000
-    }
+    const payload = build_exec_payload(options, false)
 
     const res = await fetch(url.toString(), {
         method: HUB_ROUTES.EXEC.method,

@@ -149,8 +149,11 @@ rexec exec --cwd backend "pytest tests/"
 # Override the timeout in milliseconds (default: 300000 / 5 minutes)
 rexec exec --timeout 600000 "make build"
 
-# Pipes and complex commands
+# Pipes and complex shell commands (default: runs through the remote shell)
 rexec exec "cat /proc/cpuinfo | grep 'model name' | head -n 1"
+
+# Direct argv mode (-x / --no-shell): bypass remote shell to preserve exact arguments
+rexec exec -x -- bash -lc $'set -euo pipefail\necho "hello world"'
 ```
 
 #### Background Tasks
@@ -272,6 +275,7 @@ Options:
   --cwd <dir>        Remote working directory relative to remote workspace
   --timeout <ms>     Command timeout in ms (exec default: 300000; exec -d default: none)
   -d, --detach       Run exec command in background and print task id
+  -x, --no-shell     Execute command directly without a remote shell (preserve exact argv)
   -f, --follow       Follow live log output (for 'task logs')
   --tail <lines>     Show only the last N lines (for 'task logs')
   -r, --recursive    Transfer directories recursively

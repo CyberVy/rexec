@@ -11,6 +11,7 @@ export interface ParsedCli {
     cwd?: string
     timeout_ms?: number
     detach: boolean
+    no_shell: boolean
     follow: boolean
     tail?: number
     force: boolean
@@ -51,6 +52,7 @@ Options:
   --cwd <dir>        Remote working directory relative to remote workspace
   --timeout <ms>     Command timeout in ms (exec default: 300000; exec -d default: none)
   -d, --detach       Run exec command in background and print task id
+  -x, --no-shell     Execute command directly without a remote shell (preserve exact argv)
   -f, --follow       Follow live log output (for 'task logs')
   --tail <lines>     Show only the last N lines (for 'task logs')
   -r, --recursive    Transfer directories recursively via streaming tar (pull/push)
@@ -62,8 +64,9 @@ Leaving a PTY detaches the local client. The remote process keeps running.
 Press Ctrl-] to detach. Exit the remote command to end the session.
 
 Examples:
-  rexec exec "nvidia-smi"
+  rexec exec "nvidia-smi"            # Default: run through the remote shell
   rexec run python main.py --epochs 10
+  rexec exec -x -- bash -lc $'set -euo pipefail\necho hi'  # Direct argv (no remote shell)
   rexec exec -d python train.py --epochs 100
   rexec task list
   rexec task status a1b2c3d4
@@ -119,6 +122,7 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
         hub_url: process.env.REXEC_HUB || "",
         token: process.env.REXEC_TOKEN || "",
         detach: false,
+        no_shell: false,
         follow: false,
         force: false,
         recursive: false,
@@ -200,6 +204,10 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
         if (result.subcommand === "exec") {
             if (arg === "-d" || arg === "--detach") {
                 result.detach = true
+                continue
+            }
+            if (arg === "-x" || arg === "--no-shell") {
+                result.no_shell = true
                 continue
             }
             if (arg === "--cwd") {

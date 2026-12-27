@@ -1,3 +1,5 @@
+import type { ExecTarget } from "@core/protocol"
+
 export interface CallerOptions {
     hub_url: string
     token: string
@@ -13,6 +15,7 @@ export type {
     ExecKillRequestPayload,
     ExecKillResponse,
     ExecRequestPayload,
+    ExecTarget,
     HubChannelHealth,
     CpuMetrics,
     DiskMetrics,
@@ -49,8 +52,7 @@ export interface PtyOptions {
     signal?: AbortSignal
 }
 
-export interface ExecOptions {
-    cmd: string
+export type ExecOptions = ExecTarget & {
     cwd?: string
     env?: Record<string, string>
     timeout_ms?: number

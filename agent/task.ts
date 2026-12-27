@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process"
+import { spawn, type ChildProcess, type StdioOptions } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -59,6 +59,32 @@ function env_positive_int(name: string, fallback: number): number {
     return Math.floor(value)
 }
 
+function task_display_cmd(msg: TaskExecMessage): string {
+    return msg.argv ? msg.argv.join(" ") : msg.cmd
+}
+
+function spawn_task_process(
+    msg: TaskExecMessage,
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    stdio?: StdioOptions
+): ChildProcess {
+    const common = {
+        cwd,
+        env,
+        ...(stdio ? { stdio } : {}),
+        // New process group so caller disconnect or task kill can signal the command tree together.
+        detached: process.platform !== "win32"
+    }
+
+    if (msg.argv) {
+        const [file, ...args] = msg.argv
+        return spawn(file!, args, { ...common, shell: false })
+    }
+
+    return spawn(msg.cmd, { ...common, shell: true })
+}
+
 export class TaskManager {
     private readonly log_dir: string
     private readonly max_log_bytes: number
@@ -89,21 +115,48 @@ export class TaskManager {
         base_workspace: string,
         send: (msg: AgentToHubMessage) => void
     ): void {
-        const { task_id, cmd, cwd, env } = msg
+        const { task_id, cwd, env } = msg
+        const display_cmd = task_display_cmd(msg)
         const task_cwd = cwd ? path.resolve(base_workspace, cwd) : base_workspace
         const task_env = { ...process.env, ...env }
 
-        console.log(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawning: ${cmd} (cwd: ${task_cwd})`)
+        console.log(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawning: ${display_cmd} (cwd: ${task_cwd})`)
 
-        const child = spawn(cmd, {
-            shell: true,
-            cwd: task_cwd,
-            env: task_env,
-            // New process group so caller disconnect can signal the shell and its command together.
-            detached: process.platform !== "win32"
-        })
+        let child: ChildProcess
+        try {
+            child = spawn_task_process(msg, task_cwd, task_env)
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err)
+            console.error(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawn error:`, err)
+            send({
+                type: "task:chunk",
+                task_id,
+                stream: "stderr",
+                data: `rexec: failed to spawn process: ${message}\n`
+            })
+            send({
+                type: "task:exit",
+                task_id,
+                code: 1,
+                signal: null
+            })
+            return
+        }
 
         this.foreground_tasks.set(task_id, child)
+
+        let finished = false
+        const finish_foreground = (code: number | null, signal: NodeJS.Signals | null) => {
+            if (finished) return
+            finished = true
+            this.foreground_tasks.delete(task_id)
+            send({
+                type: "task:exit",
+                task_id,
+                code,
+                signal
+            })
+        }
 
         child.stdout?.setEncoding("utf-8")
         child.stderr?.setEncoding("utf-8")
@@ -127,33 +180,24 @@ export class TaskManager {
         })
 
         child.on("close", (code, signal) => {
+            if (finished) return
             console.log(
                 `[rexec-agent] [task:${task_id.slice(0, 8)}] Exited with code ${code}${signal ? ` (signal: ${signal})` : ""}`
             )
-            this.foreground_tasks.delete(task_id)
-            send({
-                type: "task:exit",
-                task_id,
-                code,
-                signal
-            })
+            finish_foreground(code, signal)
         })
 
         child.on("error", (err) => {
             console.error(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawn error:`, err)
+            if (finished) return
             send({
                 type: "task:chunk",
                 task_id,
                 stream: "stderr",
                 data: `rexec: failed to spawn process: ${err.message}\n`
             })
-            send({
-                type: "task:exit",
-                task_id,
-                code: 1,
-                signal: null
-            })
-            this.foreground_tasks.delete(task_id)
+            const exit_code = (err as NodeJS.ErrnoException).code === "ENOENT" ? 127 : 1
+            finish_foreground(exit_code, null)
         })
     }
 
@@ -162,7 +206,8 @@ export class TaskManager {
         base_workspace: string,
         send: (msg: AgentToHubMessage) => void
     ): void {
-        const { task_id, cmd, cwd, env, timeout_ms } = msg
+        const { task_id, cwd, env, timeout_ms } = msg
+        const display_cmd = task_display_cmd(msg)
         const task_cwd = cwd ? path.resolve(base_workspace, cwd) : base_workspace
         const task_env = { ...process.env, ...env }
 
@@ -178,19 +223,26 @@ export class TaskManager {
             return
         }
 
-        console.log(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawning detached: ${cmd} (cwd: ${task_cwd})`)
+        console.log(`[rexec-agent] [task:${task_id.slice(0, 8)}] Spawning detached: ${display_cmd} (cwd: ${task_cwd})`)
 
-        const child = spawn(cmd, {
-            shell: true,
-            cwd: task_cwd,
-            env: task_env,
-            stdio: ["ignore", "pipe", "pipe"],
-            detached: process.platform !== "win32"
-        })
+        let child: ChildProcess
+        try {
+            child = spawn_task_process(msg, task_cwd, task_env, ["ignore", "pipe", "pipe"])
+        } catch (err) {
+            log.remove()
+            const message = err instanceof Error ? err.message : String(err)
+            console.error(`[rexec-agent] [task:${task_id.slice(0, 8)}] Detached spawn error:`, err)
+            send({
+                type: "task:start_error",
+                task_id,
+                error: `Failed to spawn process: ${message}`
+            })
+            return
+        }
 
         const task: DetachedTask = {
             task_id,
-            cmd,
+            cmd: display_cmd,
             cwd,
             status: "running",
             started_at: Date.now(),

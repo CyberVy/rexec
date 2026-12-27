@@ -1,4 +1,4 @@
-import { DEBUG_TOKEN, print_verdict, read_debug_config, record_history, run_rexec } from "./helpers"
+import { DEBUG_TOKEN, print_verdict, read_debug_config, record_history, run_rexec, run_rexec_cli } from "./helpers"
 
 async function run_basic_tests(): Promise<boolean> {
     const config = read_debug_config()
@@ -268,6 +268,178 @@ async function run_basic_tests(): Promise<boolean> {
         record_history({
             test_name: test_7,
             command: "OPTIONS /exec (CORS preflight)",
+            verdict: "FAIL",
+            exit_code: 1,
+            duration_ms: 0,
+            error_message: (err as Error).message
+        })
+        all_passed = false
+    }
+
+    // 8. Default exec Shell Mode Test (pipes, &&, env expansion, multi-arg shell join)
+    const test_8 = "test:exec_default_shell_mode"
+    try {
+        const started = Date.now()
+        const pipe_res = await run_rexec(`FOO=rexec_shell && echo "$FOO" | tr 'a-z' 'A-Z' && echo done`)
+        const join_res = await run_rexec_cli(["exec", "echo", "alpha", "&&", "echo", "beta"])
+        const passed =
+            pipe_res.exit_code === 0 &&
+            pipe_res.stdout.trim() === "REXEC_SHELL\ndone" &&
+            join_res.exit_code === 0 &&
+            join_res.stdout.trim() === "alpha\nbeta"
+        print_verdict(
+            test_8,
+            passed,
+            passed
+                ? undefined
+                : `pipe=(${pipe_res.exit_code}, ${JSON.stringify(pipe_res.stdout)}), join=(${join_res.exit_code}, ${JSON.stringify(join_res.stdout)})`
+        )
+        record_history({
+            test_name: test_8,
+            command: "rexec exec (default shell mode)",
+            verdict: passed ? "PASS" : "FAIL",
+            exit_code: passed ? 0 : 1,
+            duration_ms: Date.now() - started
+        })
+        if (!passed) all_passed = false
+    } catch (err) {
+        print_verdict(test_8, false, (err as Error).message)
+        record_history({
+            test_name: test_8,
+            command: "rexec exec (default shell mode)",
+            verdict: "FAIL",
+            exit_code: 1,
+            duration_ms: 0,
+            error_message: (err as Error).message
+        })
+        all_passed = false
+    }
+
+    // 9. Direct argv Mode (-x / --no-shell): exact argument boundaries & ENOENT
+    const test_9 = "test:exec_no_shell_argv"
+    try {
+        const started = Date.now()
+        const expected_args = [
+            "a   b",
+            `it's "quoted"`,
+            "$HOME `uname` $(id)",
+            "*.ts; echo hacked | cat",
+            "line1\nline2",
+            ""
+        ]
+        const argv_res = await run_rexec_cli([
+            "exec",
+            "-x",
+            "--",
+            "node",
+            "-e",
+            "\nconsole.log(JSON.stringify(process.argv.slice(1)))\n",
+            ...expected_args
+        ])
+        const parsed_args = argv_res.exit_code === 0 ? JSON.parse(argv_res.stdout.trim()) : null
+        const args_ok = JSON.stringify(parsed_args) === JSON.stringify(expected_args)
+
+        const single_res = await run_rexec_cli(["exec", "--no-shell", "pwd"])
+        const single_ok = single_res.exit_code === 0 && single_res.stdout.trim().length > 0
+
+        let bash_ok = true
+        let bash_detail = ""
+        if (process.platform !== "win32") {
+            const bash_res = await run_rexec_cli([
+                "exec",
+                "--no-shell",
+                "--",
+                "bash",
+                "-c",
+                'FOO=nested node -e "console.log(123, process.env.FOO)"'
+            ])
+            bash_ok = bash_res.exit_code === 0 && bash_res.stdout.trim() === "123 nested"
+            bash_detail = `bash=(${bash_res.exit_code}, ${JSON.stringify(bash_res.stdout)}, ${JSON.stringify(bash_res.stderr)})`
+        }
+
+        const enoent_res = await run_rexec_cli(["exec", "-x", "--", "nonexistent_rexec_binary_xyz", "arg1"])
+        const enoent_ok = enoent_res.exit_code === 127 && enoent_res.stderr.includes("ENOENT")
+
+        const bad_flag_res = await run_rexec_cli(["tty", "-x"])
+        const bad_flag_ok = bad_flag_res.exit_code === 1 && bad_flag_res.stderr.includes("Unknown option '-x'")
+
+        const passed = args_ok && single_ok && bash_ok && enoent_ok && bad_flag_ok
+        print_verdict(
+            test_9,
+            passed,
+            passed
+                ? undefined
+                : `args_ok=${args_ok} single_ok=${single_ok} bash_ok=${bash_ok} (${bash_detail}) enoent_ok=${enoent_ok} (code=${enoent_res.exit_code}) bad_flag_ok=${bad_flag_ok}`
+        )
+        record_history({
+            test_name: test_9,
+            command: "rexec exec -x / --no-shell",
+            verdict: passed ? "PASS" : "FAIL",
+            exit_code: passed ? 0 : 1,
+            duration_ms: Date.now() - started
+        })
+        if (!passed) all_passed = false
+    } catch (err) {
+        print_verdict(test_9, false, (err as Error).message)
+        record_history({
+            test_name: test_9,
+            command: "rexec exec -x / --no-shell",
+            verdict: "FAIL",
+            exit_code: 1,
+            duration_ms: 0,
+            error_message: (err as Error).message
+        })
+        all_passed = false
+    }
+
+    // 10. Hub POST /exec Strict Mutual-Exclusivity Validation
+    const test_10 = "test:exec_http_mutual_exclusivity"
+    try {
+        const started = Date.now()
+        const headers = {
+            Authorization: `Bearer ${DEBUG_TOKEN}`,
+            "Content-Type": "application/json"
+        }
+        const invalid_bodies = [{ cmd: "echo hi", argv: ["echo", "hi"] }, {}, { argv: [] }, { argv: ["   "] }]
+        const invalid_statuses = await Promise.all(
+            invalid_bodies.map(async (body) => {
+                const res = await fetch(`${config.hub_url}/exec`, {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify(body)
+                })
+                await res.body?.cancel()
+                return res.status
+            })
+        )
+        const ok_res = await fetch(`${config.hub_url}/exec`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ argv: ["node", "-e", "console.log('argv-http-ok')"] })
+        })
+        const ok_text = await ok_res.text()
+        const passed =
+            invalid_statuses.every((status) => status === 400) &&
+            ok_res.status === 200 &&
+            ok_text.includes("argv-http-ok")
+        print_verdict(
+            test_10,
+            passed,
+            passed ? undefined : `invalid_statuses=${JSON.stringify(invalid_statuses)}, ok_status=${ok_res.status}`
+        )
+        record_history({
+            test_name: test_10,
+            command: "POST /exec (mutual-exclusivity validation)",
+            verdict: passed ? "PASS" : "FAIL",
+            exit_code: passed ? 0 : 1,
+            duration_ms: Date.now() - started
+        })
+        if (!passed) all_passed = false
+    } catch (err) {
+        print_verdict(test_10, false, (err as Error).message)
+        record_history({
+            test_name: test_10,
+            command: "POST /exec (mutual-exclusivity validation)",
             verdict: "FAIL",
             exit_code: 1,
             duration_ms: 0,
