@@ -62,16 +62,13 @@ function build_tooltip(task: TaskInfo): vscode.MarkdownString {
 export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, vscode.Disposable {
     private readonly change_emitter = new vscode.EventEmitter<void>()
     public readonly onDidChangeTreeData = this.change_emitter.event
-    private readonly subscriptions: vscode.Disposable[]
+    private readonly subscription: vscode.Disposable
 
     public constructor(
         private readonly task_manager: TaskManager,
         private readonly server_manager: ServerManager
     ) {
-        this.subscriptions = [
-            this.task_manager.on_did_change(() => this.change_emitter.fire()),
-            this.server_manager.on_did_change_active_server(() => this.change_emitter.fire())
-        ]
+        this.subscription = this.task_manager.on_did_change(() => this.change_emitter.fire())
     }
 
     public getChildren(): TaskTreeNode[] {
@@ -133,9 +130,7 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
     }
 
     public dispose(): void {
-        for (const subscription of this.subscriptions) {
-            subscription.dispose()
-        }
+        this.subscription.dispose()
         this.change_emitter.dispose()
     }
 }

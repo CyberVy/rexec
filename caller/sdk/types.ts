@@ -57,14 +57,6 @@ export interface ExecOptions {
     signal?: AbortSignal
 }
 
-export interface ExecDetachedOptions {
-    cmd: string
-    cwd?: string
-    env?: Record<string, string>
-    timeout_ms?: number
-    signal?: AbortSignal
-}
-
 export interface TaskLogsOptions {
     offset?: number
     tail?: number
@@ -79,7 +71,5 @@ export type {
     PullOptions,
     PushOptions,
     PullResult,
-    PushResult,
-    TransferSource,
-    TransferSink
+    PushResult
 } from "@core/file/types"

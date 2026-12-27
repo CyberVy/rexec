@@ -34,7 +34,7 @@ import { ViewTopBar } from "../shared"
 
 export function NodesScreen() {
     const session = useController(session_controller, {
-        events: ["change", "status_change"]
+        events: ["change"]
     })
 
     const [is_sheet_open, set_is_sheet_open] = useState(false)

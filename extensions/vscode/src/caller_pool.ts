@@ -5,7 +5,7 @@ import type { RemoteServer } from "./types"
 export class CallerPool implements vscode.Disposable {
     private readonly callers = new Map<string, RexecCaller>()
 
-    public get(server: RemoteServer): RexecCaller {
+    public get(server: Pick<RemoteServer, "hub_url" | "token">): RexecCaller {
         const key = `${server.hub_url.trim()}|${server.token.trim()}`
         let caller = this.callers.get(key)
         if (!caller) {

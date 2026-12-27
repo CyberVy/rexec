@@ -98,7 +98,6 @@ export class PtyController extends BaseController<PtyState> {
             }
         }
 
-        session_controller.addEventListener("status_change", sync_from_session_controller)
         session_controller.addEventListener("change", sync_from_session_controller)
     }
 
@@ -386,7 +385,6 @@ export class PtyController extends BaseController<PtyState> {
                     session_id: event.session_id,
                     error: null
                 })
-                this.dispatchEvent(new Event("ready"))
                 void this.refresh_sessions()
                 return
             }
@@ -397,7 +395,6 @@ export class PtyController extends BaseController<PtyState> {
                     status: "exited",
                     exit_code: event.exit_code ?? null
                 })
-                this.dispatchEvent(new Event("exit"))
                 void this.refresh_sessions()
                 return
             }
@@ -410,7 +407,6 @@ export class PtyController extends BaseController<PtyState> {
                     status: "error",
                     error: message
                 })
-                if (had_connected) this.dispatchEvent(new Event("exit"))
                 void this.refresh_sessions()
             }
         })

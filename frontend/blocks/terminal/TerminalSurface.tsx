@@ -2,13 +2,13 @@
 
 import { ArrowDown } from "lucide-react"
 import { memo, useCallback, useRef, useState } from "react"
-import type { CSSProperties } from "react"
 import { Button, button_effects, EmptyState, Transition } from "@/components"
 import type { TransitionStyle } from "@/components"
 import { useController } from "@/components/hooks"
 import { is_element_hidden } from "@/components/utils"
 import { pty_controller } from "@/core/controllers/pty_controller"
-import type { TerminalBufferSnapshot, TerminalStyledLine, TerminalStyledRun } from "@/core/terminal_buffer"
+import type { TerminalBufferSnapshot, TerminalStyledLine } from "@/core/terminal_buffer"
+import { build_terminal_run_style } from "../shared"
 
 const TERMINAL_FONT_SIZE = 13
 const TERMINAL_LINE_HEIGHT = 1.45
@@ -64,44 +64,6 @@ function has_active_selection_inside(container: HTMLElement | null): boolean {
     return Boolean((anchor && container.contains(anchor)) || (focus && container.contains(focus)))
 }
 
-function build_run_style(run: TerminalStyledRun): CSSProperties | undefined {
-    const style: CSSProperties = {}
-    let has_style = false
-
-    if (run.fg) {
-        style.color = run.fg
-        has_style = true
-    }
-    if (run.bg) {
-        style.backgroundColor = run.bg
-        has_style = true
-    }
-    if (run.bold) {
-        style.fontWeight = 600
-        has_style = true
-    }
-    if (run.italic) {
-        style.fontStyle = "italic"
-        has_style = true
-    }
-    if (run.dim) {
-        style.color = `color-mix(in srgb, ${run.fg ?? "currentColor"} 65%, transparent)`
-        has_style = true
-    }
-    if (run.underline && run.strikethrough) {
-        style.textDecoration = "underline line-through"
-        has_style = true
-    } else if (run.underline) {
-        style.textDecoration = "underline"
-        has_style = true
-    } else if (run.strikethrough) {
-        style.textDecoration = "line-through"
-        has_style = true
-    }
-
-    return has_style ? style : undefined
-}
-
 interface TerminalLineProps {
     line: TerminalStyledLine
     is_focused: boolean
@@ -131,7 +93,7 @@ const TerminalLine = memo(function TerminalLine({ line, is_focused, cursor_ref }
                             </span>
                         )
                     }
-                    const style = build_run_style(run)
+                    const style = build_terminal_run_style(run)
                     return style ? (
                         <span key={run_index} style={style}>
                             {run.text}
@@ -147,7 +109,7 @@ const TerminalLine = memo(function TerminalLine({ line, is_focused, cursor_ref }
 
 export function TerminalSurface({ padding_className = "px-3 py-2.5", empty_title }: TerminalSurfaceProps = {}) {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
     const is_connected = pty_state.status === "connected"
 

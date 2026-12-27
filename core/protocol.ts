@@ -19,11 +19,6 @@ export interface AgentRegisterMessage {
     hostname?: string
 }
 
-export interface HubRegisteredMessage {
-    type: "registered"
-    node_id: string
-}
-
 export interface PingMessage {
     type: "ping"
 }
@@ -522,7 +517,6 @@ export type AgentToHubMessage =
     | PtyUpdateResMessage
 
 export type HubToAgentMessage =
-    | HubRegisteredMessage
     | ClientCloseMessage
     | TaskExecMessage
     | TaskKillMessage
@@ -638,12 +632,6 @@ export interface TaskKillResponse {
     status: "ok"
 }
 
-export interface TaskLogsChunkEvent {
-    stream: StreamType
-    data: string
-    offset: number
-}
-
 export interface TaskLogsDoneEvent {
     offset: number
     status: TaskStatus
@@ -655,27 +643,6 @@ export interface TaskLogsDoneEvent {
 export interface TaskWaitExitEvent {
     code: number | null
     signal?: string | null
-}
-
-export interface ExecStartEvent {
-    type: "start"
-    task_id: string
-}
-
-export interface SseChunkEvent {
-    type: "stdout" | "stderr"
-    data: string
-}
-
-export interface SseExitEvent {
-    type: "exit"
-    code: number
-    signal?: string | null
-}
-
-export interface SseErrorEvent {
-    type: "error"
-    message: string
 }
 
 export interface ExecKillRequestPayload {

@@ -22,7 +22,7 @@ import {
     type TaskWaitStartedMessage
 } from "@core/protocol"
 import { WsClient, build_ws_url } from "@core/transport"
-import type { ExecDetachedOptions, TaskLogsOptions } from "./types"
+import type { ExecOptions, TaskLogsOptions } from "./types"
 
 const INITIAL_RETRY_DELAY_MS = 300
 const MAX_RETRY_DELAY_MS = 2000
@@ -93,11 +93,7 @@ async function sleep_abortable(ms: number, signal?: AbortSignal): Promise<void> 
     })
 }
 
-export async function start_detached_task(
-    hub_url: string,
-    token: string,
-    options: ExecDetachedOptions
-): Promise<TaskInfo> {
+export async function start_detached_task(hub_url: string, token: string, options: ExecOptions): Promise<TaskInfo> {
     const url = new URL(hub_url)
     url.pathname = HUB_ROUTES.EXEC.path
 

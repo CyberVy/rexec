@@ -142,7 +142,7 @@ export async function show_rexec_menu(
     }
 }
 
-export async function prompt_switch_server(server_manager: ServerManager, state_manager: StateManager): Promise<void> {
+export async function prompt_switch_server(server_manager: ServerManager): Promise<void> {
     const servers = server_manager.get_servers()
     const active = server_manager.get_active_server()
 
@@ -188,7 +188,6 @@ export async function prompt_switch_server(server_manager: ServerManager, state_
         if (updated) {
             void vscode.window.showInformationMessage(`Switched active server to: ${updated.name}`)
         }
-        await state_manager.refresh()
     }
 }
 

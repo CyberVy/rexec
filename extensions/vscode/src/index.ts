@@ -1,7 +1,6 @@
 import * as vscode from "vscode"
 import { CallerPool } from "./caller_pool"
 import { register_task_commands } from "./commands"
-import { is_updating_config } from "./config"
 import { ForwardManager } from "./forward_manager"
 import {
     prompt_add_server,
@@ -24,8 +23,8 @@ import { open_rexec_terminal } from "./terminal"
 export function activate(context: vscode.ExtensionContext): void {
     const server_manager = new ServerManager(context)
     const state_manager = new StateManager(server_manager)
-    const forward_manager = new ForwardManager()
     const callers = new CallerPool()
+    const forward_manager = new ForwardManager(callers)
     const task_manager = new TaskManager(server_manager, callers)
     const metrics_manager = new MetricsManager(server_manager, callers)
     const log_viewer = new TaskLogViewer(server_manager, callers)
@@ -47,9 +46,6 @@ export function activate(context: vscode.ExtensionContext): void {
     env_watcher.onDidDelete(on_env_change)
 
     const on_config_change = vscode.workspace.onDidChangeConfiguration((e) => {
-        if (is_updating_config()) {
-            return
-        }
         if (e.affectsConfiguration("rexec")) {
             void state_manager.refresh()
         }
@@ -77,9 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand("rexec.showMenu", () =>
             show_rexec_menu(server_manager, state_manager, forward_manager)
         ),
-        vscode.commands.registerCommand("rexec.switchServer", () =>
-            prompt_switch_server(server_manager, state_manager)
-        ),
+        vscode.commands.registerCommand("rexec.switchServer", () => prompt_switch_server(server_manager)),
         vscode.commands.registerCommand("rexec.addServer", () => prompt_add_server(server_manager)),
         vscode.commands.registerCommand("rexec.manageServers", () => prompt_manage_servers(server_manager)),
         vscode.commands.registerCommand("rexec.openTerminal", () => open_rexec_terminal(server_manager)),

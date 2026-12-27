@@ -1,5 +1,4 @@
-import { BaseController } from "@/infra/base_controller"
-import { ShortcutCatalog } from "@/core/shortcut_catalog"
+import { ShortcutController, type ShortcutState } from "./shortcut_controller"
 
 export interface ExecShortcut {
     id: string
@@ -7,9 +6,7 @@ export interface ExecShortcut {
     command: string
 }
 
-export interface ExecShortcutState {
-    items: ExecShortcut[]
-}
+export type ExecShortcutState = ShortcutState<ExecShortcut>
 
 export interface ExecShortcutDraft {
     label: string
@@ -41,50 +38,9 @@ function normalize_exec_draft(draft: ExecShortcutDraft): { label: string; comman
     return { label, command }
 }
 
-export class ExecShortcutController extends BaseController<ExecShortcutState> {
-    private readonly catalog = new ShortcutCatalog<ExecShortcut>("rexec_exec_shortcuts", EXEC_SHORTCUT_SEED)
-
-    constructor() {
-        super()
-        this._state = { items: this.catalog.load() }
-    }
-
-    private commit(items: ExecShortcut[]): void {
-        this.catalog.write(items)
-        this.update_state({ items })
-    }
-
-    public add(draft: ExecShortcutDraft): void {
-        const normalized = normalize_exec_draft(draft)
-        if (!normalized) return
-        const item: ExecShortcut = {
-            id: `exec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-            ...normalized
-        }
-        this.commit([...this.state.items, item])
-    }
-
-    public update(id: string, draft: ExecShortcutDraft): void {
-        const normalized = normalize_exec_draft(draft)
-        if (!normalized) return
-        const items = this.state.items.map((item) => (item.id === id ? { ...item, ...normalized } : item))
-        this.commit(items)
-    }
-
-    public remove(id: string): void {
-        this.commit(this.state.items.filter((item) => item.id !== id))
-    }
-
-    public move(id: string, offset: -1 | 1): void {
-        const items = [...this.state.items]
-        const index = items.findIndex((item) => item.id === id)
-        const next_index = index + offset
-        if (index < 0 || next_index < 0 || next_index >= items.length) return
-        const [item] = items.splice(index, 1)
-        if (!item) return
-        items.splice(next_index, 0, item)
-        this.commit(items)
-    }
-}
-
-export const exec_shortcut_controller = new ExecShortcutController()
+export const exec_shortcut_controller = new ShortcutController<ExecShortcut, ExecShortcutDraft>({
+    storage_name: "rexec_exec_shortcuts",
+    id_prefix: "exec",
+    seed: EXEC_SHORTCUT_SEED,
+    normalize: normalize_exec_draft
+})

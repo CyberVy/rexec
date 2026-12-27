@@ -45,10 +45,6 @@ export class PtyRingBuffer {
         }
     }
 
-    public get_chunks(): Uint8Array[] {
-        return [...this.chunks]
-    }
-
     public read_from(since_offset?: number): PtyReplaySlice {
         const head_offset = this.written_bytes - this.buffered_bytes
         if (
@@ -99,10 +95,6 @@ export class PtyRingBuffer {
 
     public get byte_length(): number {
         return this.buffered_bytes
-    }
-
-    public get total_bytes(): number {
-        return this.written_bytes
     }
 
     public clear(): void {

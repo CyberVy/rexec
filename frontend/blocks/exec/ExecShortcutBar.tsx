@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import { Button, TextField, screen_switcher_controller } from "@/components"
+import { exec_controller } from "@/core/controllers/exec_controller"
 import { exec_shortcut_controller } from "@/core/controllers/exec_shortcut_controller"
 import { ShortcutEditorField, ShortcutEditorSheet, ShortcutStrip } from "../shared"
 
@@ -13,12 +14,8 @@ interface ExecShortcutForm {
 
 const EMPTY_FORM: ExecShortcutForm = { label: "", command: "" }
 
-export interface ExecShortcutBarProps {
-    disabled?: boolean
-    on_run: (command: string) => void
-}
-
-export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarProps) {
+export function ExecShortcutBar() {
+    const exec_state = useController(exec_controller, { events: ["change"] })
     const shortcut_state = useController(exec_shortcut_controller, { events: ["change"] })
     const [is_editor_open, set_is_editor_open] = useState(false)
     const [editing_id, set_editing_id] = useState<string | null>(null)
@@ -59,12 +56,13 @@ export function ExecShortcutBar({ disabled = false, on_run }: ExecShortcutBarPro
                     label: item.label,
                     title: item.command
                 }))}
-                disabled={disabled}
+                disabled={exec_state.is_running}
                 manage_label="Edit exec shortcuts"
                 on_select={(id) => {
+                    if (exec_state.is_running) return
                     const item = shortcut_state.items.find((entry) => entry.id === id)
                     if (!item) return
-                    on_run(item.command)
+                    void exec_controller.run(item.command)
                 }}
                 on_manage={handle_open_editor}
             />

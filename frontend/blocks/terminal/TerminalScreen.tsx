@@ -20,13 +20,12 @@ export function TerminalScreen() {
     const [is_accessory_bar_open, set_is_accessory_bar_open] = useState(true)
 
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
     const session_state = useController(session_controller, {
-        events: ["change", "status_change"]
+        events: ["change"]
     })
 
-    const is_connected = pty_state.status === "connected"
     const active_agent = session_state.active_agent_id ? session_state.agents[session_state.active_agent_id] : null
     const detached_sessions = pty_state.sessions.filter((s) => s.status === "detached")
     const is_checking_sessions = session_state.agent_online && pty_state.is_listing && detached_sessions.length === 0
@@ -238,7 +237,7 @@ export function TerminalScreen() {
             </div>
 
             <div className="absolute inset-x-4 bottom-[max(var(--ui-safe-bottom),16px)] z-20 flex flex-col rounded-2xl bg-ui-surface-fullscreen border border-ui-separator shadow-ui-drop-md divide-y divide-ui-separator overflow-hidden">
-                <TerminalShortcutBar disabled={!is_connected} embedded />
+                <TerminalShortcutBar embedded />
                 {is_accessory_bar_open && <TerminalAccessoryBar embedded />}
                 <TerminalCommandBar />
             </div>

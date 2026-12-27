@@ -14,11 +14,6 @@ export interface WsClientOptions {
     idle_timeout_ms?: number
     /** Handshake deadline for every attempt. Default 10000. */
     connect_timeout_ms?: number
-    /**
-     * Extra interval folded into the single watchdog period.
-     * Callers use this so `on_tick` can run a probe without a second timer.
-     */
-    watch_ms?: number
     signal?: AbortSignal
 
     on_open?: (client: WsClient) => void
@@ -28,8 +23,6 @@ export interface WsClientOptions {
     /** Return false to stop. The lifecycle does not exit the process. */
     on_close?: (event: CloseEvent) => boolean | void
     on_dead?: (reason: string) => void
-    /** Fires while Open, after the ping and idle checks. */
-    on_tick?: (now: number) => void
 }
 
 interface DestroyableSocket {
@@ -209,10 +202,6 @@ export class WsClient {
         return this.phase === "open" && this.ws !== null && this.ws.readyState === WebSocket.OPEN
     }
 
-    public get readyState(): number {
-        return this.ws ? this.ws.readyState : WebSocket.CLOSED
-    }
-
     public get buffered_amount(): number {
         const ws = this.ws as (WebSocket & { bufferedAmount?: number }) | null
         return typeof ws?.bufferedAmount === "number" ? ws.bufferedAmount : 0
@@ -225,11 +214,6 @@ export class WsClient {
             this.pending = { resolve, reject }
             this.connect_socket()
         })
-    }
-
-    /** Alias for connect() */
-    public start(): Promise<void> {
-        return this.connect()
     }
 
     public close(code = 1000, reason = "Client closed"): void {
@@ -249,11 +233,6 @@ export class WsClient {
         } catch {
             // Ignore
         }
-    }
-
-    /** Alias for close() */
-    public stop(code = 1000, reason = "Client closed"): void {
-        this.close(code, reason)
     }
 
     public send_json(data: unknown): void {
@@ -291,11 +270,6 @@ export class WsClient {
             }, 5)
             signal?.addEventListener("abort", on_abort, { once: true })
         })
-    }
-
-    /** Connecting or Open → Replacing → RST → Backoff → Connecting. */
-    public drop(reason: string): void {
-        this.fail(reason)
     }
 
     /** Send an immediate application-level ping if the socket is open. */
@@ -460,10 +434,7 @@ export class WsClient {
         if (ping > 0 && now - this.last_ping_at >= ping) {
             this.last_ping_at = now
             this.send_ping()
-            if (this.phase !== "open") return
         }
-
-        this.options.on_tick?.(now)
     }
 
     private note_closing(now: number): void {
@@ -502,8 +473,7 @@ export class WsClient {
         const samples = [
             this.options.connect_timeout_ms ?? 10000,
             this.options.idle_timeout_ms ?? 0,
-            this.options.ping_interval_ms ?? 0,
-            this.options.watch_ms ?? 0
+            this.options.ping_interval_ms ?? 0
         ].filter((value) => value > 0)
         const period = samples.length === 0 ? 1000 : Math.max(50, Math.min(1000, Math.floor(Math.min(...samples) / 2)))
         this.watchdog = setInterval(() => this.tick(), period)

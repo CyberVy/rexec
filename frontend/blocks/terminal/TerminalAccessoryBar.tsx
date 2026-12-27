@@ -41,7 +41,7 @@ export interface TerminalAccessoryBarProps {
 
 export function TerminalAccessoryBar({ embedded = false }: TerminalAccessoryBarProps = {}) {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
     const is_connected = pty_state.status === "connected"
 

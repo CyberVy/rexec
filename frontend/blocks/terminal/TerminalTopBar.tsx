@@ -29,10 +29,10 @@ export function TerminalTopBar({
     on_open_workspace
 }: TerminalTopBarProps) {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
     const session_state = useController(session_controller, {
-        events: ["change", "status_change"]
+        events: ["change"]
     })
 
     const [is_actions_menu_open, set_is_actions_menu_open] = useState(false)

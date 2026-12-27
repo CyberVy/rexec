@@ -29,13 +29,6 @@ export interface PortForwardInfo {
     created_at: Date
 }
 
-export interface RexecConfig {
-    hub_url: string
-    token: string
-    refresh_interval_sec: number
-    auto_detect_env: boolean
-}
-
 export interface TaskNode {
     kind: "task"
     task: TaskInfo

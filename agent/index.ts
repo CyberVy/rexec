@@ -97,10 +97,8 @@ export class RexecAgent {
                     if (event.code === 1000 && event.reason === AGENT_REPLACED_REASON) {
                         console.log(`[rexec-agent] Connection closed (${AGENT_REPLACED_REASON}).`)
                         this.shutdown(AGENT_REPLACED_REASON)
-                        return
+                        return false
                     }
-                    if (channel === "exec") this.tasks.detach_streams()
-                    else if (channel === "file") this.transfers.abort_all("File channel closed")
                 }
             })
 

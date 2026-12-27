@@ -33,7 +33,6 @@ export interface SessionState {
     latency_ms: number | null
     error: string | null
     last_checked_at: number | null
-    current_agent_id?: string
 }
 
 const order_store = new LocalStorageMap<string[]>("rexec_orders")
@@ -93,8 +92,7 @@ export class SessionController extends BaseController<SessionState> {
             channels: active_agent?.channels,
             latency_ms: active_agent?.latency_ms ?? null,
             error: active_agent?.error ?? null,
-            last_checked_at: active_agent?.last_checked_at ?? null,
-            current_agent_id: active_agent?.node_id || active_agent?.id
+            last_checked_at: active_agent?.last_checked_at ?? null
         }
     }
 
@@ -114,7 +112,6 @@ export class SessionController extends BaseController<SessionState> {
             active_agent_id: id,
             ...this.sync_active_snapshot(target)
         })
-        this.dispatchEvent(new Event("status_change"))
         this.refresh_agent_status(id)
     }
 
@@ -152,9 +149,6 @@ export class SessionController extends BaseController<SessionState> {
             agents: next_agents,
             ...(is_first ? this.sync_active_snapshot(new_record) : {})
         })
-        if (is_first) {
-            this.dispatchEvent(new Event("status_change"))
-        }
         this.refresh_agent_status(id)
         return id
     }
@@ -183,7 +177,6 @@ export class SessionController extends BaseController<SessionState> {
             agents: next_agents,
             ...this.sync_active_snapshot(active_agent)
         })
-        this.dispatchEvent(new Event("status_change"))
         return true
     }
 
@@ -218,24 +211,6 @@ export class SessionController extends BaseController<SessionState> {
             ...(is_active ? this.sync_active_snapshot(updated_record) : {})
         })
         this.refresh_agent_status(id)
-    }
-
-    public set_hub_url(url: string): void {
-        const hub = url.trim()
-        if (!this.state.active_agent_id) {
-            if (hub) this.add_agent({ hub_url: hub, token: this.state.token })
-            return
-        }
-        this.update_agent(this.state.active_agent_id, { hub_url: hub })
-    }
-
-    public set_token(token: string): void {
-        const tok = token.trim()
-        if (!this.state.active_agent_id) {
-            if (this.state.hub_url) this.add_agent({ hub_url: this.state.hub_url, token: tok })
-            return
-        }
-        this.update_agent(this.state.active_agent_id, { token: tok })
     }
 
     public get_caller(agent_id?: string): RexecCaller {
@@ -281,27 +256,31 @@ export class SessionController extends BaseController<SessionState> {
         }
 
         // Set checking state
+        const { hub_url, token } = agent
         const checking_record: AgentRecord = { ...agent, is_checking: true, error: null }
         const intermediate_agents = { ...this.state.agents, [agent_id]: checking_record }
-        const is_active = agent_id === this.state.active_agent_id
         this.update_state({
             agents: intermediate_agents,
-            ...(is_active ? this.sync_active_snapshot(checking_record) : {})
+            ...(agent_id === this.state.active_agent_id ? this.sync_active_snapshot(checking_record) : {})
         })
 
         const caller = this.get_caller(agent_id)
         const start_time = performance.now()
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 6000)
 
         try {
-            const controller = new AbortController()
-            const timer = setTimeout(() => controller.abort(), 6000)
             const status = await caller.get_status(controller.signal)
-            clearTimeout(timer)
+
+            const latest = this.state.agents[agent_id]
+            if (!latest || latest.hub_url !== hub_url || latest.token !== token) {
+                return null
+            }
 
             const latency = Math.round(performance.now() - start_time)
-            const resolved_node_id = status.node_id || agent.node_id
+            const resolved_node_id = status.node_id || latest.node_id
 
-            if (status.node_id && status.node_id !== agent.node_id) {
+            if (status.node_id && status.node_id !== latest.node_id) {
                 const stored = agent_store.get(agent_id)
                 if (stored) {
                     agent_store.set(agent_id, { ...stored, node_id: status.node_id })
@@ -309,7 +288,7 @@ export class SessionController extends BaseController<SessionState> {
             }
 
             const updated_record: AgentRecord = {
-                ...agent,
+                ...latest,
                 node_id: resolved_node_id,
                 is_checking: false,
                 is_online: status.agent_connected,
@@ -322,16 +301,20 @@ export class SessionController extends BaseController<SessionState> {
             const next_agents = { ...this.state.agents, [agent_id]: updated_record }
             this.update_state({
                 agents: next_agents,
-                ...(is_active ? this.sync_active_snapshot(updated_record) : {})
+                ...(agent_id === this.state.active_agent_id ? this.sync_active_snapshot(updated_record) : {})
             })
-            this.dispatchEvent(new Event("status_change"))
             return status
         } catch (err) {
+            const latest = this.state.agents[agent_id]
+            if (!latest || latest.hub_url !== hub_url || latest.token !== token) {
+                return null
+            }
+
             const message = err instanceof Error ? err.message : String(err)
-            logger.warn(`Health check failed for agent [${agent.name}]`, message)
+            logger.warn(`Health check failed for agent [${latest.name}]`, message)
 
             const failed_record: AgentRecord = {
-                ...agent,
+                ...latest,
                 is_checking: false,
                 is_online: false,
                 channels: undefined,
@@ -343,16 +326,12 @@ export class SessionController extends BaseController<SessionState> {
             const next_agents = { ...this.state.agents, [agent_id]: failed_record }
             this.update_state({
                 agents: next_agents,
-                ...(is_active ? this.sync_active_snapshot(failed_record) : {})
+                ...(agent_id === this.state.active_agent_id ? this.sync_active_snapshot(failed_record) : {})
             })
-            this.dispatchEvent(new Event("status_change"))
             return null
+        } finally {
+            clearTimeout(timer)
         }
-    }
-
-    public async refresh_status(): Promise<HubStatus | null> {
-        if (!this.state.active_agent_id) return null
-        return this.refresh_agent_status(this.state.active_agent_id)
     }
 
     public async refresh_all_agents(): Promise<void> {

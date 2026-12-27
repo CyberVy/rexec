@@ -73,8 +73,7 @@ export async function list_cli_tasks(caller: RexecCaller): Promise<void> {
 }
 
 export async function show_task_status(caller: RexecCaller, prefix: string): Promise<void> {
-    const resolved = await resolve_task(caller, prefix)
-    const task = await caller.get_task(resolved.task_id)
+    const task = await resolve_task(caller, prefix)
     const duration_ms = (task.ended_at ?? Date.now()) - task.started_at
 
     console.log(`ID:       ${task.task_id}`)

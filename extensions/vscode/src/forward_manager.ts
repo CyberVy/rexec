@@ -1,6 +1,7 @@
 import * as net from "node:net"
 import * as vscode from "vscode"
-import { RexecCaller, type ForwardTunnelClient } from "@caller/sdk"
+import type { ForwardTunnelClient } from "@caller/sdk"
+import type { CallerPool } from "./caller_pool"
 import type { PortForwardInfo } from "./types"
 
 interface ManagedTunnel {
@@ -14,16 +15,17 @@ interface ManagedTunnel {
 
 export class ForwardManager implements vscode.Disposable {
     private readonly tunnels = new Map<number, ManagedTunnel>()
-    private readonly callers = new Map<string, RexecCaller>()
     private readonly on_tunnels_change_emitter = new vscode.EventEmitter<PortForwardInfo[]>()
     public readonly on_did_change_tunnels = this.on_tunnels_change_emitter.event
+
+    public constructor(private readonly callers: CallerPool) {}
 
     public async start_forward(hub_url: string, token: string, local_port: number, remote_port: number): Promise<void> {
         if (this.tunnels.has(local_port)) {
             throw new Error(`Port ${local_port} is already being forwarded by Rexec`)
         }
 
-        const caller = this.get_caller(hub_url, token)
+        const caller = this.callers.get({ hub_url, token })
         const tunnel = await caller.forward(remote_port)
 
         const sockets = new Map<number, net.Socket>()
@@ -137,26 +139,12 @@ export class ForwardManager implements vscode.Disposable {
         }))
     }
 
-    private get_caller(hub_url: string, token: string): RexecCaller {
-        const key = `${hub_url.trim()}|${token.trim()}`
-        let caller = this.callers.get(key)
-        if (!caller) {
-            caller = new RexecCaller({ hub_url, token })
-            this.callers.set(key, caller)
-        }
-        return caller
-    }
-
     private notify_change(): void {
         this.on_tunnels_change_emitter.fire(this.get_active_tunnels())
     }
 
     public dispose(): void {
         void this.stop_all()
-        for (const caller of this.callers.values()) {
-            caller.close()
-        }
-        this.callers.clear()
         this.on_tunnels_change_emitter.dispose()
     }
 }

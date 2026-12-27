@@ -41,7 +41,3 @@ export interface PushResult {
     is_directory: boolean
     sha256?: string
 }
-
-// Aliases for compatibility
-export type TransferSource = FileSource
-export type TransferSink = FileSink

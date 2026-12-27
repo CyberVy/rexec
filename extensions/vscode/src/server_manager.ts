@@ -1,4 +1,5 @@
 import * as vscode from "vscode"
+import { is_auto_detect_env_enabled } from "./config"
 import { detect_env_from_workspace } from "./env"
 import type { RemoteServer } from "./types"
 
@@ -41,16 +42,18 @@ export class ServerManager implements vscode.Disposable {
         const global_servers = this.context.globalState.get<RemoteServer[]>(GLOBAL_SERVERS_KEY) || []
         const servers = [...global_servers]
 
-        const workspace_roots = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath)
-        const env_detected = detect_env_from_workspace(workspace_roots)
-        if (env_detected.hub_url && env_detected.token) {
-            servers.push({
-                id: WORKSPACE_ENV_SERVER_ID,
-                name: "Workspace (.env)",
-                hub_url: env_detected.hub_url,
-                token: env_detected.token,
-                created_at: 0
-            })
+        if (is_auto_detect_env_enabled()) {
+            const workspace_roots = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath)
+            const env_detected = detect_env_from_workspace(workspace_roots)
+            if (env_detected.hub_url && env_detected.token) {
+                servers.push({
+                    id: WORKSPACE_ENV_SERVER_ID,
+                    name: "Workspace (.env)",
+                    hub_url: env_detected.hub_url,
+                    token: env_detected.token,
+                    created_at: 0
+                })
+            }
         }
 
         return servers

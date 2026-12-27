@@ -2,67 +2,25 @@
 
 import { Play, Square, Trash2, Copy, Check } from "lucide-react"
 import { useState, useRef, useCallback, useMemo } from "react"
-import type { CSSProperties } from "react"
 import { Badge, Button, button_effects, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
 import { useController, useMediaQuery } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
-import type { ExecAnsiRun } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
 import { session_controller } from "@/core/controllers/session_controller"
 import { ExecShortcutBar } from "./ExecShortcutBar"
-import { ViewTopBar } from "../shared"
-
-function build_run_style(run: ExecAnsiRun): CSSProperties | undefined {
-    const style: CSSProperties = {}
-    let has_style = false
-
-    if (run.fg) {
-        style.color = run.fg
-        has_style = true
-    }
-    if (run.bg) {
-        style.backgroundColor = run.bg
-        has_style = true
-    }
-    if (run.bold) {
-        style.fontWeight = 600
-        has_style = true
-    }
-    if (run.italic) {
-        style.fontStyle = "italic"
-        has_style = true
-    }
-    if (run.dim) {
-        style.color = `color-mix(in srgb, ${run.fg ?? "currentColor"} 65%, transparent)`
-        has_style = true
-    }
-    if (run.underline && run.strikethrough) {
-        style.textDecoration = "underline line-through"
-        has_style = true
-    } else if (run.underline) {
-        style.textDecoration = "underline"
-        has_style = true
-    } else if (run.strikethrough) {
-        style.textDecoration = "line-through"
-        has_style = true
-    }
-
-    return has_style ? style : undefined
-}
+import { ViewTopBar, build_terminal_run_style } from "../shared"
 
 export function ExecScreen() {
     const exec_state = useController(exec_controller, {
         events: ["change"]
     })
     const session_state = useController(session_controller, {
-        events: ["change", "status_change"]
+        events: ["change"]
     })
     const active_agent = session_state.active_agent_id ? session_state.agents[session_state.active_agent_id] : null
     const is_dark = useMediaQuery("(prefers-color-scheme: dark)")
     const rendered_runs = useMemo(() => parse_ansi_chunks(exec_state.chunks, is_dark), [exec_state.chunks, is_dark])
 
-    const [cmd_input, set_cmd_input] = useState(exec_state.command)
-    const [cwd_input, set_cwd_input] = useState(exec_state.cwd)
     const [copied, set_copied] = useState(false)
     const output_ref = useRef<HTMLDivElement | null>(null)
     const was_near_bottom_ref = useRef(true)
@@ -100,9 +58,9 @@ export function ExecScreen() {
     }, [])
 
     const handle_run = (command_to_run?: string) => {
-        const cmd = command_to_run ?? cmd_input
+        const cmd = command_to_run ?? exec_state.command
         if (!cmd.trim() || exec_state.is_running) return
-        exec_controller.run(cmd, cwd_input.trim() || undefined)
+        void exec_controller.run(cmd)
     }
 
     const handle_copy_output = async () => {
@@ -192,11 +150,8 @@ export function ExecScreen() {
                         {">"}
                     </Text>
                     <TextField
-                        value={cmd_input}
-                        on_change={(value) => {
-                            set_cmd_input(value)
-                            exec_controller.set_command(value)
-                        }}
+                        value={exec_state.command}
+                        on_change={(value) => exec_controller.set_command(value)}
                         on_submit={(value) => handle_run(value)}
                         placeholder="Command to execute (e.g. uname -a, ls -la)"
                         disabled={exec_state.is_running}
@@ -228,7 +183,7 @@ export function ExecScreen() {
                             motion="rubber"
                             click_effect={button_effects.bounce(1, 1.15)}
                             onClick={() => handle_run()}
-                            disabled={!cmd_input.trim()}
+                            disabled={!exec_state.command.trim()}
                             className="px-4 py-1.5 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
                         >
                             <span className="inline-flex items-center gap-1.5">
@@ -246,11 +201,8 @@ export function ExecScreen() {
                         cwd:
                     </Text>
                     <TextField
-                        value={cwd_input}
-                        on_change={(value) => {
-                            set_cwd_input(value)
-                            exec_controller.set_cwd(value)
-                        }}
+                        value={exec_state.cwd}
+                        on_change={(value) => exec_controller.set_cwd(value)}
                         placeholder="Optional working directory (e.g. /workspace)"
                         disabled={exec_state.is_running}
                         shape="none"
@@ -263,14 +215,7 @@ export function ExecScreen() {
                 </div>
             </div>
 
-            <ExecShortcutBar
-                disabled={exec_state.is_running}
-                on_run={(command) => {
-                    set_cmd_input(command)
-                    exec_controller.set_command(command)
-                    handle_run(command)
-                }}
-            />
+            <ExecShortcutBar />
 
             {/* Output Panel Status */}
             {has_status && (
@@ -326,7 +271,7 @@ export function ExecScreen() {
                         variant="caption"
                         tone={run.stream === "stderr" || run.fg ? "inherit" : "primary"}
                         mono
-                        style={build_run_style(run)}
+                        style={build_terminal_run_style(run)}
                         className={
                             run.stream === "stderr" && !run.fg
                                 ? "text-ui-warning whitespace-pre-wrap"

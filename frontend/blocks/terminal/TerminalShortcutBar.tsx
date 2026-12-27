@@ -27,11 +27,12 @@ function send_terminal_shortcut(kind: PtyShortcutKind, payload: string): void {
 }
 
 export interface TerminalShortcutBarProps {
-    disabled?: boolean
     embedded?: boolean
 }
 
-export function TerminalShortcutBar({ disabled = false, embedded = false }: TerminalShortcutBarProps = {}) {
+export function TerminalShortcutBar({ embedded = false }: TerminalShortcutBarProps = {}) {
+    const pty_state = useController(pty_controller, { events: ["change"] })
+    const is_connected = pty_state.status === "connected"
     const shortcut_state = useController(pty_shortcut_controller, { events: ["change"] })
     const [is_editor_open, set_is_editor_open] = useState(false)
     const [editing_id, set_editing_id] = useState<string | null>(null)
@@ -74,11 +75,11 @@ export function TerminalShortcutBar({ disabled = false, embedded = false }: Term
                     title: item.kind === "key" ? `Keys: ${item.payload}` : item.payload,
                     note: item.kind === "key" ? "key" : undefined
                 }))}
-                disabled={disabled}
+                disabled={!is_connected}
                 embedded={embedded}
                 manage_label="Edit terminal shortcuts"
                 on_select={(id) => {
-                    if (disabled) return
+                    if (!is_connected) return
                     const item = shortcut_state.items.find((entry) => entry.id === id)
                     if (!item) return
                     send_terminal_shortcut(item.kind, item.payload)

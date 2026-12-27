@@ -56,20 +56,8 @@ export class HubTunnelClient {
         this.default_timeout_ms = options.default_timeout_ms ?? DEFAULT_CONNECT_TIMEOUT_MS
     }
 
-    public get is_open(): boolean {
-        return Boolean(this.client?.is_open)
-    }
-
     public get is_ready(): boolean {
         return Boolean(this.client?.is_open && this.status_received && this.agent_online)
-    }
-
-    public get has_status(): boolean {
-        return this.status_received
-    }
-
-    public get is_agent_online(): boolean {
-        return this.agent_online
     }
 
     public async ensure_connected(signal?: AbortSignal, timeout_ms?: number): Promise<void> {

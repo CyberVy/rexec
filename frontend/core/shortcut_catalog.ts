@@ -20,7 +20,11 @@ export class ShortcutCatalog<T extends ShortcutRecord> {
         const ids = this.order_store.get("order")
         if (!ids) {
             const seeded = this.seed.map((item) => ({ ...item }))
-            this.write(seeded)
+            const next_ids = seeded.map((item) => item.id)
+            for (const item of seeded) {
+                this.entity_store.set(item.id, item)
+            }
+            this.order_store.set("order", next_ids)
             return seeded
         }
 
@@ -38,17 +42,19 @@ export class ShortcutCatalog<T extends ShortcutRecord> {
         return items
     }
 
-    public write(items: T[]): void {
-        const previous = new Set(this.order_store.get("order") ?? [])
-        const next_ids = items.map((item) => item.id)
-        for (const id of previous) {
-            if (!next_ids.includes(id)) {
-                this.entity_store.delete(id)
-            }
+    public upsert(item: T, order_ids?: string[]): void {
+        this.entity_store.set(item.id, item)
+        if (order_ids) {
+            this.order_store.set("order", order_ids)
         }
-        for (const item of items) {
-            this.entity_store.set(item.id, item)
-        }
-        this.order_store.set("order", next_ids)
+    }
+
+    public remove(id: string, order_ids: string[]): void {
+        this.entity_store.delete(id)
+        this.order_store.set("order", order_ids)
+    }
+
+    public save_order(order_ids: string[]): void {
+        this.order_store.set("order", order_ids)
     }
 }

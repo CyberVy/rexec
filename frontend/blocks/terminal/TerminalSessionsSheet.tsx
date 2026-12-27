@@ -12,7 +12,7 @@ export interface TerminalSessionsSheetProps {
 
 export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetProps) {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
 
     return (

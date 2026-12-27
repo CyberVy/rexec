@@ -7,7 +7,7 @@ import { pty_controller } from "@/core/controllers/pty_controller"
 
 export function TerminalCommandBar() {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
     const is_connected = pty_state.status === "connected"
 

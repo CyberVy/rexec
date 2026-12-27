@@ -146,10 +146,6 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
         }
 
         if (arg === "--") {
-            if (result.subcommand === "exec" || result.subcommand === "tty") {
-                pass_through = true
-                continue
-            }
             if (!result.subcommand) {
                 result.unknown_command = arg
                 return result

@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import { get_rexec_config } from "./config"
+import { get_refresh_interval_sec } from "./config"
 import { H2StatusClient } from "./h2_client"
 import type { ServerManager } from "./server_manager"
 import type { AgentStatusInfo } from "./types"
@@ -25,7 +25,7 @@ export class StateManager implements vscode.Disposable {
             this.server_manager.on_did_change_active_server(() => {
                 this.h2_client.close_session()
                 this.reset_timer()
-                void this.poll(false)
+                void this.poll(true)
             }),
             vscode.window.onDidChangeWindowState((state) => {
                 const was_focused = this.window_focused
@@ -156,10 +156,9 @@ export class StateManager implements vscode.Disposable {
         if (!this.window_focused) {
             return
         }
-        const config = get_rexec_config()
         this.timer = setInterval(() => {
             void this.poll(false)
-        }, config.refresh_interval_sec * 1000)
+        }, get_refresh_interval_sec() * 1000)
     }
 
     private clear_timer(): void {

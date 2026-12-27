@@ -310,18 +310,6 @@ export class PtyManager {
     public close(msg: PtyCloseMessage, notify_owner = false): boolean {
         const slot = this.sessions.get(msg.session_id)
         if (!slot) {
-            this.sessions.set(msg.session_id, {
-                status: "closed",
-                cols: 80,
-                rows: 24,
-                pending: [],
-                process: null,
-                ring_buffer: new PtyRingBuffer(),
-                orphan_ttl_ms: 0,
-                command: "closed",
-                started_at: 0,
-                persistent: false
-            })
             return false
         }
         const was_attached = slot.status === "attached"

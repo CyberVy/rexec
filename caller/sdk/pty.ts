@@ -127,9 +127,9 @@ export class PtyMuxClient {
         )
     }
 
-    public async update_pty(session_id: string, updates: { persistent: boolean }): Promise<void> {
+    public async set_pty_persistent(session_id: string, persistent: boolean): Promise<void> {
         await this.run_rpc<void>(
-            (req_id) => ({ type: "pty:update", session_id, persistent: updates.persistent, req_id }),
+            (req_id) => ({ type: "pty:update", session_id, persistent, req_id }),
             "Timed out updating PTY session"
         )
     }

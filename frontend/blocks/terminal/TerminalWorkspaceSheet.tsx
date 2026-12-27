@@ -13,7 +13,7 @@ export interface TerminalWorkspaceSheetProps {
 
 export function TerminalWorkspaceSheet({ open, on_close }: TerminalWorkspaceSheetProps) {
     const pty_state = useController(pty_controller, {
-        events: ["change", "ready", "exit"]
+        events: ["change"]
     })
 
     return (

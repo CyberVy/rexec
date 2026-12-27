@@ -22,8 +22,9 @@ import {
     HUB_ROUTES,
     type NodeMetrics,
     type CallerOptions,
-    type ExecDetachedOptions,
     type ExecOptions,
+    type FileSink,
+    type FileSource,
     type HubStatus,
     type PullOptions,
     type PullResult,
@@ -35,9 +36,7 @@ import {
     type TaskInfo,
     type TaskLogsDoneEvent,
     type TaskLogsOptions,
-    type TaskWaitExitEvent,
-    type TransferSink,
-    type TransferSource
+    type TaskWaitExitEvent
 } from "./types"
 
 export { HUB_ROUTES } from "./types"
@@ -47,7 +46,6 @@ export type {
     AgentChannelName,
     ApiErrorResponse,
     ApiSuccessResponse,
-    ExecDetachedOptions,
     ExecDetachedResponse,
     ExecKillRequestPayload,
     ExecKillResponse,
@@ -81,9 +79,7 @@ export type {
     PullOptions,
     PushOptions,
     PullResult,
-    PushResult,
-    TransferSource,
-    TransferSink
+    PushResult
 } from "./types"
 
 export { ForwardMuxClient, open_forward_tunnel } from "./forward"
@@ -190,7 +186,7 @@ export class RexecCaller {
     /**
      * Start a detached background task on the remote agent.
      */
-    public async start_task(options: ExecDetachedOptions): Promise<TaskInfo> {
+    public async start_task(options: ExecOptions): Promise<TaskInfo> {
         return start_detached_task(this.hub_url, this.token, options)
     }
 
@@ -234,16 +230,16 @@ export class RexecCaller {
     }
 
     /**
-     * Pull (download) a remote file or directory into a TransferSink.
+     * Pull (download) a remote file or directory into a FileSink.
      */
-    public async pull(remote_path: string, sink: TransferSink, options?: PullOptions): Promise<PullResult> {
+    public async pull(remote_path: string, sink: FileSink, options?: PullOptions): Promise<PullResult> {
         return pull_file(this.hub_url, this.token, remote_path, sink, options)
     }
 
     /**
-     * Push (upload) a TransferSource to the remote agent.
+     * Push (upload) a FileSource to the remote agent.
      */
-    public async push(source: TransferSource, remote_path: string, options?: PushOptions): Promise<PushResult> {
+    public async push(source: FileSource, remote_path: string, options?: PushOptions): Promise<PushResult> {
         return push_file(this.hub_url, this.token, source, remote_path, options)
     }
 
@@ -313,17 +309,10 @@ export class RexecCaller {
     }
 
     /**
-     * Update configuration for a remote PTY session (e.g. toggle persistence).
-     */
-    public async update_pty(session_id: string, updates: { persistent: boolean }): Promise<void> {
-        return this.get_pty_mux().update_pty(session_id, updates)
-    }
-
-    /**
      * Set persistence for a remote PTY session.
      */
     public async set_pty_persistent(session_id: string, persistent: boolean): Promise<void> {
-        await this.update_pty(session_id, { persistent })
+        return this.get_pty_mux().set_pty_persistent(session_id, persistent)
     }
 
     /**

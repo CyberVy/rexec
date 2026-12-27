@@ -6,14 +6,4 @@ export {
     transfer_refill_threshold,
     CreditWindow
 } from "./credit"
-export type {
-    ProgressInfo,
-    FileSource,
-    FileSink,
-    PullOptions,
-    PushOptions,
-    PullResult,
-    PushResult,
-    TransferSource,
-    TransferSink
-} from "./types"
+export type { ProgressInfo, FileSource, FileSink, PullOptions, PushOptions, PullResult, PushResult } from "./types"

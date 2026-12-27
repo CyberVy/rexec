@@ -115,7 +115,6 @@ export class ExecController extends BaseController<ExecState> {
                     this.update_state({
                         chunks: [...current_chunks, chunk]
                     })
-                    this.dispatchEvent(new Event("chunk"))
                 }
             )
 
@@ -125,7 +124,6 @@ export class ExecController extends BaseController<ExecState> {
                 exit_code,
                 duration_ms: duration
             })
-            this.dispatchEvent(new Event("finish"))
             return exit_code
         } catch (err) {
             if (signal.aborted) {
@@ -139,7 +137,6 @@ export class ExecController extends BaseController<ExecState> {
                 error: message,
                 duration_ms: duration
             })
-            this.dispatchEvent(new Event("finish"))
             return null
         } finally {
             this.abort_controller = null

@@ -1,6 +1,5 @@
 import type { HubAgentOfflineMessage, HubAgentOnlineMessage, HubStatusMessage } from "@core/protocol"
 import {
-    BROADCAST_CLIENT_ID,
     CLIENT_ID_BYTES,
     LINK_PONG_PAYLOAD,
     is_link_ping,
@@ -128,28 +127,12 @@ export class TunnelRelay {
     public on_agent_text(token: string, raw: string): void {
         const unwrapped = unwrap_client_text(raw)
         if (!unwrapped) return
-        if (unwrapped.client_id === BROADCAST_CLIENT_ID) {
-            this.broadcast_text(token, unwrapped.payload)
-            return
-        }
         this.send_to_caller(token, unwrapped.client_id, unwrapped.payload)
     }
 
     public on_agent_binary(token: string, bytes: Uint8Array): void {
         const unwrapped = unwrap_client_binary(bytes)
         if (!unwrapped) return
-        if (unwrapped.client_id === BROADCAST_CLIENT_ID) {
-            const token_clients = this.clients.get(token)
-            if (!token_clients) return
-            for (const entry of token_clients.values()) {
-                if (entry.ws.readyState === WebSocket.OPEN) {
-                    try {
-                        entry.ws.send(unwrapped.payload)
-                    } catch {}
-                }
-            }
-            return
-        }
         this.send_to_caller(token, unwrapped.client_id, unwrapped.payload)
     }
 
