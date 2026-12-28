@@ -1,8 +1,16 @@
-import { find_project_node, get_config_path, read_config, remove_node, rename_node, set_node, use_node } from "./config"
+import {
+    find_project_node,
+    get_config_path,
+    read_config,
+    remove_node,
+    rename_node,
+    set_default_node,
+    set_node
+} from "./config"
 import { RexecCaller } from "../sdk"
 import type { ParsedCli } from "./args"
 
-export type TargetSource = "flags" | "node_flag" | "env" | "env_node" | "project" | "current"
+export type TargetSource = "flags" | "node_flag" | "env" | "env_node" | "project" | "default"
 
 export interface ResolveTargetOptions {
     cli_hub_url?: string
@@ -94,13 +102,13 @@ export function resolve_node_target(options: ResolveTargetOptions = {}): Resolve
     }
 
     const config = read_config(config_path)
-    if (config.current && config.nodes[config.current]) {
-        const entry = config.nodes[config.current]
+    if (config.default && config.nodes[config.default]) {
+        const entry = config.nodes[config.default]
         return {
             hub_url: cli_hub || entry.hub_url,
             token: cli_token || entry.token,
-            node_name: config.current,
-            source: "current"
+            node_name: config.default,
+            source: "default"
         }
     }
 
@@ -163,14 +171,31 @@ function format_probe(probe: NodeProbeResult): string {
     return `error (${probe.error || "unreachable"})`
 }
 
+function describe_local_override(): string | null {
+    const env_hub = process.env.REXEC_HUB?.trim()
+    const env_token = process.env.REXEC_TOKEN?.trim()
+    if (env_hub && env_token) {
+        return "REXEC_HUB/REXEC_TOKEN in this shell"
+    }
+    const env_node = process.env.REXEC_NODE?.trim()
+    if (env_node) {
+        return `REXEC_NODE='${env_node}' in this shell`
+    }
+    const project = find_project_node()
+    if (project) {
+        return `${project.file_path} ('${project.name}') in this directory`
+    }
+    return null
+}
+
 export async function handle_node_command(parsed: ParsedCli): Promise<void> {
     const action = parsed.node_action
     if (!action) {
-        throw new Error("Missing node action. Usage: rexec node <add|ls|use|rm|rename> ...")
+        throw new Error("Missing node action. Usage: rexec node <add|ls|default|rm|rename> ...")
     }
 
-    if (action !== "add" && parsed.use_node) {
-        throw new Error("--use only applies to 'rexec node add'")
+    if (action !== "add" && parsed.set_default) {
+        throw new Error("--default only applies to 'rexec node add'")
     }
     if (action !== "ls" && parsed.check_status) {
         throw new Error("-s/--status only applies to 'rexec node ls'")
@@ -178,13 +203,13 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
 
     if (action === "add") {
         if (parsed.args.length !== 1 || !parsed.args[0]) {
-            throw new Error("Usage: rexec node add <name> --hub <url> --token <secret> [--use]")
+            throw new Error("Usage: rexec node add <name> --hub <url> --token <secret> [--default]")
         }
         if (!parsed.hub_url?.trim()) {
-            throw new Error("Missing Hub URL. Usage: rexec node add <name> --hub <url> --token <secret> [--use]")
+            throw new Error("Missing Hub URL. Usage: rexec node add <name> --hub <url> --token <secret> [--default]")
         }
         if (!parsed.token?.trim()) {
-            throw new Error("Missing Auth Token. Usage: rexec node add <name> --hub <url> --token <secret> [--use]")
+            throw new Error("Missing Auth Token. Usage: rexec node add <name> --hub <url> --token <secret> [--default]")
         }
 
         const name = parsed.args[0].trim()
@@ -192,10 +217,10 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
         const config = set_node(
             name,
             { hub_url: parsed.hub_url, token: parsed.token },
-            { set_current: parsed.use_node }
+            { set_default: parsed.set_default }
         )
         const verb = existed ? "Updated" : "Added"
-        const suffix = config.current === name ? " (default)" : ""
+        const suffix = config.default === name ? " (default)" : ""
         console.log(`${verb} node '${name}'${suffix}`)
         return
     }
@@ -227,7 +252,7 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
         const hub_width = Math.max(...entries.map(([, node]) => node.hub_url.length), 3)
 
         for (const [name, node] of entries) {
-            const is_default = config.current === name
+            const is_default = config.default === name
             const is_project = project?.name === name
             const marker = is_default ? "*" : " "
             const tags: string[] = []
@@ -252,17 +277,31 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
         return
     }
 
-    if (action === "use") {
-        if (parsed.args.length !== 1 || !parsed.args[0]) {
-            throw new Error("Usage: rexec node use <name>")
+    if (action === "default") {
+        if (parsed.args.length > 1) {
+            throw new Error("Usage: rexec node default [name]")
         }
-        const name = parsed.args[0].trim()
-        use_node(name)
-        console.log(`Switched default node to '${name}'`)
+        if (parsed.args.length === 0) {
+            const config = read_config()
+            if (!config.default) {
+                console.log("No default node configured.")
+                return
+            }
+            console.log(config.default)
+            const override = describe_local_override()
+            if (override) {
+                console.log(`Note: overridden by ${override}.`)
+            }
+            return
+        }
 
-        const project = find_project_node()
-        if (project && project.name !== name) {
-            console.log(`Note: ${project.file_path} pins this directory to '${project.name}'.`)
+        const name = parsed.args[0]!.trim()
+        set_default_node(name)
+        console.log(`Default node set to '${name}'`)
+
+        const override = describe_local_override()
+        if (override) {
+            console.log(`Note: overridden by ${override}.`)
         }
         return
     }
@@ -277,8 +316,8 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
             throw new Error(`Node '${name}' not found in ${get_config_path()}.`)
         }
         console.log(`Removed node '${name}'`)
-        if (config.current) {
-            console.log(`Default node is now '${config.current}'`)
+        if (config.default) {
+            console.log(`Default node is now '${config.default}'`)
         }
         return
     }

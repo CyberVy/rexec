@@ -108,8 +108,8 @@ export class NodeManager implements vscode.Disposable {
 
         try {
             const config = read_node_config()
-            if (config.current) {
-                const found = nodes.find((n) => n.id === config.current)
+            if (config.default) {
+                const found = nodes.find((n) => n.id === config.default)
                 if (found) {
                     return found
                 }
@@ -132,8 +132,8 @@ export class NodeManager implements vscode.Disposable {
         const trimmed_token = token.trim()
         const config = read_node_config()
         config.nodes[valid_name] = { hub_url: trimmed_hub, token: trimmed_token }
-        if (!config.current) {
-            config.current = valid_name
+        if (!config.default) {
+            config.default = valid_name
         }
         write_node_config(config)
 
@@ -154,8 +154,8 @@ export class NodeManager implements vscode.Disposable {
         }
 
         delete config.nodes[node_id]
-        if (config.current === node_id) {
-            config.current = Object.keys(config.nodes)[0]
+        if (config.default === node_id) {
+            config.default = Object.keys(config.nodes)[0]
         }
         write_node_config(config)
 
@@ -197,8 +197,8 @@ export class NodeManager implements vscode.Disposable {
             }
         }
         config.nodes = next_nodes
-        if (config.current === node_id) {
-            config.current = target_name
+        if (config.default === node_id) {
+            config.default = target_name
         }
         write_node_config(config)
 

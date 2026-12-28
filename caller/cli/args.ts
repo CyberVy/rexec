@@ -1,5 +1,5 @@
 export type CliSubcommand = "node" | "exec" | "task" | "tty" | "session" | "forward" | "pull" | "push" | "status"
-export type NodeAction = "add" | "ls" | "use" | "rm" | "rename"
+export type NodeAction = "add" | "ls" | "default" | "rm" | "rename"
 export type TaskAction = "list" | "status" | "logs" | "wait" | "kill"
 export type SessionAction = "list" | "attach" | "kill" | "persist"
 
@@ -19,7 +19,7 @@ export interface ParsedCli {
     force: boolean
     recursive: boolean
     persistent: boolean
-    use_node: boolean
+    set_default: boolean
     check_status: boolean
     help: boolean
     node_action?: NodeAction
@@ -32,7 +32,7 @@ const TASK_ACTIONS = new Set<TaskAction>(["list", "status", "logs", "wait", "kil
 const SESSION_ACTIONS = new Set<SessionAction>(["list", "attach", "kill", "persist"])
 
 function resolve_node_action(token: string): NodeAction | undefined {
-    if (token === "add" || token === "ls" || token === "use" || token === "rm" || token === "rename") {
+    if (token === "add" || token === "ls" || token === "default" || token === "rm" || token === "rename") {
         return token
     }
     if (token === "list") return "ls"
@@ -44,9 +44,9 @@ export function print_usage(): void {
     console.log(`rexec - Ultra-lightweight edge-routed remote execution engine
 
 Usage:
-  rexec node add <name> --hub <url> --token <secret> [--use]  Add or update a node
+  rexec node add <name> --hub <url> --token <secret> [--default]  Add or update a node
   rexec node ls [--status]               List configured nodes (alias: list)
-  rexec node use <name>                  Set the default node
+  rexec node default [name]              Show or set the global default node
   rexec node rm <name>                   Remove a configured node (alias: remove)
   rexec node rename <old> <new>          Rename a configured node
   rexec exec [options] [--] <cmd...>     Execute a remote command (alias: run)
@@ -78,7 +78,7 @@ Options:
   -r, --recursive    Transfer directories recursively via streaming tar (pull/push)
   -f, --force        Overwrite local target file when pulling (pull)
   --persistent       Keep a new PTY session after the local client detaches (tty)
-  --use              Switch default node immediately (node add)
+  --default          Set as the global default node (node add)
   -s, --status       Probe live online status for each node (node ls)
   -h, --help         Show this help message
 
@@ -88,7 +88,7 @@ Press Ctrl-] to detach. Exit the remote command to end the session.
 Examples:
   rexec node add gpu-a100 --hub https://hub.example.com --token <secret>
   rexec node ls --status
-  rexec node use gpu-a100
+  rexec node default gpu-a100
   rexec -n gpu-a100 exec "nvidia-smi"
   rexec exec "nvidia-smi"            # Default: run through the remote shell
   rexec run python main.py --epochs 10
@@ -152,7 +152,7 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
         force: false,
         recursive: false,
         persistent: false,
-        use_node: false,
+        set_default: false,
         check_status: false,
         help: false,
         args: []
@@ -241,8 +241,8 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
         }
 
         if (result.subcommand === "node") {
-            if (arg === "--use") {
-                result.use_node = true
+            if (arg === "--default") {
+                result.set_default = true
                 continue
             }
             if (arg === "-s" || arg === "--status") {
@@ -256,7 +256,7 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
             if (!result.node_action) {
                 const action = resolve_node_action(arg)
                 if (!action) {
-                    result.parse_error = `Unknown node action '${arg}'. Expected: add, ls, use, rm, rename`
+                    result.parse_error = `Unknown node action '${arg}'. Expected: add, ls, default, rm, rename`
                     return result
                 }
                 result.node_action = action

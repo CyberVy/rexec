@@ -103,12 +103,13 @@ async function run_node_tests(): Promise<boolean> {
             )
         }
 
-        // 3. Multiple nodes, ls --status, use, and -n override over default and REXEC_HUB/REXEC_TOKEN
+        // 3. Multiple nodes, ls --status, default, and -n override over default and REXEC_HUB/REXEC_TOKEN
         {
             const add_off = await run_raw_cli(
-                ["node", "add", "offline-node", "--hub", debug.hub_url, "--token", "rexec-unused-token", "--use"],
+                ["node", "add", "offline-node", "--hub", debug.hub_url, "--token", "rexec-unused-token", "--default"],
                 { cwd: empty_cwd, config_path }
             )
+            const show_default = await run_raw_cli(["node", "default"], { cwd: empty_cwd, config_path })
             const ls_status = await run_raw_cli(["node", "ls", "--status"], { cwd: empty_cwd, config_path })
             const flag_exec = await run_raw_cli(["-n", "primary", "exec", "echo flag_wins"], {
                 cwd: empty_cwd,
@@ -122,6 +123,8 @@ async function run_node_tests(): Promise<boolean> {
 
             const passed =
                 add_off.exit_code === 0 &&
+                show_default.exit_code === 0 &&
+                show_default.stdout.trim() === "offline-node" &&
                 ls_status.exit_code === 0 &&
                 ls_status.stdout.includes("primary") &&
                 ls_status.stdout.includes("online") &&
@@ -134,7 +137,7 @@ async function run_node_tests(): Promise<boolean> {
                 "rexec node ls --status && rexec -n primary exec",
                 passed,
                 flag_exec,
-                JSON.stringify({ add_off, ls_status, flag_exec })
+                JSON.stringify({ add_off, show_default, ls_status, flag_exec })
             )
         }
 
@@ -148,6 +151,10 @@ async function run_node_tests(): Promise<boolean> {
             // Default is still offline-node, so .rexec must override default
             const proj_status = await run_raw_cli(["status"], { cwd: nested_dir, config_path })
             const ls_in_proj = await run_raw_cli(["node", "ls"], { cwd: nested_dir, config_path })
+            const default_in_proj = await run_raw_cli(["node", "default", "offline-node"], {
+                cwd: nested_dir,
+                config_path
+            })
 
             // REXEC_NODE must override .rexec
             const env_node_status = await run_raw_cli(["status"], {
@@ -162,6 +169,8 @@ async function run_node_tests(): Promise<boolean> {
                 proj_status.stdout.includes("Agent Connected: YES") &&
                 ls_in_proj.exit_code === 0 &&
                 ls_in_proj.stdout.includes("[.rexec]") &&
+                default_in_proj.exit_code === 0 &&
+                default_in_proj.stdout.includes("Note: overridden by") &&
                 env_node_status.exit_code === 1 &&
                 env_node_status.stdout.includes("Node: offline-node")
             record(
@@ -169,7 +178,7 @@ async function run_node_tests(): Promise<boolean> {
                 ".rexec parent lookup + REXEC_NODE precedence",
                 passed,
                 proj_status,
-                JSON.stringify({ proj_status, ls_in_proj, env_node_status })
+                JSON.stringify({ proj_status, ls_in_proj, default_in_proj, env_node_status })
             )
         }
 
@@ -179,7 +188,7 @@ async function run_node_tests(): Promise<boolean> {
                 ["node", "add", "bad name!", "--hub", debug.hub_url, "--token", DEBUG_TOKEN],
                 { cwd: empty_cwd, config_path }
             )
-            const use_res = await run_raw_cli(["node", "use", "primary"], { cwd: empty_cwd, config_path })
+            const default_res = await run_raw_cli(["node", "default", "primary"], { cwd: empty_cwd, config_path })
             const rename_res = await run_raw_cli(["node", "rename", "primary", "gpu-a100"], {
                 cwd: empty_cwd,
                 config_path
@@ -191,7 +200,7 @@ async function run_node_tests(): Promise<boolean> {
 
             const passed =
                 bad_add.exit_code !== 0 &&
-                use_res.exit_code === 0 &&
+                default_res.exit_code === 0 &&
                 rename_res.exit_code === 0 &&
                 status_renamed.exit_code === 0 &&
                 status_renamed.stdout.includes("Node: gpu-a100") &&
@@ -204,7 +213,7 @@ async function run_node_tests(): Promise<boolean> {
                 "rexec node rename / rm / validation",
                 passed,
                 ls_empty,
-                JSON.stringify({ bad_add, use_res, rename_res, status_renamed, rm_off, rm_main, ls_empty })
+                JSON.stringify({ bad_add, default_res, rename_res, status_renamed, rm_off, rm_main, ls_empty })
             )
         }
     } finally {

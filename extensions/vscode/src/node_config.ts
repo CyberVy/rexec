@@ -11,7 +11,7 @@ export interface StoredNodeEntry {
 }
 
 export interface StoredNodeConfig {
-    current?: string
+    default?: string
     nodes: Record<string, StoredNodeEntry>
 }
 
@@ -70,16 +70,18 @@ export function read_node_config(config_path: string = get_config_path()): Store
         }
     }
 
-    const current = typeof obj.current === "string" && nodes[obj.current] ? obj.current : undefined
-    return current ? { current, nodes } : { nodes }
+    const default_node = typeof obj.default === "string" && nodes[obj.default] ? obj.default : undefined
+    return default_node ? { default: default_node, nodes } : { nodes }
 }
 
 export function write_node_config(config: StoredNodeConfig, config_path: string = get_config_path()): void {
     const dir = path.dirname(config_path)
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 
-    const current = config.current && config.nodes[config.current] ? config.current : undefined
-    const payload: StoredNodeConfig = current ? { current, nodes: config.nodes } : { nodes: config.nodes }
+    const default_node = config.default && config.nodes[config.default] ? config.default : undefined
+    const payload: StoredNodeConfig = default_node
+        ? { default: default_node, nodes: config.nodes }
+        : { nodes: config.nodes }
     const content = `${JSON.stringify(payload, null, 2)}\n`
 
     const tmp_path = path.join(dir, `.config.${process.pid}.${Date.now()}.tmp`)

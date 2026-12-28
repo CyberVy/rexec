@@ -11,7 +11,7 @@ export interface NodeConfig {
 }
 
 export interface RexecConfig {
-    current?: string
+    default?: string
     nodes: Record<string, NodeConfig>
 }
 
@@ -86,16 +86,16 @@ export function read_config(config_path: string = get_config_path()): RexecConfi
         }
     }
 
-    const current = typeof obj.current === "string" && nodes[obj.current] ? obj.current : undefined
-    return current ? { current, nodes } : { nodes }
+    const default_node = typeof obj.default === "string" && nodes[obj.default] ? obj.default : undefined
+    return default_node ? { default: default_node, nodes } : { nodes }
 }
 
 export function write_config(config: RexecConfig, config_path: string = get_config_path()): void {
     const dir = path.dirname(config_path)
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 
-    const current = config.current && config.nodes[config.current] ? config.current : undefined
-    const payload: RexecConfig = current ? { current, nodes: config.nodes } : { nodes: config.nodes }
+    const default_node = config.default && config.nodes[config.default] ? config.default : undefined
+    const payload: RexecConfig = default_node ? { default: default_node, nodes: config.nodes } : { nodes: config.nodes }
     const content = `${JSON.stringify(payload, null, 2)}\n`
 
     const tmp_path = path.join(dir, `.config.${process.pid}.${Date.now()}.tmp`)
@@ -118,7 +118,7 @@ export function write_config(config: RexecConfig, config_path: string = get_conf
 export function set_node(
     raw_name: string,
     node: NodeConfig,
-    options: { config_path?: string; set_current?: boolean } = {}
+    options: { config_path?: string; set_default?: boolean } = {}
 ): RexecConfig {
     const name = validate_node_name(raw_name)
     const hub_url = node.hub_url.trim()
@@ -133,8 +133,8 @@ export function set_node(
     const config_path = options.config_path ?? get_config_path()
     const config = read_config(config_path)
     config.nodes[name] = { hub_url, token }
-    if (options.set_current || !config.current) {
-        config.current = name
+    if (options.set_default || !config.default) {
+        config.default = name
     }
     write_config(config, config_path)
     return config
@@ -150,21 +150,21 @@ export function remove_node(
         return { removed: false, config }
     }
     delete config.nodes[name]
-    if (config.current === name) {
+    if (config.default === name) {
         const remaining = Object.keys(config.nodes)
-        config.current = remaining[0]
+        config.default = remaining[0]
     }
     write_config(config, config_path)
     return { removed: true, config }
 }
 
-export function use_node(raw_name: string, config_path: string = get_config_path()): RexecConfig {
+export function set_default_node(raw_name: string, config_path: string = get_config_path()): RexecConfig {
     const name = raw_name.trim()
     const config = read_config(config_path)
     if (!config.nodes[name]) {
         throw new Error(`Node '${name}' not found in ${config_path}.`)
     }
-    config.current = name
+    config.default = name
     write_config(config, config_path)
     return config
 }
@@ -192,8 +192,8 @@ export function rename_node(
         next_nodes[key === old_name ? new_name : key] = value
     }
     config.nodes = next_nodes
-    if (config.current === old_name) {
-        config.current = new_name
+    if (config.default === old_name) {
+        config.default = new_name
     }
     write_config(config, config_path)
     return config

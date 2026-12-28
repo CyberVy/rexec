@@ -117,15 +117,16 @@ Register remote nodes in `~/.config/rexec/config.json` (shared automatically wit
 # Register a node (the first node becomes the default automatically)
 rexec node add gpu-a100 --hub <hub-url> --token <secret>
 
-# Add another node and switch to it immediately
-rexec node add dev-box --hub <hub-url> --token <other-secret> --use
+# Add another node and set it as the global default
+rexec node add dev-box --hub <hub-url> --token <other-secret> --default
 
 # List configured nodes (add --status to probe online state and latency)
 rexec node ls
 rexec node ls --status
 
-# Switch default node, rename, or remove
-rexec node use gpu-a100
+# Show or change the global default node, rename, or remove
+rexec node default
+rexec node default gpu-a100
 rexec node rename dev-box staging
 rexec node rm staging
 ```
@@ -150,7 +151,7 @@ Node resolution precedence (highest to lowest):
 3. `REXEC_HUB` and `REXEC_TOKEN` environment variables
 4. `REXEC_NODE` environment variable
 5. Nearest `.rexec` file walking up from the current directory
-6. Default node (`current`) in `~/.config/rexec/config.json`
+6. Global default node (`default`) in `~/.config/rexec/config.json`
 
 ---
 
@@ -290,9 +291,9 @@ All forwarded ports share a single connection to the Hub. If that connection dro
 
 ```text
 Usage:
-  rexec node add <name> --hub <url> --token <secret> [--use]  Add or update a node
+  rexec node add <name> --hub <url> --token <secret> [--default]  Add or update a node
   rexec node ls [--status]               List configured nodes (alias: list)
-  rexec node use <name>                  Set the default node
+  rexec node default [name]              Show or set the global default node
   rexec node rm <name>                   Remove a configured node (alias: remove)
   rexec node rename <old> <new>          Rename a configured node
   rexec exec [options] [--] <cmd...>     Execute a remote command (alias: run)
@@ -324,7 +325,7 @@ Options:
   -r, --recursive    Transfer directories recursively
   -f, --force        Overwrite local target file when pulling
   --persistent       Keep a new PTY session after the local client detaches
-  --use              Switch default node immediately (node add)
+  --default          Set as the global default node (node add)
   -s, --status       Probe live online status for each node (node ls)
   -h, --help         Show this help message
 ```
