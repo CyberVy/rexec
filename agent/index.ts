@@ -35,6 +35,15 @@ const AGENT_CHANNEL_PATHS: Record<AgentChannelName, string> = {
     file: HUB_ROUTES.WS_AGENT_FILE.path
 }
 
+function sanitize_node_name(raw_name: string): string {
+    const cleaned = raw_name
+        .trim()
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^[^A-Za-z0-9]+/, "")
+        .replace(/-+$/, "")
+    return cleaned || "node"
+}
+
 function env_ms(name: string, fallback: number): number {
     const raw = process.env[name]
     if (raw === undefined || raw.trim() === "") return fallback
@@ -121,15 +130,15 @@ export class RexecAgent {
             console.log(`[rexec-agent] Session Token: ${this.options.token}`)
 
             if (this.options.is_auto_generated) {
+                const suggested_name = sanitize_node_name(this.options.node_id)
                 console.log(`
 ======================================================
 Session Token generated!
-To run commands from your local machine, use:
-  rexec --hub ${this.options.hub_url} --token ${this.options.token} exec <command...>
+To register this node locally, run:
+  rexec node add ${suggested_name} --hub ${this.options.hub_url} --token ${this.options.token}
 
-Or set environment variables:
-  export REXEC_HUB=${this.options.hub_url}
-  export REXEC_TOKEN=${this.options.token}
+Or pass credentials directly:
+  rexec --hub ${this.options.hub_url} --token ${this.options.token} exec <command...>
 ======================================================
 `)
             }

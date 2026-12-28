@@ -37,51 +37,50 @@ For component and protocol details, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Getting Started
 
-### 1. Install the CLI (`rexec`)
+### 1. Deploy Your Hub
 
-Install on your local machine with a single command (requires Node.js 20+):
+Deploy your own Hub to Cloudflare Workers (requires Node.js 20+ and a Cloudflare account). No environment variables or secrets are required:
 
 ```bash
-curl -fsSL https://rexec.edgetool.workers.dev/install/caller | bash
+git clone https://github.com/CyberVy/rexec.git
+cd rexec
+npm install
+npx wrangler login
+npm run deploy
+```
+
+Wrangler outputs your Worker URL (e.g. `https://rexec.<your-subdomain>.workers.dev`). Your Hub automatically hosts the Web UI, CLI/agent installer scripts (`/install/caller`, `/install/agent`), and platform PTY prebuilds (`/install/pty/`).
+
+---
+
+### 2. Install the CLI (`rexec`)
+
+On your local machine (requires Node.js 20+):
+
+```bash
+curl -fsSL <hub-url>/install/caller | bash
 ```
 
 The script installs `rexec` to `~/.local/bin` or `/usr/local/bin`.
 
 ---
 
-### 2. Choose a Hub
-
-Use the public Hub, or deploy your own to Cloudflare Workers.
-
-- **Public Hub** (ready to use, no deployment required):
-  ```text
-  https://rexec.edgetool.workers.dev
-  ```
-
-- **Self-hosted Hub**:
-  ```bash
-  npm run deploy
-  ```
-  No environment variables or secrets are needed.
-
----
-
 ### 3. Start the Agent (`rexec-agent`)
 
-On the machine you want to control (a GPU VM, container, etc.):
+On the remote machine you want to control (a GPU VM, container, etc.):
 
 ```bash
 # Install
-curl -fsSL https://rexec.edgetool.workers.dev/install/agent | bash
+curl -fsSL <hub-url>/install/agent | bash
 
 # Run with an auto-generated session token
-rexec-agent --hub https://rexec.edgetool.workers.dev
+rexec-agent --hub <hub-url>
 
 # Or run with your own token
 rexec-agent --hub <hub-url> --token <custom-secret>
 ```
 
-Without `--token`, the agent generates a session token and prints ready-to-use commands:
+Without `--token`, the agent generates a session token and prints a ready-to-paste registration command:
 
 ```text
 [rexec-agent] Connected to hub. Node ID: gpu-vm-01
@@ -89,12 +88,11 @@ Without `--token`, the agent generates a session token and prints ready-to-use c
 
 ======================================================
 Session Token generated!
-To run commands from your local machine, use:
-  rexec --hub <hub-url> --token rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b exec <command...>
+To register this node locally, run:
+  rexec node add gpu-vm-01 --hub <hub-url> --token rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b
 
-Or set environment variables:
-  export REXEC_HUB=<hub-url>
-  export REXEC_TOKEN=rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b
+Or pass credentials directly:
+  rexec --hub <hub-url> --token rexec_sec_e4b1a82f3c4d5e6f7a8b9c0d1e2f3a4b exec <command...>
 ======================================================
 ```
 
@@ -111,14 +109,52 @@ Optional connection tuning (milliseconds; `0` disables that check):
 
 ---
 
-### 4. Run Remote Commands (`rexec`)
+### 4. Register & Manage Nodes (`rexec node`)
 
-On your local machine, set the Hub URL and token (e.g. in `~/.bashrc` or `~/.zshrc`):
+Register remote nodes in `~/.config/rexec/config.json` (shared automatically with the VS Code extension; override path via `REXEC_CONFIG` or `XDG_CONFIG_HOME`):
 
 ```bash
-export REXEC_HUB=<hub-url>
-export REXEC_TOKEN=<your-secret-token>
+# Register a node (the first node becomes the default automatically)
+rexec node add gpu-a100 --hub <hub-url> --token <secret>
+
+# Add another node and switch to it immediately
+rexec node add dev-box --hub <hub-url> --token <other-secret> --use
+
+# List configured nodes (add --status to probe online state and latency)
+rexec node ls
+rexec node ls --status
+
+# Switch default node, rename, or remove
+rexec node use gpu-a100
+rexec node rename dev-box staging
+rexec node rm staging
 ```
+
+Target a specific node for a single command without changing the default, or pin a project directory by adding a `.rexec` file containing only the node name (no tokens committed to Git):
+
+```bash
+# One-off target override
+rexec -n gpu-a100 exec "nvidia-smi"
+
+# Per-shell override
+export REXEC_NODE=gpu-a100
+
+# Project-level binding (safe to commit; references ~/.config/rexec/config.json)
+echo "gpu-a100" > .rexec
+```
+
+Node resolution precedence (highest to lowest):
+
+1. Explicit `--hub` and `--token` flags
+2. `-n` / `--node <name>`
+3. `REXEC_HUB` and `REXEC_TOKEN` environment variables
+4. `REXEC_NODE` environment variable
+5. Nearest `.rexec` file walking up from the current directory
+6. Default node (`current`) in `~/.config/rexec/config.json`
+
+---
+
+### 5. Run Remote Commands (`rexec`)
 
 #### Check Connection Status
 
@@ -127,6 +163,7 @@ rexec status
 ```
 
 ```text
+Node: gpu-a100
 Hub Status: ok
 Node ID: gpu-vm-01
 Agent Connected: YES (Online)
@@ -253,6 +290,11 @@ All forwarded ports share a single connection to the Hub. If that connection dro
 
 ```text
 Usage:
+  rexec node add <name> --hub <url> --token <secret> [--use]  Add or update a node
+  rexec node ls [--status]               List configured nodes (alias: list)
+  rexec node use <name>                  Set the default node
+  rexec node rm <name>                   Remove a configured node (alias: remove)
+  rexec node rename <old> <new>          Rename a configured node
   rexec exec [options] [--] <cmd...>     Execute a remote command (alias: run)
   rexec task list                        List detached background tasks
   rexec task status <task>               Show details for a task by id or unique prefix
@@ -270,6 +312,7 @@ Usage:
   rexec status [options]                 Check connection and agent status
 
 Options:
+  -n, --node <name>  Target a configured node (or via REXEC_NODE env var / .rexec file)
   --hub <url>        Hub URL (or via REXEC_HUB env var)
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace
@@ -281,6 +324,8 @@ Options:
   -r, --recursive    Transfer directories recursively
   -f, --force        Overwrite local target file when pulling
   --persistent       Keep a new PTY session after the local client detaches
+  --use              Switch default node immediately (node add)
+  -s, --status       Probe live online status for each node (node ls)
   -h, --help         Show this help message
 ```
 

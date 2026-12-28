@@ -38,11 +38,11 @@ export class StatusBarController implements vscode.Disposable {
 
     private render_text(status: AgentStatusInfo, tunnels: PortForwardInfo[]): void {
         const tunnel_badge = tunnels.length > 0 ? ` [$(zap)${tunnels.length}]` : ""
-        const server_title = status.server_name || status.node_id || "agent"
+        const node_title = status.profile_name || status.node_id || "agent"
 
         switch (status.status) {
             case "unconfigured":
-                this.status_bar_item.text = "$(vm) rexec: add server"
+                this.status_bar_item.text = "$(vm) rexec: add node"
                 this.status_bar_item.backgroundColor = undefined
                 break
 
@@ -54,20 +54,20 @@ export class StatusBarController implements vscode.Disposable {
             case "connected":
                 if (status.active_tasks && status.active_tasks > 0) {
                     const task_label = status.active_tasks === 1 ? "1 task" : `${status.active_tasks} tasks`
-                    this.status_bar_item.text = `$(sync~spin) rexec: ${server_title} (${task_label})${tunnel_badge}`
+                    this.status_bar_item.text = `$(sync~spin) rexec: ${node_title} (${task_label})${tunnel_badge}`
                 } else {
-                    this.status_bar_item.text = `$(vm-active) rexec: ${server_title}${tunnel_badge}`
+                    this.status_bar_item.text = `$(vm-active) rexec: ${node_title}${tunnel_badge}`
                 }
                 this.status_bar_item.backgroundColor = undefined
                 break
 
             case "disconnected":
-                this.status_bar_item.text = `$(vm-outline) rexec: ${server_title} (offline)${tunnel_badge}`
+                this.status_bar_item.text = `$(vm-outline) rexec: ${node_title} (offline)${tunnel_badge}`
                 this.status_bar_item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground")
                 break
 
             case "error":
-                this.status_bar_item.text = `$(error) rexec: ${server_title} (error)${tunnel_badge}`
+                this.status_bar_item.text = `$(error) rexec: ${node_title} (error)${tunnel_badge}`
                 this.status_bar_item.backgroundColor = new vscode.ThemeColor("statusBarItem.errorBackground")
                 break
         }
@@ -80,8 +80,8 @@ export class StatusBarController implements vscode.Disposable {
 
         md.appendMarkdown("### Rexec Remote Execution\n\n")
 
-        if (status.server_name) {
-            md.appendMarkdown(`- **Server**: \`${status.server_name}\`\n`)
+        if (status.profile_name) {
+            md.appendMarkdown(`- **Node**: \`${status.profile_name}\`\n`)
         }
 
         switch (status.status) {
@@ -100,7 +100,7 @@ export class StatusBarController implements vscode.Disposable {
                 md.appendMarkdown(`- **Status**: $(sync~spin) Checking health...\n`)
                 break
             case "unconfigured":
-                md.appendMarkdown(`- **Status**: $(info) No remote server configured\n`)
+                md.appendMarkdown(`- **Status**: $(info) No remote node configured\n`)
                 break
         }
 
@@ -127,7 +127,7 @@ export class StatusBarController implements vscode.Disposable {
         }
 
         md.appendMarkdown("\n---\n\n")
-        md.appendMarkdown("[$(server-process) Switch Server](command:rexec.switchServer) &nbsp;|&nbsp; ")
+        md.appendMarkdown("[$(server-process) Switch Node](command:rexec.switchNode) &nbsp;|&nbsp; ")
         md.appendMarkdown("[$(terminal) Terminal](command:rexec.openTerminal) &nbsp;|&nbsp; ")
         md.appendMarkdown("[$(plug) Forward Port](command:rexec.forwardPort) &nbsp;|&nbsp; ")
         md.appendMarkdown("[$(refresh) Refresh](command:rexec.refresh)\n")

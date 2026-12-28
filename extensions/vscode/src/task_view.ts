@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import type { TaskInfo } from "@caller/sdk"
 import { describe_command, format_bytes, format_duration } from "./format"
-import type { ServerManager } from "./server_manager"
+import type { NodeManager } from "./node_manager"
 import type { TaskManager } from "./task_manager"
 import type { TaskNode } from "./types"
 
@@ -66,20 +66,20 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
 
     public constructor(
         private readonly task_manager: TaskManager,
-        private readonly server_manager: ServerManager
+        private readonly node_manager: NodeManager
     ) {
         this.subscription = this.task_manager.on_did_change(() => this.change_emitter.fire())
     }
 
     public getChildren(): TaskTreeNode[] {
-        if (!this.server_manager.get_active_server()) {
+        if (!this.node_manager.get_active_node()) {
             return [
                 {
                     kind: "message",
-                    label: "No remote server selected",
-                    description: "Add a server",
+                    label: "No remote node selected",
+                    description: "Add a node",
                     icon: "info",
-                    command: { command: "rexec.addServer", title: "Add Remote Server" }
+                    command: { command: "rexec.addNode", title: "Add Remote Node" }
                 }
             ]
         }

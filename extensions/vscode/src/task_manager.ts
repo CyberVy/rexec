@@ -2,8 +2,8 @@ import * as vscode from "vscode"
 import type { TaskInfo } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
 import { describe_command } from "./format"
-import type { ServerManager } from "./server_manager"
-import type { RemoteServer, TaskNode } from "./types"
+import type { NodeManager } from "./node_manager"
+import type { RemoteNode, TaskNode } from "./types"
 import { ViewPoller } from "./view_poller"
 
 const POLL_INTERVAL_MS = 5000
@@ -21,11 +21,11 @@ export class TaskManager implements vscode.Disposable {
     private readonly subscription: vscode.Disposable
 
     public constructor(
-        private readonly server_manager: ServerManager,
+        private readonly node_manager: NodeManager,
         private readonly callers: CallerPool
     ) {
         this.poller = new ViewPoller(POLL_INTERVAL_MS, () => void this.refresh())
-        this.subscription = this.server_manager.on_did_change_active_server(() => {
+        this.subscription = this.node_manager.on_did_change_active_node(() => {
             this.reset()
             if (this.poller.is_running()) {
                 void this.refresh()
@@ -51,8 +51,8 @@ export class TaskManager implements vscode.Disposable {
 
     public async refresh(): Promise<void> {
         this.request?.abort()
-        const server = this.server_manager.get_active_server()
-        if (!server || !server.hub_url || !server.token) {
+        const node = this.node_manager.get_active_node()
+        if (!node || !node.hub_url || !node.token) {
             this.request = null
             if (this.loaded || this.error_message !== null) {
                 this.reset()
@@ -69,14 +69,14 @@ export class TaskManager implements vscode.Disposable {
         }, REQUEST_TIMEOUT_MS)
 
         try {
-            const tasks = await this.callers.get(server).list_tasks(controller.signal)
+            const tasks = await this.callers.get(node).list_tasks(controller.signal)
             if (this.request !== controller) {
                 return
             }
             this.tasks = tasks
             this.error_message = null
             this.loaded = true
-            this.watch_running(server, tasks)
+            this.watch_running(node, tasks)
         } catch (err: unknown) {
             if (this.request !== controller || (controller.signal.aborted && !timed_out)) {
                 return
@@ -94,16 +94,16 @@ export class TaskManager implements vscode.Disposable {
     }
 
     public async kill_task(task_id: string): Promise<void> {
-        const server = this.server_manager.get_active_server()
-        if (!server) {
-            throw new Error("No remote server selected")
+        const node = this.node_manager.get_active_node()
+        if (!node) {
+            throw new Error("No remote node selected")
         }
-        await this.callers.get(server).kill_task(task_id)
+        await this.callers.get(node).kill_task(task_id)
         await this.refresh()
     }
 
-    private watch_running(server: RemoteServer, tasks: TaskInfo[]): void {
-        const caller = this.callers.get(server)
+    private watch_running(node: RemoteNode, tasks: TaskInfo[]): void {
+        const caller = this.callers.get(node)
         for (const task of tasks) {
             if (task.status !== "running" || this.watchers.has(task.task_id)) {
                 continue

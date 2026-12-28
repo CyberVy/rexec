@@ -7,7 +7,7 @@
         - `ws.ts`: WebSocket client channel (`WsClient`).
     - `file/`: Universal file & directory streaming contracts (`FileSource`, `FileSink`, `ProgressInfo`).
 - `adapters/`: Runtime-specific shared adapters outside `core/`.
-    - `node/`: Node.js shared adapters used by both `agent/` and `caller/cli/`.
+    - `nodejs/`: Node.js shared adapters used by both `agent/` and `caller/cli/`.
         - `file.ts`: Node.js filesystem and streaming `tar` packaging adapter (`create_node_source`, `create_node_sink`).
 - `server/`: Cloudflare Workers & Durable Objects relay hub (`RexecHub`; isolated via `server/tsconfig.json`).
 - `agent/`: Remote worker node daemon running on target servers (Node.js, builds `dist/rexec-agent.mjs`).
@@ -17,7 +17,7 @@
     - `pty_manager.ts`: Remote pseudoterminal session manager (`PtyManager`).
 - `caller/`: Calling client domain (universal SDK + CLI entry).
     - `sdk/`: Universal calling SDK using 100% Web Standard APIs (`RexecCaller`, `exec_command`, `pull_file`, `push_file`, `open_forward_tunnel`, `open_pty_session`), consumed by `caller/cli/`, `frontend/`, and `extensions/vscode/`.
-    - `cli/`: Local command-line interface caller for terminal users (Node.js, builds `dist/rexec.mjs`).
+    - `cli/`: Local command-line interface caller for terminal users (Node.js leaf app, builds `dist/rexec.mjs`).
 - `frontend/`: Application frontend GUI and Web UI (React, Vite, Tailwind; isolated via `frontend/tsconfig.json`).
     - `app/`: SPA runtime bootstrap entry (Vite root).
         - `index.html`: SPA HTML shell entry.
@@ -201,7 +201,7 @@ The client-side persistence layer (`LocalForage` / IndexedDB) adheres to a stric
 ## Layering Rules
 
 - **Universal Core Isolation**: `core/` must remain 100% environment-agnostic — it must NEVER import `node:*` built-ins or anything from `adapters/`, `server/`, `agent/`, `caller/`, `frontend/`, or `extensions/`.
-- **Runtime & Endpoint Isolation**: `server/`, `agent/`, and `caller/` must NEVER import from each other or from `frontend/`. `caller/sdk/` must remain environment-agnostic (no `node:*`, `adapters/node/`, or `caller/cli/`). Non-Node environments (`server/`, `frontend/`) must NEVER import from `adapters/node/`.
+- **Runtime & Endpoint Isolation**: `server/`, `agent/`, and `caller/` must NEVER import from each other or from `frontend/`. `caller/sdk/` must remain environment-agnostic (no `node:*`, `adapters/nodejs/`, or `caller/cli/`). Non-Node environments (`server/`, `frontend/`) must NEVER import from `adapters/nodejs/`. `extensions/` must NEVER import from `server/`, `agent/`, `frontend/`, or `caller/cli/`.
 - **UI vs Non-UI Directories**: React UI components, UI-specific React hooks, and JSX rendered by the main application may exist only in `frontend/app/`, `frontend/blocks/`, and `frontend/components/`. All other directories under `frontend/` (such as `frontend/core/`, `frontend/infra/`, `frontend/inject/`, and `frontend/sw/`) as well as `core/`, `adapters/`, `server/`, `agent/`, and `caller/` are Non-UI environments.
 - **Non-UI Isolation**: Non-UI environments must NEVER import modules from `frontend/app/`, `frontend/blocks/`, or `frontend/components/`.
 - **Component Isolation**: `frontend/components/` must NEVER import from `frontend/app/`, `frontend/blocks/`, or `frontend/core/`. Keep business UI and domain dependencies out of reusable components.

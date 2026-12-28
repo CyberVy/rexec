@@ -8,7 +8,7 @@ import {
     type FileSink,
     type FileSource
 } from "@core/file"
-import { create_node_sink, create_node_source } from "@adapters/node"
+import { create_node_sink, create_node_source } from "@adapters/nodejs"
 import type {
     AgentToHubMessage,
     FilePullStartMessage,

@@ -76,3 +76,11 @@ Heartbeat and reconnect timers are configurable through the `REXEC_*_MS` environ
 ## File Transfers
 
 Bi-directional file and directory transfers run over the symmetric `/ws/file` ↔ `/ws/agent/file` WebSocket channels (`TransferRelay` and `TransferManager`). Payloads stream in 64 KiB binary frames (`encode_transfer_frame`) with end-to-end `CreditWindow` backpressure (2 MiB window, 512 KiB refill batches) directly between Caller and Agent so the Hub Durable Object relays frames without buffering file data.
+
+## Local Node Configuration
+
+Local clients (`rexec` CLI and the VS Code extension) share a file-format contract without coupling their codebases:
+
+- **Config file**: `$REXEC_CONFIG`, or `$XDG_CONFIG_HOME/rexec/config.json`, or `~/.config/rexec/config.json` (mode `0600`), storing `{ "current"?: "<name>", "nodes": { "<name>": { "hub_url": "...", "token": "..." } } }`.
+- **Node names**: match `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
+- **Project binding**: optional `.rexec` file in a project root containing only the target node name (first non-empty, non-`#` line), keeping tokens out of repositories.

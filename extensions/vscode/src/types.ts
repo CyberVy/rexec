@@ -2,18 +2,18 @@ import type { TaskInfo } from "@caller/sdk"
 
 export type AgentConnectionStatus = "unconfigured" | "checking" | "connected" | "disconnected" | "error"
 
-export interface RemoteServer {
+export interface RemoteNode {
     id: string
     name: string
     hub_url: string
     token: string
-    created_at: number
+    source: "config" | "workspace_env"
 }
 
 export interface AgentStatusInfo {
     status: AgentConnectionStatus
-    server_id?: string
-    server_name?: string
+    profile_id?: string
+    profile_name?: string
     hub_url: string
     token?: string
     node_id?: string

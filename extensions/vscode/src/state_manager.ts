@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import { get_refresh_interval_sec } from "./config"
 import { H2StatusClient } from "./h2_client"
-import type { ServerManager } from "./server_manager"
+import type { NodeManager } from "./node_manager"
 import type { AgentStatusInfo } from "./types"
 
 export class StateManager implements vscode.Disposable {
@@ -18,11 +18,11 @@ export class StateManager implements vscode.Disposable {
     private window_focused = true
     private readonly disposables: vscode.Disposable[] = []
 
-    public constructor(private readonly server_manager: ServerManager) {
+    public constructor(private readonly node_manager: NodeManager) {
         this.window_focused = vscode.window.state.focused
 
         this.disposables.push(
-            this.server_manager.on_did_change_active_server(() => {
+            this.node_manager.on_did_change_active_node(() => {
                 this.h2_client.close_session()
                 this.reset_timer()
                 void this.poll(true)
@@ -64,8 +64,8 @@ export class StateManager implements vscode.Disposable {
     }
 
     public async poll(explicit = false): Promise<void> {
-        const server = this.server_manager.get_active_server()
-        if (!server || !server.hub_url || !server.token) {
+        const node = this.node_manager.get_active_node()
+        if (!node || !node.hub_url || !node.token) {
             this.update_status({
                 status: "unconfigured",
                 hub_url: ""
@@ -85,10 +85,10 @@ export class StateManager implements vscode.Disposable {
         if (explicit || this.current_status.status === "unconfigured") {
             this.update_status({
                 status: "checking",
-                server_id: server.id,
-                server_name: server.name,
-                hub_url: server.hub_url,
-                token: server.token
+                profile_id: node.id,
+                profile_name: node.name,
+                hub_url: node.hub_url,
+                token: node.token
             })
         }
 
@@ -97,7 +97,7 @@ export class StateManager implements vscode.Disposable {
         }, 5000)
 
         try {
-            const status = await this.h2_client.get_status(server.hub_url, server.token, signal)
+            const status = await this.h2_client.get_status(node.hub_url, node.token, signal)
             clearTimeout(timeout_id)
 
             if (signal.aborted) {
@@ -107,10 +107,10 @@ export class StateManager implements vscode.Disposable {
             if (status.agent_connected) {
                 this.update_status({
                     status: "connected",
-                    server_id: server.id,
-                    server_name: server.name,
-                    hub_url: server.hub_url,
-                    token: server.token,
+                    profile_id: node.id,
+                    profile_name: node.name,
+                    hub_url: node.hub_url,
+                    token: node.token,
                     node_id: status.node_id || "agent",
                     active_tasks: status.active_tasks ?? 0,
                     last_checked: new Date()
@@ -118,10 +118,10 @@ export class StateManager implements vscode.Disposable {
             } else {
                 this.update_status({
                     status: "disconnected",
-                    server_id: server.id,
-                    server_name: server.name,
-                    hub_url: server.hub_url,
-                    token: server.token,
+                    profile_id: node.id,
+                    profile_name: node.name,
+                    hub_url: node.hub_url,
+                    token: node.token,
                     node_id: status.node_id,
                     active_tasks: 0,
                     last_checked: new Date()
@@ -137,10 +137,10 @@ export class StateManager implements vscode.Disposable {
             const message = err instanceof Error ? err.message : String(err)
             this.update_status({
                 status: "error",
-                server_id: server.id,
-                server_name: server.name,
-                hub_url: server.hub_url,
-                token: server.token,
+                profile_id: node.id,
+                profile_name: node.name,
+                hub_url: node.hub_url,
+                token: node.token,
                 error_message: message,
                 last_checked: new Date()
             })

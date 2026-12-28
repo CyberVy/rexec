@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 import type { NodeMetrics } from "@caller/sdk"
 import { format_bytes, format_duration, format_ratio, usage_percent } from "./format"
 import type { MetricsManager } from "./metrics_manager"
-import type { ServerManager } from "./server_manager"
+import type { NodeManager } from "./node_manager"
 
 function usage_color(percent: number | undefined): vscode.ThemeColor | undefined {
     if (percent === undefined) {
@@ -81,7 +81,7 @@ export class MetricsTreeProvider implements vscode.TreeDataProvider<vscode.TreeI
 
     public constructor(
         private readonly metrics_manager: MetricsManager,
-        private readonly server_manager: ServerManager
+        private readonly node_manager: NodeManager
     ) {
         this.subscription = this.metrics_manager.on_did_change(() => this.change_emitter.fire())
     }
@@ -91,9 +91,9 @@ export class MetricsTreeProvider implements vscode.TreeDataProvider<vscode.TreeI
     }
 
     public getChildren(): vscode.TreeItem[] {
-        if (!this.server_manager.get_active_server()) {
-            const item = make_item("No remote server selected", "Add a server", "info")
-            item.command = { command: "rexec.addServer", title: "Add Remote Server" }
+        if (!this.node_manager.get_active_node()) {
+            const item = make_item("No remote node selected", "Add a node", "info")
+            item.command = { command: "rexec.addNode", title: "Add Remote Node" }
             return [item]
         }
 

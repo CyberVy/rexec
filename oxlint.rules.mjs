@@ -268,7 +268,7 @@ const layeringRestrictionsRule = {
                 }
             } else if (is_in_directory(relativeFile, "server")) {
                 if (
-                    is_in_directory(resolved, "adapters/node") ||
+                    is_in_directory(resolved, "adapters/nodejs") ||
                     is_in_directory(resolved, "agent") ||
                     is_in_directory(resolved, "caller") ||
                     is_in_directory(resolved, "frontend")
@@ -293,15 +293,24 @@ const layeringRestrictionsRule = {
                 }
                 if (
                     is_in_directory(relativeFile, "caller/sdk") &&
-                    (is_in_directory(resolved, "adapters/node") || is_in_directory(resolved, "caller/cli"))
+                    (is_in_directory(resolved, "adapters/nodejs") || is_in_directory(resolved, "caller/cli"))
                 ) {
                     report_forbidden()
                 }
             } else if (is_in_directory(relativeFile, "frontend")) {
                 if (
-                    is_in_directory(resolved, "adapters/node") ||
+                    is_in_directory(resolved, "adapters/nodejs") ||
                     is_in_directory(resolved, "server") ||
                     is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "caller/cli")
+                ) {
+                    report_forbidden()
+                }
+            } else if (is_in_directory(relativeFile, "extensions")) {
+                if (
+                    is_in_directory(resolved, "server") ||
+                    is_in_directory(resolved, "agent") ||
+                    is_in_directory(resolved, "frontend") ||
                     is_in_directory(resolved, "caller/cli")
                 ) {
                     report_forbidden()

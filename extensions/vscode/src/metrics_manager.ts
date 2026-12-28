@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import type { NodeMetrics } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
-import type { ServerManager } from "./server_manager"
+import type { NodeManager } from "./node_manager"
 import { ViewPoller } from "./view_poller"
 
 const POLL_INTERVAL_MS = 5000
@@ -18,11 +18,11 @@ export class MetricsManager implements vscode.Disposable {
     private readonly subscription: vscode.Disposable
 
     public constructor(
-        private readonly server_manager: ServerManager,
+        private readonly node_manager: NodeManager,
         private readonly callers: CallerPool
     ) {
         this.poller = new ViewPoller(POLL_INTERVAL_MS, () => void this.refresh())
-        this.subscription = this.server_manager.on_did_change_active_server(() => {
+        this.subscription = this.node_manager.on_did_change_active_node(() => {
             this.reset()
             if (this.poller.is_running()) {
                 void this.refresh()
@@ -52,8 +52,8 @@ export class MetricsManager implements vscode.Disposable {
 
     public async refresh(): Promise<void> {
         this.request?.abort()
-        const server = this.server_manager.get_active_server()
-        if (!server || !server.hub_url || !server.token) {
+        const node = this.node_manager.get_active_node()
+        if (!node || !node.hub_url || !node.token) {
             this.request = null
             if (this.metrics || this.error_message !== null) {
                 this.reset()
@@ -70,7 +70,7 @@ export class MetricsManager implements vscode.Disposable {
         }, REQUEST_TIMEOUT_MS)
 
         try {
-            const metrics = await this.callers.get(server).get_metrics(controller.signal)
+            const metrics = await this.callers.get(node).get_metrics(controller.signal)
             if (this.request !== controller) {
                 return
             }

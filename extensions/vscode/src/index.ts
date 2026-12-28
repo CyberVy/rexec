@@ -3,16 +3,16 @@ import { CallerPool } from "./caller_pool"
 import { register_task_commands } from "./commands"
 import { ForwardManager } from "./forward_manager"
 import {
-    prompt_add_server,
+    prompt_add_node,
     prompt_forward_port,
-    prompt_manage_servers,
+    prompt_manage_nodes,
     prompt_stop_forward,
-    prompt_switch_server,
+    prompt_switch_node,
     show_rexec_menu
 } from "./menu"
 import { MetricsManager } from "./metrics_manager"
 import { MetricsTreeProvider } from "./metrics_view"
-import { ServerManager } from "./server_manager"
+import { NodeManager } from "./node_manager"
 import { StateManager } from "./state_manager"
 import { StatusBarController } from "./status_bar"
 import { TaskLogViewer } from "./task_logs"
@@ -21,19 +21,19 @@ import { TaskTreeProvider } from "./task_view"
 import { open_rexec_terminal } from "./terminal"
 
 export function activate(context: vscode.ExtensionContext): void {
-    const server_manager = new ServerManager(context)
-    const state_manager = new StateManager(server_manager)
+    const node_manager = new NodeManager(context)
+    const state_manager = new StateManager(node_manager)
     const callers = new CallerPool()
     const forward_manager = new ForwardManager(callers)
-    const task_manager = new TaskManager(server_manager, callers)
-    const metrics_manager = new MetricsManager(server_manager, callers)
-    const log_viewer = new TaskLogViewer(server_manager, callers)
+    const task_manager = new TaskManager(node_manager, callers)
+    const metrics_manager = new MetricsManager(node_manager, callers)
+    const log_viewer = new TaskLogViewer(node_manager, callers)
     const status_bar = new StatusBarController(state_manager, forward_manager, metrics_manager)
 
-    const task_provider = new TaskTreeProvider(task_manager, server_manager)
+    const task_provider = new TaskTreeProvider(task_manager, node_manager)
     const task_view = vscode.window.createTreeView("rexec.tasks", { treeDataProvider: task_provider })
     task_manager.set_visible(task_view.visible)
-    const metrics_provider = new MetricsTreeProvider(metrics_manager, server_manager)
+    const metrics_provider = new MetricsTreeProvider(metrics_manager, node_manager)
     const resources_view = vscode.window.createTreeView("rexec.resources", { treeDataProvider: metrics_provider })
     metrics_manager.set_visible(resources_view.visible)
 
@@ -52,7 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
     })
 
     context.subscriptions.push(
-        server_manager,
+        node_manager,
         state_manager,
         forward_manager,
         callers,
@@ -71,14 +71,14 @@ export function activate(context: vscode.ExtensionContext): void {
         ...register_task_commands(task_manager, log_viewer, metrics_manager),
         vscode.commands.registerCommand("rexec.refresh", () => state_manager.refresh()),
         vscode.commands.registerCommand("rexec.showMenu", () =>
-            show_rexec_menu(server_manager, state_manager, forward_manager)
+            show_rexec_menu(node_manager, state_manager, forward_manager)
         ),
-        vscode.commands.registerCommand("rexec.switchServer", () => prompt_switch_server(server_manager)),
-        vscode.commands.registerCommand("rexec.addServer", () => prompt_add_server(server_manager)),
-        vscode.commands.registerCommand("rexec.manageServers", () => prompt_manage_servers(server_manager)),
-        vscode.commands.registerCommand("rexec.openTerminal", () => open_rexec_terminal(server_manager)),
+        vscode.commands.registerCommand("rexec.switchNode", () => prompt_switch_node(node_manager)),
+        vscode.commands.registerCommand("rexec.addNode", () => prompt_add_node(node_manager)),
+        vscode.commands.registerCommand("rexec.manageNodes", () => prompt_manage_nodes(node_manager)),
+        vscode.commands.registerCommand("rexec.openTerminal", () => open_rexec_terminal(node_manager)),
         vscode.commands.registerCommand("rexec.forwardPort", () =>
-            prompt_forward_port(server_manager, state_manager, forward_manager)
+            prompt_forward_port(node_manager, state_manager, forward_manager)
         ),
         vscode.commands.registerCommand("rexec.stopForward", () => prompt_stop_forward(forward_manager))
     )

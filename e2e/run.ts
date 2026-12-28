@@ -19,6 +19,12 @@ const SUITES: SuiteSpec[] = [
         requires_hub: true,
         summary: "Hub health, stdout/stderr, exit codes, auth, CORS"
     },
+    {
+        name: "node",
+        file: "node.ts",
+        requires_hub: true,
+        summary: "CLI node config, resolution precedence, .rexec binding"
+    },
     { name: "env_cwd", file: "env_cwd.ts", requires_hub: true, summary: "Remote cwd isolation and shell pipelines" },
     { name: "abort", file: "abort.ts", requires_hub: true, summary: "SIGINT abort and remote child termination" },
     {

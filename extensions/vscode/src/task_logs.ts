@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import type { TaskInfo } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
-import type { ServerManager } from "./server_manager"
+import type { NodeManager } from "./node_manager"
 
 interface LogSession {
     channel: vscode.OutputChannel
@@ -13,20 +13,20 @@ export class TaskLogViewer implements vscode.Disposable {
     private readonly subscription: vscode.Disposable
 
     public constructor(
-        private readonly server_manager: ServerManager,
+        private readonly node_manager: NodeManager,
         private readonly callers: CallerPool
     ) {
-        this.subscription = this.server_manager.on_did_change_active_server(() => this.stop_streams())
+        this.subscription = this.node_manager.on_did_change_active_node(() => this.stop_streams())
     }
 
     public async show(task: TaskInfo): Promise<void> {
-        const server = this.server_manager.get_active_server()
-        if (!server) {
-            void vscode.window.showWarningMessage("No remote server selected.")
+        const node = this.node_manager.get_active_node()
+        if (!node) {
+            void vscode.window.showWarningMessage("No remote node selected.")
             return
         }
 
-        const key = `${server.id}:${task.task_id}`
+        const key = `${node.id}:${task.task_id}`
         let session = this.sessions.get(key)
         if (!session) {
             const channel = vscode.window.createOutputChannel(`Rexec Task ${task.task_id.slice(0, 8)}`)
@@ -49,7 +49,7 @@ export class TaskLogViewer implements vscode.Disposable {
 
         try {
             const done = await this.callers
-                .get(server)
+                .get(node)
                 .stream_task_logs(
                     task.task_id,
                     { follow: task.status === "running", signal: controller.signal },

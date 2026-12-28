@@ -1,4 +1,5 @@
-export type CliSubcommand = "exec" | "task" | "tty" | "session" | "forward" | "pull" | "push" | "status"
+export type CliSubcommand = "node" | "exec" | "task" | "tty" | "session" | "forward" | "pull" | "push" | "status"
+export type NodeAction = "add" | "ls" | "use" | "rm" | "rename"
 export type TaskAction = "list" | "status" | "logs" | "wait" | "kill"
 export type SessionAction = "list" | "attach" | "kill" | "persist"
 
@@ -6,8 +7,9 @@ export interface ParsedCli {
     subcommand?: CliSubcommand
     unknown_command?: string
     parse_error?: string
-    hub_url: string
-    token: string
+    hub_url?: string
+    token?: string
+    node_name?: string
     cwd?: string
     timeout_ms?: number
     detach: boolean
@@ -17,7 +19,10 @@ export interface ParsedCli {
     force: boolean
     recursive: boolean
     persistent: boolean
+    use_node: boolean
+    check_status: boolean
     help: boolean
+    node_action?: NodeAction
     task_action?: TaskAction
     session_action?: SessionAction
     args: string[]
@@ -26,10 +31,24 @@ export interface ParsedCli {
 const TASK_ACTIONS = new Set<TaskAction>(["list", "status", "logs", "wait", "kill"])
 const SESSION_ACTIONS = new Set<SessionAction>(["list", "attach", "kill", "persist"])
 
+function resolve_node_action(token: string): NodeAction | undefined {
+    if (token === "add" || token === "ls" || token === "use" || token === "rm" || token === "rename") {
+        return token
+    }
+    if (token === "list") return "ls"
+    if (token === "remove") return "rm"
+    return undefined
+}
+
 export function print_usage(): void {
     console.log(`rexec - Ultra-lightweight edge-routed remote execution engine
 
 Usage:
+  rexec node add <name> --hub <url> --token <secret> [--use]  Add or update a node
+  rexec node ls [--status]               List configured nodes (alias: list)
+  rexec node use <name>                  Set the default node
+  rexec node rm <name>                   Remove a configured node (alias: remove)
+  rexec node rename <old> <new>          Rename a configured node
   rexec exec [options] [--] <cmd...>     Execute a remote command (alias: run)
   rexec task list                        List detached background tasks
   rexec task status <task>               Show details for a task by id or unique prefix
@@ -47,6 +66,7 @@ Usage:
   rexec status [options]                 Check connection and agent status
 
 Options:
+  -n, --node <name>  Target a configured node (or via REXEC_NODE env var / .rexec file)
   --hub <url>        Hub URL (or via REXEC_HUB env var)
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace
@@ -58,12 +78,18 @@ Options:
   -r, --recursive    Transfer directories recursively via streaming tar (pull/push)
   -f, --force        Overwrite local target file when pulling (pull)
   --persistent       Keep a new PTY session after the local client detaches (tty)
+  --use              Switch default node immediately (node add)
+  -s, --status       Probe live online status for each node (node ls)
   -h, --help         Show this help message
 
 Leaving a PTY detaches the local client. The remote process keeps running.
 Press Ctrl-] to detach. Exit the remote command to end the session.
 
 Examples:
+  rexec node add gpu-a100 --hub https://hub.example.com --token <secret>
+  rexec node ls --status
+  rexec node use gpu-a100
+  rexec -n gpu-a100 exec "nvidia-smi"
   rexec exec "nvidia-smi"            # Default: run through the remote shell
   rexec run python main.py --epochs 10
   rexec exec -x -- bash -lc $'set -euo pipefail\necho hi'  # Direct argv (no remote shell)
@@ -93,6 +119,7 @@ Examples:
 function resolve_subcommand(token: string): CliSubcommand | undefined {
     if (token === "exec" || token === "run") return "exec"
     if (
+        token === "node" ||
         token === "task" ||
         token === "tty" ||
         token === "session" ||
@@ -119,14 +146,14 @@ function parse_non_negative_int(raw: string, flag: string): { value?: number; er
 
 export function parse_cli_args(raw_args: string[]): ParsedCli {
     const result: ParsedCli = {
-        hub_url: process.env.REXEC_HUB || "",
-        token: process.env.REXEC_TOKEN || "",
         detach: false,
         no_shell: false,
         follow: false,
         force: false,
         recursive: false,
         persistent: false,
+        use_node: false,
+        check_status: false,
         help: false,
         args: []
     }
@@ -187,6 +214,18 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
             continue
         }
 
+        if (arg === "-n" || arg === "--node") {
+            const { value, next_idx } = read_value(arg, i)
+            if (result.parse_error) return result
+            result.node_name = value!
+            i = next_idx
+            continue
+        }
+        if (arg.startsWith("--node=")) {
+            result.node_name = arg.slice("--node=".length)
+            continue
+        }
+
         if (!result.subcommand) {
             if (arg.startsWith("-")) {
                 result.parse_error = `Unknown option '${arg}'`
@@ -198,6 +237,32 @@ export function parse_cli_args(raw_args: string[]): ParsedCli {
                 return result
             }
             result.subcommand = sub
+            continue
+        }
+
+        if (result.subcommand === "node") {
+            if (arg === "--use") {
+                result.use_node = true
+                continue
+            }
+            if (arg === "-s" || arg === "--status") {
+                result.check_status = true
+                continue
+            }
+            if (arg.startsWith("-")) {
+                result.parse_error = `Unknown option '${arg}' for 'rexec node'`
+                return result
+            }
+            if (!result.node_action) {
+                const action = resolve_node_action(arg)
+                if (!action) {
+                    result.parse_error = `Unknown node action '${arg}'. Expected: add, ls, use, rm, rename`
+                    return result
+                }
+                result.node_action = action
+                continue
+            }
+            result.args.push(arg)
             continue
         }
 

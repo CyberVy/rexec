@@ -40,18 +40,18 @@
         "category": "Rexec"
       },
       {
-        "command": "rexec.switchServer",
-        "title": "Switch Remote Server...",
+        "command": "rexec.switchNode",
+        "title": "Switch Remote Node...",
         "category": "Rexec"
       },
       {
-        "command": "rexec.addServer",
-        "title": "Add Remote Server...",
+        "command": "rexec.addNode",
+        "title": "Add Remote Node...",
         "category": "Rexec"
       },
       {
-        "command": "rexec.manageServers",
-        "title": "Manage Remote Servers...",
+        "command": "rexec.manageNodes",
+        "title": "Manage Remote Nodes...",
         "category": "Rexec"
       },
       {
@@ -103,16 +103,6 @@
     "configuration": {
       "title": "Rexec",
       "properties": {
-        "rexec.hubUrl": {
-          "type": "string",
-          "default": "",
-          "description": "Rexec Hub URL (e.g. https://hub.example.com or http://localhost:8787). If omitted, falls back to workspace .env or REXEC_HUB environment variable."
-        },
-        "rexec.token": {
-          "type": "string",
-          "default": "",
-          "description": "Rexec Auth Token. If omitted, falls back to workspace .env or REXEC_TOKEN environment variable."
-        },
         "rexec.refreshInterval": {
           "type": "number",
           "default": 15,
@@ -123,7 +113,7 @@
         "rexec.autoDetectEnv": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically detect REXEC_HUB and REXEC_TOKEN from workspace .env file or environment variables if not configured in VS Code settings."
+          "description": "Automatically detect REXEC_HUB and REXEC_TOKEN from workspace .env file or environment variables."
         }
       }
     },

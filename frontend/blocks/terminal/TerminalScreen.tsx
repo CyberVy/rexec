@@ -193,7 +193,7 @@ export function TerminalScreen() {
                             <div className="flex flex-col items-center gap-2.5">
                                 <Text variant="caption" tone="secondary" mono>
                                     {session_state.agent_ids.length === 0
-                                        ? "No Node Agents Configured"
+                                        ? "No Nodes Configured"
                                         : "Waiting for Agent to Connect..."}
                                 </Text>
                                 <Button

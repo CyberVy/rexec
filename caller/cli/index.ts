@@ -2,9 +2,10 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { RexecCaller, type ExecTarget } from "../sdk"
-import { create_node_sink, create_node_source } from "@adapters/node"
+import { create_node_sink, create_node_source } from "@adapters/nodejs"
 import { parse_cli_args, print_usage, type ParsedCli } from "./args"
 import { run_port_forward } from "./forward"
+import { handle_node_command, resolve_node_target, type ResolvedNodeTarget } from "./node"
 import { kill_cli_task, list_cli_tasks, run_task_logs, run_task_wait, show_task_status } from "./task"
 import { list_tty_sessions, resolve_tty_session, run_tty } from "./tty"
 import { format_bytes, render_progress } from "./ui"
@@ -30,9 +31,13 @@ function format_error(err: unknown): string {
     return `${parts[0]} (cause: ${parts.slice(1).join(" -> ")})`
 }
 
-async function handle_status(caller: RexecCaller): Promise<void> {
+async function handle_status(caller: RexecCaller, target: ResolvedNodeTarget): Promise<void> {
     try {
         const data = await caller.get_status()
+        if (target.node_name) {
+            const source_note = target.source === "project" ? " (.rexec)" : ""
+            console.log(`Node: ${target.node_name}${source_note}`)
+        }
         console.log(`Hub Status: ${data.status}`)
         if (data.node_id) {
             console.log(`Node ID: ${data.node_id}`)
@@ -451,22 +456,32 @@ async function main(): Promise<void> {
         process.exit(0)
     }
 
-    if (!parsed.hub_url) {
-        console.error("Error: Missing Hub URL. Provide --hub <url> or set REXEC_HUB env var.")
+    if (parsed.subcommand === "node") {
+        try {
+            await handle_node_command(parsed)
+        } catch (err) {
+            console.error(`Error: ${format_error(err)}`)
+            process.exit(1)
+        }
+        return
+    }
+
+    let target: ResolvedNodeTarget
+    try {
+        target = resolve_node_target({
+            cli_hub_url: parsed.hub_url,
+            cli_token: parsed.token,
+            cli_node: parsed.node_name
+        })
+    } catch (err) {
+        console.error(`Error: ${format_error(err)}`)
         process.exit(1)
     }
 
-    if (!parsed.token) {
-        console.error(
-            "Error: Missing Auth Token. Provide --token <secret> (printed when rexec-agent starts) or set REXEC_TOKEN env var."
-        )
-        process.exit(1)
-    }
-
-    const caller = new RexecCaller({ hub_url: parsed.hub_url, token: parsed.token })
+    const caller = new RexecCaller({ hub_url: target.hub_url, token: target.token })
 
     if (parsed.subcommand === "status") {
-        await handle_status(caller)
+        await handle_status(caller, target)
         return
     }
 

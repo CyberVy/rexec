@@ -1,37 +1,47 @@
 import * as vscode from "vscode"
+import { validate_node_name } from "./node_config"
 import type { ForwardManager } from "./forward_manager"
-import { WORKSPACE_ENV_SERVER_ID, type ServerManager } from "./server_manager"
+import { WORKSPACE_ENV_NODE_ID, type NodeManager } from "./node_manager"
 import type { StateManager } from "./state_manager"
 
 interface MenuActionItem extends vscode.QuickPickItem {
     action: () => void | Promise<void>
 }
 
+function validate_name_input(val: string): string | null {
+    try {
+        validate_node_name(val)
+        return null
+    } catch (err) {
+        return err instanceof Error ? err.message : String(err)
+    }
+}
+
 export async function show_rexec_menu(
-    server_manager: ServerManager,
+    node_manager: NodeManager,
     state_manager: StateManager,
     forward_manager: ForwardManager
 ): Promise<void> {
     const status = state_manager.get_current_status()
     const tunnels = forward_manager.get_active_tunnels()
-    const active_server = server_manager.get_active_server()
+    const active_node = node_manager.get_active_node()
     const items: MenuActionItem[] = []
 
     // 1. Status overview item
-    let status_label = "$(vm) Rexec: No Server Configured"
-    let status_detail = "Click 'Add Remote Server' to connect"
-    if (active_server) {
+    let status_label = "$(vm) Rexec: No Node Configured"
+    let status_detail = "Click 'Add Remote Node' to connect"
+    if (active_node) {
         if (status.status === "connected") {
-            status_label = `$(vm-active) ${active_server.name}: ${status.node_id || "online"}`
+            status_label = `$(vm-active) ${active_node.name}: ${status.node_id || "online"}`
             status_detail = `Online · ${status.active_tasks ?? 0} active task(s)`
         } else if (status.status === "disconnected") {
-            status_label = `$(vm-outline) ${active_server.name}: Offline`
+            status_label = `$(vm-outline) ${active_node.name}: Offline`
             status_detail = "Hub reachable, but no agent daemon is currently connected"
         } else if (status.status === "error") {
-            status_label = `$(error) ${active_server.name}: Error`
+            status_label = `$(error) ${active_node.name}: Error`
             status_detail = status.error_message || "Failed to reach Hub"
         } else if (status.status === "checking") {
-            status_label = `$(sync~spin) ${active_server.name}: Checking Health...`
+            status_label = `$(sync~spin) ${active_node.name}: Checking Health...`
             status_detail = "Querying hub endpoint..."
         }
     }
@@ -44,29 +54,29 @@ export async function show_rexec_menu(
         }
     })
 
-    // 2. Server management
+    // 2. Node management
     items.push({
-        label: "$(server-process) Switch Remote Server...",
-        description: active_server ? `Current: ${active_server.name}` : "Select active server",
+        label: "$(server-process) Switch Remote Node...",
+        description: active_node ? `Current: ${active_node.name}` : "Select active node",
         action: () => {
-            void vscode.commands.executeCommand("rexec.switchServer")
+            void vscode.commands.executeCommand("rexec.switchNode")
         }
     })
 
     items.push({
-        label: "$(add) Add Remote Server...",
-        description: "Register a new remote server into your global pool",
+        label: "$(add) Add Remote Node...",
+        description: "Save a node to ~/.config/rexec/config.json",
         action: () => {
-            void vscode.commands.executeCommand("rexec.addServer")
+            void vscode.commands.executeCommand("rexec.addNode")
         }
     })
 
-    if (server_manager.get_servers().length > 0) {
+    if (node_manager.get_nodes().some((n) => n.id !== WORKSPACE_ENV_NODE_ID)) {
         items.push({
-            label: "$(gear) Manage Servers...",
-            description: "Edit or remove servers from your global pool",
+            label: "$(gear) Manage Nodes...",
+            description: "Edit or remove configured nodes",
             action: () => {
-                void vscode.commands.executeCommand("rexec.manageServers")
+                void vscode.commands.executeCommand("rexec.manageNodes")
             }
         })
     }
@@ -74,7 +84,7 @@ export async function show_rexec_menu(
     // 3. Operational actions
     items.push({
         label: "$(refresh) Refresh Status",
-        description: "Poll current server connectivity and tasks",
+        description: "Poll current node connectivity and tasks",
         action: () => {
             void state_manager.refresh()
         }
@@ -82,7 +92,7 @@ export async function show_rexec_menu(
 
     items.push({
         label: "$(terminal) Open Rexec Terminal",
-        description: "Terminal initialized with active server credentials",
+        description: "Terminal initialized for the active node",
         action: () => {
             void vscode.commands.executeCommand("rexec.openTerminal")
         }
@@ -119,12 +129,12 @@ export async function show_rexec_menu(
         })
     }
 
-    if (active_server) {
+    if (active_node) {
         items.push({
             label: "$(clippy) Copy Environment Export",
-            description: `export REXEC_HUB="${active_server.hub_url}" REXEC_TOKEN="..."`,
+            description: `export REXEC_HUB="${active_node.hub_url}" REXEC_TOKEN="..."`,
             action: async () => {
-                const cmd = `export REXEC_HUB="${active_server.hub_url}" REXEC_TOKEN="${active_server.token}"`
+                const cmd = `export REXEC_HUB="${active_node.hub_url}" REXEC_TOKEN="${active_node.token}"`
                 await vscode.env.clipboard.writeText(cmd)
                 void vscode.window.showInformationMessage("Copied REXEC env export command to clipboard")
             }
@@ -142,35 +152,35 @@ export async function show_rexec_menu(
     }
 }
 
-export async function prompt_switch_server(server_manager: ServerManager): Promise<void> {
-    const servers = server_manager.get_servers()
-    const active = server_manager.get_active_server()
+export async function prompt_switch_node(node_manager: NodeManager): Promise<void> {
+    const nodes = node_manager.get_nodes()
+    const active = node_manager.get_active_node()
 
-    interface ServerPickItem extends vscode.QuickPickItem {
-        server_id?: string
+    interface NodePickItem extends vscode.QuickPickItem {
+        node_id?: string
         is_add_new?: boolean
     }
 
-    const items: ServerPickItem[] = servers.map((s) => {
-        const is_current = active?.id === s.id
+    const items: NodePickItem[] = nodes.map((n) => {
+        const is_current = active?.id === n.id
         const icon = is_current ? "$(check)" : "$(server)"
         return {
-            label: `${icon} ${s.name}`,
-            description: s.hub_url,
+            label: `${icon} ${n.name}`,
+            description: n.hub_url,
             detail: is_current ? "Active for current workspace" : undefined,
-            server_id: s.id
+            node_id: n.id
         }
     })
 
     items.push({
-        label: "$(add) Add New Remote Server...",
-        description: "Configure and connect to another remote agent",
+        label: "$(add) Add New Remote Node...",
+        description: "Configure and connect to another remote node",
         is_add_new: true
     })
 
     const selected = await vscode.window.showQuickPick(items, {
-        title: "Switch Active Remote Server",
-        placeHolder: "Select a server for this workspace"
+        title: "Switch Active Remote Node",
+        placeHolder: "Select a node for this workspace"
     })
 
     if (!selected) {
@@ -178,31 +188,26 @@ export async function prompt_switch_server(server_manager: ServerManager): Promi
     }
 
     if (selected.is_add_new) {
-        await prompt_add_server(server_manager)
+        await prompt_add_node(node_manager)
         return
     }
 
-    if (selected.server_id) {
-        await server_manager.set_active_server(selected.server_id)
-        const updated = server_manager.get_active_server()
+    if (selected.node_id) {
+        await node_manager.set_active_node(selected.node_id)
+        const updated = node_manager.get_active_node()
         if (updated) {
-            void vscode.window.showInformationMessage(`Switched active server to: ${updated.name}`)
+            void vscode.window.showInformationMessage(`Switched active node to: ${updated.name}`)
         }
     }
 }
 
-export async function prompt_add_server(server_manager: ServerManager): Promise<void> {
+export async function prompt_add_node(node_manager: NodeManager): Promise<void> {
     const name = await vscode.window.showInputBox({
-        title: "Rexec: Add Remote Server (1/3)",
-        prompt: "Enter a friendly display name for this server",
-        placeHolder: "e.g. Colab GPU T4, AWS H100, Home Lab",
+        title: "Rexec: Add Remote Node (1/3)",
+        prompt: "Enter a node name (shared with rexec CLI)",
+        placeHolder: "e.g. gpu-a100, dev-box, home-nas",
         ignoreFocusOut: true,
-        validateInput: (val) => {
-            if (!val.trim()) {
-                return "Server name cannot be empty"
-            }
-            return null
-        }
+        validateInput: validate_name_input
     })
 
     if (!name) {
@@ -210,7 +215,7 @@ export async function prompt_add_server(server_manager: ServerManager): Promise<
     }
 
     const hub_url = await vscode.window.showInputBox({
-        title: "Rexec: Add Remote Server (2/3)",
+        title: "Rexec: Add Remote Node (2/3)",
         prompt: "Enter Rexec Hub URL",
         placeHolder: "https://hub.example.workers.dev or http://localhost:8787",
         ignoreFocusOut: true,
@@ -227,8 +232,8 @@ export async function prompt_add_server(server_manager: ServerManager): Promise<
     }
 
     const token = await vscode.window.showInputBox({
-        title: "Rexec: Add Remote Server (3/3)",
-        prompt: "Enter Auth Token for this server",
+        title: "Rexec: Add Remote Node (3/3)",
+        prompt: "Enter Auth Token for this node",
         password: true,
         ignoreFocusOut: true,
         validateInput: (val) => {
@@ -243,32 +248,37 @@ export async function prompt_add_server(server_manager: ServerManager): Promise<
         return
     }
 
-    const created = await server_manager.add_server(name.trim(), hub_url.trim(), token.trim())
-    void vscode.window.showInformationMessage(`Added and switched to server: ${created.name}`)
+    try {
+        const created = await node_manager.add_node(name.trim(), hub_url.trim(), token.trim())
+        void vscode.window.showInformationMessage(`Added and switched to node: ${created.name}`)
+    } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err)
+        void vscode.window.showErrorMessage(`Failed to add node: ${msg}`)
+    }
 }
 
-export async function prompt_manage_servers(server_manager: ServerManager): Promise<void> {
-    const servers = server_manager.get_servers().filter((s) => s.id !== WORKSPACE_ENV_SERVER_ID)
-    if (servers.length === 0) {
-        void vscode.window.showInformationMessage("No custom servers in global pool to manage.")
+export async function prompt_manage_nodes(node_manager: NodeManager): Promise<void> {
+    const nodes = node_manager.get_nodes().filter((n) => n.id !== WORKSPACE_ENV_NODE_ID)
+    if (nodes.length === 0) {
+        void vscode.window.showInformationMessage("No configured nodes to manage.")
         return
     }
 
     interface ManageItem extends vscode.QuickPickItem {
-        server_id: string
-        server_name: string
+        node_id: string
+        node_name: string
     }
 
-    const items: ManageItem[] = servers.map((s) => ({
-        label: `$(server) ${s.name}`,
-        description: s.hub_url,
-        server_id: s.id,
-        server_name: s.name
+    const items: ManageItem[] = nodes.map((n) => ({
+        label: `$(server) ${n.name}`,
+        description: n.hub_url,
+        node_id: n.id,
+        node_name: n.name
     }))
 
     const selected = await vscode.window.showQuickPick(items, {
-        title: "Manage Remote Servers",
-        placeHolder: "Select a server to edit or remove"
+        title: "Manage Remote Nodes",
+        placeHolder: "Select a node to edit or remove"
     })
 
     if (!selected) {
@@ -277,11 +287,11 @@ export async function prompt_manage_servers(server_manager: ServerManager): Prom
 
     const action = await vscode.window.showQuickPick(
         [
-            { label: "$(trash) Delete Server", action: "delete" },
+            { label: "$(trash) Delete Node", action: "delete" },
             { label: "$(edit) Edit Name & URL", action: "edit" }
         ],
         {
-            title: `Manage: ${selected.server_name}`,
+            title: `Manage: ${selected.node_name}`,
             placeHolder: "Choose an action"
         }
     )
@@ -292,27 +302,29 @@ export async function prompt_manage_servers(server_manager: ServerManager): Prom
 
     if (action.action === "delete") {
         const confirm = await vscode.window.showWarningMessage(
-            `Are you sure you want to delete server "${selected.server_name}"?`,
+            `Are you sure you want to delete node "${selected.node_name}"?`,
             "Delete",
             "Cancel"
         )
         if (confirm === "Delete") {
-            await server_manager.remove_server(selected.server_id)
-            void vscode.window.showInformationMessage(`Deleted server "${selected.server_name}".`)
+            await node_manager.remove_node(selected.node_id)
+            void vscode.window.showInformationMessage(`Deleted node "${selected.node_name}".`)
         }
     } else if (action.action === "edit") {
-        const existing = servers.find((s) => s.id === selected.server_id)
+        const existing = nodes.find((n) => n.id === selected.node_id)
         if (!existing) return
 
         const new_name = await vscode.window.showInputBox({
-            prompt: "Server Name",
-            value: existing.name
+            prompt: "Node Name",
+            value: existing.name,
+            validateInput: validate_name_input
         })
         if (!new_name) return
 
         const new_url = await vscode.window.showInputBox({
             prompt: "Hub URL",
-            value: existing.hub_url
+            value: existing.hub_url,
+            validateInput: (val) => (!val.trim() ? "Hub URL cannot be empty" : null)
         })
         if (!new_url) return
 
@@ -321,24 +333,29 @@ export async function prompt_manage_servers(server_manager: ServerManager): Prom
             password: true
         })
 
-        await server_manager.update_server(selected.server_id, {
-            name: new_name.trim(),
-            hub_url: new_url.trim(),
-            ...(new_token && new_token.trim() ? { token: new_token.trim() } : {})
-        })
-        void vscode.window.showInformationMessage(`Updated server "${new_name}".`)
+        try {
+            await node_manager.update_node(selected.node_id, {
+                name: new_name.trim(),
+                hub_url: new_url.trim(),
+                ...(new_token && new_token.trim() ? { token: new_token.trim() } : {})
+            })
+            void vscode.window.showInformationMessage(`Updated node "${new_name.trim()}".`)
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err)
+            void vscode.window.showErrorMessage(`Failed to update node: ${msg}`)
+        }
     }
 }
 
 export async function prompt_forward_port(
-    server_manager: ServerManager,
+    node_manager: NodeManager,
     state_manager: StateManager,
     forward_manager: ForwardManager
 ): Promise<void> {
-    const server = server_manager.get_active_server()
-    if (!server || !server.hub_url || !server.token) {
-        void vscode.window.showWarningMessage("No remote server selected. Please configure a server first.")
-        void vscode.commands.executeCommand("rexec.addServer")
+    const node = node_manager.get_active_node()
+    if (!node || !node.hub_url || !node.token) {
+        void vscode.window.showWarningMessage("No remote node selected. Please configure a node first.")
+        void vscode.commands.executeCommand("rexec.addNode")
         return
     }
 
@@ -355,7 +372,7 @@ export async function prompt_forward_port(
     }
 
     const remote_port_str = await vscode.window.showInputBox({
-        title: `Rexec Port Forward [${server.name}]`,
+        title: `Rexec Port Forward [${node.name}]`,
         prompt: "Enter remote agent port to connect to (e.g. 8080, 3000)",
         placeHolder: "8080",
         validateInput: (val) => {
@@ -373,7 +390,7 @@ export async function prompt_forward_port(
     const remote_port = parseInt(remote_port_str.trim(), 10)
 
     const local_port_str = await vscode.window.showInputBox({
-        title: `Rexec Port Forward [${server.name}]`,
+        title: `Rexec Port Forward [${node.name}]`,
         prompt: "Enter local port to listen on (127.0.0.1)",
         value: String(remote_port),
         validateInput: (val) => {
@@ -398,7 +415,7 @@ export async function prompt_forward_port(
                 cancellable: false
             },
             async () => {
-                await forward_manager.start_forward(server.hub_url, server.token, local_port, remote_port)
+                await forward_manager.start_forward(node.hub_url, node.token, local_port, remote_port)
             }
         )
 
