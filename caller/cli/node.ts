@@ -1,22 +1,13 @@
-import {
-    find_project_node,
-    get_config_path,
-    read_config,
-    remove_node,
-    rename_node,
-    set_default_node,
-    set_node
-} from "./config"
+import { get_config_path, read_config, remove_node, rename_node, set_default_node, set_node } from "./config"
 import { RexecCaller } from "../sdk"
 import type { ParsedCli } from "./args"
 
-export type TargetSource = "flags" | "node_flag" | "env" | "env_node" | "project" | "default"
+export type TargetSource = "flags" | "node_flag" | "env" | "env_node" | "default"
 
 export interface ResolveTargetOptions {
     cli_hub_url?: string
     cli_token?: string
     cli_node?: string
-    cwd?: string
     env?: NodeJS.ProcessEnv
     config_path?: string
 }
@@ -26,7 +17,6 @@ export interface ResolvedNodeTarget {
     token: string
     node_name?: string
     source: TargetSource
-    project_file?: string
 }
 
 export function resolve_node_target(options: ResolveTargetOptions = {}): ResolvedNodeTarget {
@@ -80,24 +70,6 @@ export function resolve_node_target(options: ResolveTargetOptions = {}): Resolve
             token: cli_token || entry.token,
             node_name: env_node,
             source: "env_node"
-        }
-    }
-
-    const project = find_project_node(options.cwd)
-    if (project) {
-        const config = read_config(config_path)
-        const entry = config.nodes[project.name]
-        if (!entry) {
-            throw new Error(
-                `Node '${project.name}' (from ${project.file_path}) not found in ${config_path}. Run 'rexec node add ${project.name} --hub <url> --token <secret>' to configure it.`
-            )
-        }
-        return {
-            hub_url: cli_hub || entry.hub_url,
-            token: cli_token || entry.token,
-            node_name: project.name,
-            source: "project",
-            project_file: project.file_path
         }
     }
 
@@ -181,10 +153,6 @@ function describe_local_override(): string | null {
     if (env_node) {
         return `REXEC_NODE='${env_node}' in this shell`
     }
-    const project = find_project_node()
-    if (project) {
-        return `${project.file_path} ('${project.name}') in this directory`
-    }
     return null
 }
 
@@ -232,7 +200,6 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
 
         const config = read_config()
         const entries = Object.entries(config.nodes)
-        const project = find_project_node()
 
         if (entries.length === 0) {
             console.log("No nodes configured.")
@@ -252,27 +219,16 @@ export async function handle_node_command(parsed: ParsedCli): Promise<void> {
         const hub_width = Math.max(...entries.map(([, node]) => node.hub_url.length), 3)
 
         for (const [name, node] of entries) {
-            const is_default = config.default === name
-            const is_project = project?.name === name
-            const marker = is_default ? "*" : " "
-            const tags: string[] = []
-            if (is_project) tags.push(".rexec")
-            const tag_text = tags.length > 0 ? ` [${tags.join(", ")}]` : ""
+            const marker = config.default === name ? "*" : " "
 
             if (probes) {
                 const probe = probes.get(name)!
                 console.log(
-                    `${marker} ${name.padEnd(name_width)}  ${node.hub_url.padEnd(hub_width)}  ${format_probe(probe)}${tag_text}`
+                    `${marker} ${name.padEnd(name_width)}  ${node.hub_url.padEnd(hub_width)}  ${format_probe(probe)}`
                 )
             } else {
-                console.log(`${marker} ${name.padEnd(name_width)}  ${node.hub_url}${tag_text}`)
+                console.log(`${marker} ${name.padEnd(name_width)}  ${node.hub_url}`)
             }
-        }
-
-        if (project && !config.nodes[project.name]) {
-            console.error(
-                `Warning: ${project.file_path} references unknown node '${project.name}' (not in ${get_config_path()}).`
-            )
         }
         return
     }

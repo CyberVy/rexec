@@ -66,7 +66,7 @@ Usage:
   rexec status [options]                 Check connection and agent status
 
 Options:
-  -n, --node <name>  Target a configured node (or via REXEC_NODE env var / .rexec file)
+  -n, --node <name>  Target a configured node (or via REXEC_NODE env var)
   --hub <url>        Hub URL (or via REXEC_HUB env var)
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace

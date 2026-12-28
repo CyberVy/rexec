@@ -17,7 +17,7 @@ Official VS Code extension for [Rexec](https://github.com/CyberVy/rexec), provid
 
 ### Shared Node Pool & Workspace Switching
 - Shares `~/.config/rexec/config.json` directly with the `rexec` CLI — nodes added or edited in either tool stay in sync automatically.
-- Respects project-level `.rexec` files (containing a node name, with no secrets stored in the repo), and allows per-workspace switching without writing tokens into `.vscode/settings.json`.
+- Allows per-workspace node switching without writing tokens into `.vscode/settings.json`.
 - Optional detection of workspace `.env` files (`REXEC_HUB`, `REXEC_TOKEN`) as dynamic workspace node profiles.
 
 ### Task Panel

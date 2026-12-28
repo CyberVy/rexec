@@ -23,7 +23,7 @@ const SUITES: SuiteSpec[] = [
         name: "node",
         file: "node.ts",
         requires_hub: true,
-        summary: "CLI node config, resolution precedence, .rexec binding"
+        summary: "CLI node config and target resolution precedence"
     },
     { name: "env_cwd", file: "env_cwd.ts", requires_hub: true, summary: "Remote cwd isolation and shell pipelines" },
     { name: "abort", file: "abort.ts", requires_hub: true, summary: "SIGINT abort and remote child termination" },

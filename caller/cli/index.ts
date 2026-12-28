@@ -35,8 +35,7 @@ async function handle_status(caller: RexecCaller, target: ResolvedNodeTarget): P
     try {
         const data = await caller.get_status()
         if (target.node_name) {
-            const source_note = target.source === "project" ? " (.rexec)" : ""
-            console.log(`Node: ${target.node_name}${source_note}`)
+            console.log(`Node: ${target.node_name}`)
         }
         console.log(`Hub Status: ${data.status}`)
         if (data.node_id) {

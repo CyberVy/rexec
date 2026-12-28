@@ -83,4 +83,3 @@ Local clients (`rexec` CLI and the VS Code extension) share a file-format contra
 
 - **Config file**: `$REXEC_CONFIG`, or `$XDG_CONFIG_HOME/rexec/config.json`, or `~/.config/rexec/config.json` (mode `0600`), storing `{ "default"?: "<name>", "nodes": { "<name>": { "hub_url": "...", "token": "..." } } }`.
 - **Node names**: match `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
-- **Project binding**: optional `.rexec` file in a project root containing only the target node name (first non-empty, non-`#` line), keeping tokens out of repositories.

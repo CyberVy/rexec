@@ -141,44 +141,32 @@ async function run_node_tests(): Promise<boolean> {
             )
         }
 
-        // 4. Project .rexec binding (parent lookup) and REXEC_NODE precedence
+        // 4. REXEC_NODE env precedence and override notice on 'node default'
         {
-            const proj_root = path.join(tmp_dir, "my-project")
-            const nested_dir = path.join(proj_root, "src", "deep")
-            fs.mkdirSync(nested_dir, { recursive: true })
-            fs.writeFileSync(path.join(proj_root, ".rexec"), "# project node\n\nprimary\n", "utf-8")
-
-            // Default is still offline-node, so .rexec must override default
-            const proj_status = await run_raw_cli(["status"], { cwd: nested_dir, config_path })
-            const ls_in_proj = await run_raw_cli(["node", "ls"], { cwd: nested_dir, config_path })
-            const default_in_proj = await run_raw_cli(["node", "default", "offline-node"], {
-                cwd: nested_dir,
-                config_path
-            })
-
-            // REXEC_NODE must override .rexec
+            // Default is offline-node, so REXEC_NODE=primary must override default
             const env_node_status = await run_raw_cli(["status"], {
-                cwd: nested_dir,
+                cwd: empty_cwd,
                 config_path,
-                env: { REXEC_NODE: "offline-node" }
+                env: { REXEC_NODE: "primary" }
+            })
+            const default_with_env = await run_raw_cli(["node", "default", "offline-node"], {
+                cwd: empty_cwd,
+                config_path,
+                env: { REXEC_NODE: "primary" }
             })
 
             const passed =
-                proj_status.exit_code === 0 &&
-                proj_status.stdout.includes("Node: primary (.rexec)") &&
-                proj_status.stdout.includes("Agent Connected: YES") &&
-                ls_in_proj.exit_code === 0 &&
-                ls_in_proj.stdout.includes("[.rexec]") &&
-                default_in_proj.exit_code === 0 &&
-                default_in_proj.stdout.includes("Note: overridden by") &&
-                env_node_status.exit_code === 1 &&
-                env_node_status.stdout.includes("Node: offline-node")
+                env_node_status.exit_code === 0 &&
+                env_node_status.stdout.includes("Node: primary") &&
+                env_node_status.stdout.includes("Agent Connected: YES") &&
+                default_with_env.exit_code === 0 &&
+                default_with_env.stdout.includes("Note: overridden by REXEC_NODE='primary'")
             record(
-                "test:node_project_file_and_env_precedence",
-                ".rexec parent lookup + REXEC_NODE precedence",
+                "test:node_env_precedence",
+                "REXEC_NODE precedence + node default override notice",
                 passed,
-                proj_status,
-                JSON.stringify({ proj_status, ls_in_proj, default_in_proj, env_node_status })
+                env_node_status,
+                JSON.stringify({ env_node_status, default_with_env })
             )
         }
 

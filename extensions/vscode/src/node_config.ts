@@ -2,7 +2,6 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const PROJECT_NODE_FILE = ".rexec"
 const NODE_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 export interface StoredNodeEntry {
@@ -98,30 +97,5 @@ export function write_node_config(config: StoredNodeConfig, config_path: string 
             // Ignore cleanup failure
         }
         throw err
-    }
-}
-
-export function find_project_node_name(start_dir: string): string | null {
-    let dir = path.resolve(start_dir)
-    while (true) {
-        const candidate = path.join(dir, PROJECT_NODE_FILE)
-        try {
-            if (fs.statSync(candidate).isFile()) {
-                const content = fs.readFileSync(candidate, "utf-8")
-                for (const raw_line of content.split(/\r?\n/)) {
-                    const line = raw_line.trim()
-                    if (!line || line.startsWith("#")) continue
-                    return line
-                }
-            }
-        } catch {
-            // Ignore missing or unreadable entries while walking up
-        }
-
-        const parent = path.dirname(dir)
-        if (parent === dir) {
-            return null
-        }
-        dir = parent
     }
 }

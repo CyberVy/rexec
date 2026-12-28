@@ -2,13 +2,7 @@ import path from "node:path"
 import * as vscode from "vscode"
 import { is_auto_detect_env_enabled } from "./config"
 import { detect_env_from_workspace } from "./env"
-import {
-    find_project_node_name,
-    get_config_path,
-    read_node_config,
-    validate_node_name,
-    write_node_config
-} from "./node_config"
+import { get_config_path, read_node_config, validate_node_name, write_node_config } from "./node_config"
 import type { RemoteNode } from "./types"
 
 const WORKSPACE_ACTIVE_NODE_KEY = "rexec.active_node_id"
@@ -24,7 +18,6 @@ export class NodeManager implements vscode.Disposable {
         const config_watcher = vscode.workspace.createFileSystemWatcher(
             new vscode.RelativePattern(vscode.Uri.file(path.dirname(config_path)), path.basename(config_path))
         )
-        const project_watcher = vscode.workspace.createFileSystemWatcher("**/.rexec")
         const notify_change = () => {
             this.on_active_change_emitter.fire(this.get_active_node())
         }
@@ -32,11 +25,8 @@ export class NodeManager implements vscode.Disposable {
         config_watcher.onDidChange(notify_change)
         config_watcher.onDidCreate(notify_change)
         config_watcher.onDidDelete(notify_change)
-        project_watcher.onDidChange(notify_change)
-        project_watcher.onDidCreate(notify_change)
-        project_watcher.onDidDelete(notify_change)
 
-        this.disposables.push(config_watcher, project_watcher)
+        this.disposables.push(config_watcher)
     }
 
     public get_nodes(): RemoteNode[] {
@@ -73,17 +63,6 @@ export class NodeManager implements vscode.Disposable {
         return nodes
     }
 
-    public get_project_node_name(): string | null {
-        const workspace_roots = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath)
-        for (const root_dir of workspace_roots) {
-            const name = find_project_node_name(root_dir)
-            if (name) {
-                return name
-            }
-        }
-        return null
-    }
-
     public get_active_node(): RemoteNode | null {
         const nodes = this.get_nodes()
         if (nodes.length === 0) {
@@ -93,14 +72,6 @@ export class NodeManager implements vscode.Disposable {
         const active_id = this.context.workspaceState.get<string>(WORKSPACE_ACTIVE_NODE_KEY)
         if (active_id) {
             const found = nodes.find((n) => n.id === active_id)
-            if (found) {
-                return found
-            }
-        }
-
-        const project_name = this.get_project_node_name()
-        if (project_name) {
-            const found = nodes.find((n) => n.id === project_name)
             if (found) {
                 return found
             }

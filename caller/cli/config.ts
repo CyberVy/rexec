@@ -2,7 +2,6 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-export const PROJECT_NODE_FILE = ".rexec"
 const NODE_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 export interface NodeConfig {
@@ -13,11 +12,6 @@ export interface NodeConfig {
 export interface RexecConfig {
     default?: string
     nodes: Record<string, NodeConfig>
-}
-
-export interface ProjectNodeBinding {
-    name: string
-    file_path: string
 }
 
 export function validate_node_name(raw_name: string): string {
@@ -197,29 +191,4 @@ export function rename_node(
     }
     write_config(config, config_path)
     return config
-}
-
-export function find_project_node(start_dir: string = process.cwd()): ProjectNodeBinding | null {
-    let dir = path.resolve(start_dir)
-    while (true) {
-        const candidate = path.join(dir, PROJECT_NODE_FILE)
-        try {
-            if (fs.statSync(candidate).isFile()) {
-                const content = fs.readFileSync(candidate, "utf-8")
-                for (const raw_line of content.split(/\r?\n/)) {
-                    const line = raw_line.trim()
-                    if (!line || line.startsWith("#")) continue
-                    return { name: line, file_path: candidate }
-                }
-            }
-        } catch {
-            // Ignore missing or unreadable entries while walking up
-        }
-
-        const parent = path.dirname(dir)
-        if (parent === dir) {
-            return null
-        }
-        dir = parent
-    }
 }

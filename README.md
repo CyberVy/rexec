@@ -131,7 +131,7 @@ rexec node rename dev-box staging
 rexec node rm staging
 ```
 
-Target a specific node for a single command without changing the default, or pin a project directory by adding a `.rexec` file containing only the node name (no tokens committed to Git):
+Target a specific node for a single command or a single shell session without changing the global default:
 
 ```bash
 # One-off target override
@@ -139,9 +139,6 @@ rexec -n gpu-a100 exec "nvidia-smi"
 
 # Per-shell override
 export REXEC_NODE=gpu-a100
-
-# Project-level binding (safe to commit; references ~/.config/rexec/config.json)
-echo "gpu-a100" > .rexec
 ```
 
 Node resolution precedence (highest to lowest):
@@ -150,8 +147,7 @@ Node resolution precedence (highest to lowest):
 2. `-n` / `--node <name>`
 3. `REXEC_HUB` and `REXEC_TOKEN` environment variables
 4. `REXEC_NODE` environment variable
-5. Nearest `.rexec` file walking up from the current directory
-6. Global default node (`default`) in `~/.config/rexec/config.json`
+5. Global default node (`default`) in `~/.config/rexec/config.json`
 
 ---
 
@@ -313,7 +309,7 @@ Usage:
   rexec status [options]                 Check connection and agent status
 
 Options:
-  -n, --node <name>  Target a configured node (or via REXEC_NODE env var / .rexec file)
+  -n, --node <name>  Target a configured node (or via REXEC_NODE env var)
   --hub <url>        Hub URL (or via REXEC_HUB env var)
   --token <secret>   Auth Token (or via REXEC_TOKEN env var)
   --cwd <dir>        Remote working directory relative to remote workspace
