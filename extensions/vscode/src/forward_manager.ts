@@ -2,9 +2,11 @@ import * as net from "node:net"
 import * as vscode from "vscode"
 import type { ForwardTunnelClient } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
-import type { PortForwardInfo } from "./types"
+import type { PortForwardInfo, RemoteNode } from "./types"
 
 interface ManagedTunnel {
+    node_id: string
+    node_name: string
     local_port: number
     remote_port: number
     server: net.Server
@@ -20,12 +22,12 @@ export class ForwardManager implements vscode.Disposable {
 
     public constructor(private readonly callers: CallerPool) {}
 
-    public async start_forward(hub_url: string, token: string, local_port: number, remote_port: number): Promise<void> {
+    public async start_forward(node: RemoteNode, local_port: number, remote_port: number): Promise<void> {
         if (this.tunnels.has(local_port)) {
             throw new Error(`Port ${local_port} is already being forwarded by Rexec`)
         }
 
-        const caller = this.callers.get({ hub_url, token })
+        const caller = this.callers.get(node)
         const tunnel = await caller.forward(remote_port)
 
         const sockets = new Map<number, net.Socket>()
@@ -91,6 +93,8 @@ export class ForwardManager implements vscode.Disposable {
         })
 
         this.tunnels.set(local_port, {
+            node_id: node.id,
+            node_name: node.name,
             local_port,
             remote_port,
             server,
@@ -132,6 +136,8 @@ export class ForwardManager implements vscode.Disposable {
 
     public get_active_tunnels(): PortForwardInfo[] {
         return Array.from(this.tunnels.values()).map((t) => ({
+            node_id: t.node_id,
+            node_name: t.node_name,
             local_port: t.local_port,
             remote_port: t.remote_port,
             active_connections: t.sockets.size,

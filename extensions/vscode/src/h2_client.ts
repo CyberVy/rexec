@@ -3,8 +3,7 @@ import type * as vscode from "vscode"
 import type { HubStatus } from "@caller/sdk"
 
 export class H2StatusClient implements vscode.Disposable {
-    private session: http2.ClientHttp2Session | null = null
-    private current_origin = ""
+    private readonly sessions = new Map<string, http2.ClientHttp2Session>()
 
     public async get_status(hub_url: string, token: string, signal?: AbortSignal): Promise<HubStatus> {
         const url = new URL(hub_url)
@@ -13,34 +12,37 @@ export class H2StatusClient implements vscode.Disposable {
         }
 
         const session = this.get_session(url.origin)
-        return this.query_h2_status(session, url, token, signal)
+        return this.query_h2_status(session, token, signal)
     }
 
     private get_session(origin: string): http2.ClientHttp2Session {
-        if (this.session && this.current_origin === origin && !this.session.closed && !this.session.destroyed) {
-            return this.session
+        const existing = this.sessions.get(origin)
+        if (existing && !existing.closed && !existing.destroyed) {
+            return existing
         }
 
-        this.close_session()
+        if (existing) {
+            this.close_origin_session(origin)
+        }
 
-        this.current_origin = origin
         const session = http2.connect(origin)
         session.on("error", () => {
-            // Errors will trigger reconnect on next get_status call
+            if (this.sessions.get(origin) === session) {
+                this.sessions.delete(origin)
+            }
         })
         session.on("close", () => {
-            if (this.session === session) {
-                this.session = null
+            if (this.sessions.get(origin) === session) {
+                this.sessions.delete(origin)
             }
         })
 
-        this.session = session
+        this.sessions.set(origin, session)
         return session
     }
 
     private async query_h2_status(
         session: http2.ClientHttp2Session,
-        _url: URL,
         token: string,
         signal?: AbortSignal
     ): Promise<HubStatus> {
@@ -123,18 +125,26 @@ export class H2StatusClient implements vscode.Disposable {
         return (await res.json()) as HubStatus
     }
 
-    public close_session(): void {
-        if (this.session) {
-            try {
-                this.session.close()
-            } catch {
-                // Ignore close error
-            }
-            this.session = null
+    private close_origin_session(origin: string): void {
+        const session = this.sessions.get(origin)
+        if (!session) {
+            return
+        }
+        this.sessions.delete(origin)
+        try {
+            session.close()
+        } catch {
+            // Ignore close error
+        }
+    }
+
+    public close_all(): void {
+        for (const origin of Array.from(this.sessions.keys())) {
+            this.close_origin_session(origin)
         }
     }
 
     public dispose(): void {
-        this.close_session()
+        this.close_all()
     }
 }

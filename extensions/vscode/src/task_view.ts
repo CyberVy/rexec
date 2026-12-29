@@ -1,12 +1,12 @@
 import * as vscode from "vscode"
 import type { TaskInfo } from "@caller/sdk"
-import { describe_command, format_bytes, format_duration } from "./format"
-import type { NodeManager } from "./node_manager"
-import type { TaskManager } from "./task_manager"
-import type { TaskNode } from "./types"
+import type { ClusterManager } from "./cluster_manager"
+import { count_running_tasks, describe_command, format_bytes, format_duration } from "./format"
+import type { TaskGroupItemData, TaskItemData } from "./types"
 
 interface MessageNode {
     kind: "message"
+    id: string
     label: string
     icon: string
     description?: string
@@ -14,7 +14,7 @@ interface MessageNode {
     command?: vscode.Command
 }
 
-type TaskTreeNode = TaskNode | MessageNode
+type TaskTreeNode = TaskGroupItemData | TaskItemData | MessageNode
 
 function status_text(task: TaskInfo): string {
     const elapsed = format_duration((task.ended_at ?? Date.now()) - task.started_at)
@@ -43,9 +43,10 @@ function status_icon(task: TaskInfo): vscode.ThemeIcon {
     return new vscode.ThemeIcon("debug-stop", new vscode.ThemeColor("charts.yellow"))
 }
 
-function build_tooltip(task: TaskInfo): vscode.MarkdownString {
+function build_task_tooltip(node_name: string, task: TaskInfo): vscode.MarkdownString {
     const md = new vscode.MarkdownString()
     md.appendCodeblock(task.cmd, "shell")
+    md.appendMarkdown(`- **Node**: \`${node_name}\`\n`)
     md.appendMarkdown(`- **Task ID**: \`${task.task_id}\`\n`)
     if (task.cwd) {
         md.appendMarkdown(`- **Cwd**: \`${task.cwd}\`\n`)
@@ -64,68 +65,151 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
     public readonly onDidChangeTreeData = this.change_emitter.event
     private readonly subscription: vscode.Disposable
 
-    public constructor(
-        private readonly task_manager: TaskManager,
-        private readonly node_manager: NodeManager
-    ) {
-        this.subscription = this.task_manager.on_did_change(() => this.change_emitter.fire())
+    public constructor(private readonly cluster: ClusterManager) {
+        this.subscription = this.cluster.on_did_change(() => this.change_emitter.fire())
     }
 
-    public getChildren(): TaskTreeNode[] {
-        if (!this.node_manager.get_active_node()) {
+    public getChildren(element?: TaskTreeNode): TaskTreeNode[] {
+        if (!element) {
+            const summary = this.cluster.get_summary()
+            if (summary.total_nodes === 0) {
+                return [
+                    {
+                        kind: "message",
+                        id: "tasks:empty:unconfigured",
+                        label: "No remote nodes configured",
+                        description: "Add a node",
+                        icon: "add",
+                        command: { command: "rexec.addNode", title: "Add Remote Node" }
+                    }
+                ]
+            }
+
+            const online = this.cluster.get_online_snapshots()
+            if (online.length === 0) {
+                if (summary.checking_nodes > 0) {
+                    return [
+                        {
+                            kind: "message",
+                            id: "tasks:empty:checking",
+                            label: "Checking nodes...",
+                            icon: "sync~spin"
+                        }
+                    ]
+                }
+                return [
+                    {
+                        kind: "message",
+                        id: "tasks:empty:offline",
+                        label: "No online nodes",
+                        description: "Start an agent to view tasks",
+                        icon: "vm-outline"
+                    }
+                ]
+            }
+
+            const groups = online.filter((snap) => snap.tasks.length > 0 || snap.tasks_error !== null)
+            if (groups.length > 0) {
+                return groups.map((snap): TaskGroupItemData => ({ kind: "task_group", node: snap.node }))
+            }
+
+            if (online.some((snap) => !snap.tasks_loaded)) {
+                return [
+                    {
+                        kind: "message",
+                        id: "tasks:empty:loading",
+                        label: "Loading tasks...",
+                        icon: "sync~spin"
+                    }
+                ]
+            }
+
             return [
                 {
                     kind: "message",
-                    label: "No remote node selected",
-                    description: "Add a node",
-                    icon: "info",
-                    command: { command: "rexec.addNode", title: "Add Remote Node" }
+                    id: "tasks:empty:none",
+                    label: "No tasks",
+                    description: "Detached tasks across online nodes appear here",
+                    icon: "checklist"
                 }
             ]
         }
 
-        const error = this.task_manager.get_error()
-        if (error) {
-            return [
-                { kind: "message", label: "Unable to load tasks", description: error, icon: "error", tooltip: error }
-            ]
-        }
-        if (!this.task_manager.is_loaded()) {
-            return [{ kind: "message", label: "Loading tasks...", icon: "sync~spin" }]
+        if (element.kind !== "task_group") {
+            return []
         }
 
-        const tasks = [...this.task_manager.get_tasks()].sort((a, b) => {
+        const snapshot = this.cluster.get_snapshot(element.node.id)
+        if (!snapshot) {
+            return []
+        }
+
+        if (snapshot.tasks_error) {
+            return [
+                {
+                    kind: "message",
+                    id: `tasks:${snapshot.node.id}:error`,
+                    label: "Unable to load tasks",
+                    description: snapshot.tasks_error,
+                    icon: "error",
+                    tooltip: snapshot.tasks_error
+                }
+            ]
+        }
+
+        const sorted = [...snapshot.tasks].sort((a, b) => {
             if (a.status !== b.status) {
                 return a.status === "running" ? -1 : 1
             }
             return b.started_at - a.started_at
         })
-        if (tasks.length === 0) {
-            return [
-                { kind: "message", label: "No tasks", description: "Detached tasks appear here", icon: "checklist" }
-            ]
-        }
-        return tasks.map((task): TaskNode => ({ kind: "task", task }))
+
+        return sorted.map((task): TaskItemData => ({ kind: "task", node: snapshot.node, task }))
     }
 
-    public getTreeItem(node: TaskTreeNode): vscode.TreeItem {
-        if (node.kind === "message") {
-            const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None)
-            item.description = node.description
-            item.tooltip = node.tooltip
-            item.iconPath = new vscode.ThemeIcon(node.icon)
-            item.command = node.command
+    public getTreeItem(element: TaskTreeNode): vscode.TreeItem {
+        if (element.kind === "message") {
+            const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.None)
+            item.id = element.id
+            item.description = element.description
+            item.tooltip = element.tooltip
+            item.iconPath = new vscode.ThemeIcon(element.icon)
+            item.command = element.command
             return item
         }
 
-        const task = node.task
+        if (element.kind === "task_group") {
+            const snapshot = this.cluster.get_snapshot(element.node.id)
+            const item = new vscode.TreeItem(element.node.name, vscode.TreeItemCollapsibleState.Expanded)
+            item.id = `tasks:${element.node.id}`
+            item.contextValue = "rexec.taskGroup"
+            if (snapshot) {
+                const running = count_running_tasks(snapshot)
+                const total = snapshot.tasks.length
+                if (snapshot.tasks_error) {
+                    item.description = "error"
+                    item.iconPath = new vscode.ThemeIcon("error", new vscode.ThemeColor("testing.iconFailed"))
+                } else {
+                    item.description = running > 0 ? `${running} running · ${total} total` : `${total} exited`
+                    item.iconPath =
+                        running > 0
+                            ? new vscode.ThemeIcon("sync~spin", new vscode.ThemeColor("testing.iconPassed"))
+                            : new vscode.ThemeIcon("vm-active", new vscode.ThemeColor("testing.iconPassed"))
+                }
+            } else {
+                item.iconPath = new vscode.ThemeIcon("vm-active")
+            }
+            return item
+        }
+
+        const task = element.task
         const item = new vscode.TreeItem(describe_command(task.cmd), vscode.TreeItemCollapsibleState.None)
-        item.id = task.task_id
+        item.id = `${element.node.id}:${task.task_id}`
         item.description = status_text(task)
         item.iconPath = status_icon(task)
-        item.tooltip = build_tooltip(task)
+        item.tooltip = build_task_tooltip(element.node.name, task)
         item.contextValue = task.status === "running" ? "rexec.task.running" : "rexec.task.exited"
-        item.command = { command: "rexec.showTaskLogs", title: "Show Task Logs", arguments: [node] }
+        item.command = { command: "rexec.showTaskLogs", title: "Show Task Logs", arguments: [element] }
         return item
     }
 

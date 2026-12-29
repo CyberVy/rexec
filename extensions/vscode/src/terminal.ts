@@ -1,21 +1,9 @@
 import * as vscode from "vscode"
-import type { NodeManager } from "./node_manager"
+import type { RemoteNode } from "./types"
 
-export function open_rexec_terminal(node_manager: NodeManager): void {
-    const node = node_manager.get_active_node()
-    if (!node || !node.hub_url) {
-        void vscode.window
-            .showWarningMessage("No remote node selected. Please add or select a node first.", "Add Node")
-            .then((choice) => {
-                if (choice === "Add Node") {
-                    void vscode.commands.executeCommand("rexec.addNode")
-                }
-            })
-        return
-    }
-
-    const term_name = `Rexec: ${node.name}`
-    const existing_terminal = vscode.window.terminals.find((t) => t.name === term_name || t.name === "Rexec")
+export function open_cli_terminal(node: RemoteNode): void {
+    const term_name = `Rexec CLI: ${node.name}`
+    const existing_terminal = vscode.window.terminals.find((t) => t.name === term_name)
     if (existing_terminal) {
         existing_terminal.show()
         return

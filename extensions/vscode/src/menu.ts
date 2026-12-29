@@ -1,11 +1,18 @@
 import * as vscode from "vscode"
-import { validate_node_name } from "./node_config"
+import type { ClusterManager } from "./cluster_manager"
+import { summarize_node_snapshot } from "./format"
 import type { ForwardManager } from "./forward_manager"
+import { validate_node_name } from "./node_config"
 import { WORKSPACE_ENV_NODE_ID, type NodeManager } from "./node_manager"
-import type { StateManager } from "./state_manager"
+import type { TaskLogViewer } from "./task_logs"
+import type { NodeSnapshot, RemoteNode, TaskItemData } from "./types"
 
 interface MenuActionItem extends vscode.QuickPickItem {
     action: () => void | Promise<void>
+}
+
+interface NodePickItem extends vscode.QuickPickItem {
+    node: RemoteNode
 }
 
 function validate_name_input(val: string): string | null {
@@ -17,94 +24,130 @@ function validate_name_input(val: string): string | null {
     }
 }
 
-export async function show_rexec_menu(
-    node_manager: NodeManager,
-    state_manager: StateManager,
-    forward_manager: ForwardManager
-): Promise<void> {
-    const status = state_manager.get_current_status()
-    const tunnels = forward_manager.get_active_tunnels()
-    const active_node = node_manager.get_active_node()
-    const items: MenuActionItem[] = []
-
-    // 1. Status overview item
-    let status_label = "$(vm) Rexec: No Node Configured"
-    let status_detail = "Click 'Add Remote Node' to connect"
-    if (active_node) {
-        if (status.status === "connected") {
-            status_label = `$(vm-active) ${active_node.name}: ${status.node_id || "online"}`
-            status_detail = `Online · ${status.active_tasks ?? 0} active task(s)`
-        } else if (status.status === "disconnected") {
-            status_label = `$(vm-outline) ${active_node.name}: Offline`
-            status_detail = "Hub reachable, but no agent daemon is currently connected"
-        } else if (status.status === "error") {
-            status_label = `$(error) ${active_node.name}: Error`
-            status_detail = status.error_message || "Failed to reach Hub"
-        } else if (status.status === "checking") {
-            status_label = `$(sync~spin) ${active_node.name}: Checking Health...`
-            status_detail = "Querying hub endpoint..."
-        }
+function node_pick_icon(snapshot: NodeSnapshot): string {
+    switch (snapshot.health.status) {
+        case "connected":
+            return "$(vm-active)"
+        case "checking":
+            return "$(sync~spin)"
+        case "disconnected":
+            return "$(vm-outline)"
+        case "error":
+            return "$(error)"
     }
+}
 
-    items.push({
-        label: status_label,
-        detail: status_detail,
-        action: () => {
-            void state_manager.refresh()
-        }
-    })
-
-    // 2. Node management
-    items.push({
-        label: "$(server-process) Switch Remote Node...",
-        description: active_node ? `Current: ${active_node.name}` : "Select active node",
-        action: () => {
-            void vscode.commands.executeCommand("rexec.switchNode")
-        }
-    })
-
-    items.push({
-        label: "$(add) Add Remote Node...",
-        description: "Save a node to ~/.config/rexec/config.json",
-        action: () => {
+export async function pick_node(
+    cluster: ClusterManager,
+    options?: {
+        title?: string
+        place_holder?: string
+        online_only?: boolean
+        auto_select_single?: boolean
+    }
+): Promise<RemoteNode | undefined> {
+    const all_snapshots = cluster.get_snapshots()
+    if (all_snapshots.length === 0) {
+        const choice = await vscode.window.showWarningMessage(
+            "No remote nodes configured. Add a node first.",
+            "Add Node"
+        )
+        if (choice === "Add Node") {
             void vscode.commands.executeCommand("rexec.addNode")
         }
+        return undefined
+    }
+
+    const candidates = options?.online_only
+        ? all_snapshots.filter((snap) => snap.health.status === "connected")
+        : all_snapshots
+
+    const pool = candidates.length > 0 ? candidates : all_snapshots
+
+    if (options?.auto_select_single && pool.length === 1) {
+        return pool[0].node
+    }
+
+    const items: NodePickItem[] = pool.map((snap) => ({
+        label: `${node_pick_icon(snap)} ${snap.node.name}`,
+        description: summarize_node_snapshot(snap),
+        detail: snap.node.hub_url,
+        node: snap.node
+    }))
+
+    const selected = await vscode.window.showQuickPick(items, {
+        title: options?.title || "Select Remote Node",
+        placeHolder: options?.place_holder || "Choose a target node",
+        matchOnDescription: true,
+        matchOnDetail: true
     })
 
-    if (node_manager.get_nodes().some((n) => n.id !== WORKSPACE_ENV_NODE_ID)) {
+    return selected?.node
+}
+
+export async function show_rexec_menu(
+    node_manager: NodeManager,
+    cluster: ClusterManager,
+    forward_manager: ForwardManager
+): Promise<void> {
+    const summary = cluster.get_summary()
+    const tunnels = forward_manager.get_active_tunnels()
+    const items: MenuActionItem[] = []
+
+    const overview_desc =
+        summary.total_nodes === 0
+            ? "No nodes configured"
+            : `${summary.online_nodes}/${summary.total_nodes} online · ${summary.total_running_tasks} running task(s)`
+
+    items.push({
+        label: "$(layout-sidebar-left) Open Rexec Panel",
+        description: overview_desc,
+        action: () => {
+            void vscode.commands.executeCommand("workbench.view.extension.rexec")
+        }
+    })
+
+    if (summary.total_nodes > 0) {
         items.push({
-            label: "$(gear) Manage Nodes...",
-            description: "Edit or remove configured nodes",
+            label: "$(terminal) Open Remote Shell (PTY)...",
+            description: "Interactive remote shell directly in VS Code",
             action: () => {
-                void vscode.commands.executeCommand("rexec.manageNodes")
+                void vscode.commands.executeCommand("rexec.openPty")
+            }
+        })
+
+        items.push({
+            label: "$(debug-disconnect) Attach Remote PTY Session...",
+            description: "Reattach to an existing remote PTY session",
+            action: () => {
+                void vscode.commands.executeCommand("rexec.attachPty")
+            }
+        })
+
+        items.push({
+            label: "$(terminal-bash) Open Local CLI Terminal (Env)...",
+            description: "Local shell with REXEC_NODE / env injected for CLI",
+            action: () => {
+                void vscode.commands.executeCommand("rexec.openCliTerminal")
+            }
+        })
+
+        items.push({
+            label: "$(play) Run Detached Task...",
+            description: "Start a background command on a remote node",
+            action: () => {
+                void vscode.commands.executeCommand("rexec.runTask")
+            }
+        })
+
+        items.push({
+            label: "$(plug) Forward Remote Port...",
+            description: "Create a TCP tunnel (127.0.0.1:<local> -> node:<remote>)",
+            action: () => {
+                void vscode.commands.executeCommand("rexec.forwardPort")
             }
         })
     }
-
-    // 3. Operational actions
-    items.push({
-        label: "$(refresh) Refresh Status",
-        description: "Poll current node connectivity and tasks",
-        action: () => {
-            void state_manager.refresh()
-        }
-    })
-
-    items.push({
-        label: "$(terminal) Open Rexec Terminal",
-        description: "Terminal initialized for the active node",
-        action: () => {
-            void vscode.commands.executeCommand("rexec.openTerminal")
-        }
-    })
-
-    items.push({
-        label: "$(plug) Forward Remote Port...",
-        description: "Create a TCP forward tunnel (127.0.0.1:<local> -> agent:<remote>)",
-        action: () => {
-            void vscode.commands.executeCommand("rexec.forwardPort")
-        }
-    })
 
     if (tunnels.length > 0) {
         items.push({
@@ -116,35 +159,38 @@ export async function show_rexec_menu(
         })
     }
 
-    // 4. Copy utility
-    if (status.status === "connected" && status.node_id) {
-        const node_id = status.node_id
+    items.push({
+        label: "$(add) Add Remote Node...",
+        description: "Save a node to ~/.config/rexec/config.json",
+        action: () => {
+            void vscode.commands.executeCommand("rexec.addNode")
+        }
+    })
+
+    if (node_manager.get_nodes().some((n) => n.id !== WORKSPACE_ENV_NODE_ID)) {
         items.push({
-            label: "$(copy) Copy Node ID",
-            description: node_id,
-            action: async () => {
-                await vscode.env.clipboard.writeText(node_id)
-                void vscode.window.showInformationMessage(`Copied Node ID '${node_id}' to clipboard`)
+            label: "$(gear) Manage Remote Nodes...",
+            description: "Edit or remove configured nodes",
+            action: () => {
+                void vscode.commands.executeCommand("rexec.manageNodes")
             }
         })
     }
 
-    if (active_node) {
+    if (summary.total_nodes > 0) {
         items.push({
-            label: "$(clippy) Copy Environment Export",
-            description: `export REXEC_HUB="${active_node.hub_url}" REXEC_TOKEN="..."`,
-            action: async () => {
-                const cmd = `export REXEC_HUB="${active_node.hub_url}" REXEC_TOKEN="${active_node.token}"`
-                await vscode.env.clipboard.writeText(cmd)
-                void vscode.window.showInformationMessage("Copied REXEC env export command to clipboard")
+            label: "$(refresh) Refresh All Nodes",
+            description: "Poll health, tasks, and resources for all nodes",
+            action: () => {
+                void cluster.refresh_all(true)
             }
         })
     }
 
     const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: "Select a Rexec Action",
-        matchOnDescription: true,
-        matchOnDetail: true
+        title: "Rexec",
+        placeHolder: "Select a Rexec action",
+        matchOnDescription: true
     })
 
     if (selected) {
@@ -152,52 +198,44 @@ export async function show_rexec_menu(
     }
 }
 
-export async function prompt_switch_node(node_manager: NodeManager): Promise<void> {
-    const nodes = node_manager.get_nodes()
-    const active = node_manager.get_active_node()
-
-    interface NodePickItem extends vscode.QuickPickItem {
-        node_id?: string
-        is_add_new?: boolean
-    }
-
-    const items: NodePickItem[] = nodes.map((n) => {
-        const is_current = active?.id === n.id
-        const icon = is_current ? "$(check)" : "$(server)"
-        return {
-            label: `${icon} ${n.name}`,
-            description: n.hub_url,
-            detail: is_current ? "Active for current workspace" : undefined,
-            node_id: n.id
-        }
+export async function prompt_run_task(
+    node: RemoteNode,
+    cluster: ClusterManager,
+    log_viewer: TaskLogViewer
+): Promise<void> {
+    const cmd = await vscode.window.showInputBox({
+        title: `Run Detached Task [${node.name}]`,
+        prompt: "Enter the shell command to run in the background on this node",
+        placeHolder: "e.g. python train.py --epochs 50",
+        ignoreFocusOut: true,
+        validateInput: (val) => (!val.trim() ? "Command cannot be empty" : null)
     })
 
-    items.push({
-        label: "$(add) Add New Remote Node...",
-        description: "Configure and connect to another remote node",
-        is_add_new: true
-    })
-
-    const selected = await vscode.window.showQuickPick(items, {
-        title: "Switch Active Remote Node",
-        placeHolder: "Select a node for this workspace"
-    })
-
-    if (!selected) {
+    if (!cmd) {
         return
     }
 
-    if (selected.is_add_new) {
-        await prompt_add_node(node_manager)
-        return
-    }
+    try {
+        const task = await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: `Rexec: Starting task on ${node.name}...`,
+                cancellable: false
+            },
+            () => cluster.run_detached_task(node, cmd.trim())
+        )
 
-    if (selected.node_id) {
-        await node_manager.set_active_node(selected.node_id)
-        const updated = node_manager.get_active_node()
-        if (updated) {
-            void vscode.window.showInformationMessage(`Switched active node to: ${updated.name}`)
+        const action = await vscode.window.showInformationMessage(
+            `[${node.name}] Task started: ${task.task_id.slice(0, 8)}`,
+            "Show Logs"
+        )
+        if (action === "Show Logs") {
+            const item: TaskItemData = { kind: "task", node, task }
+            await log_viewer.show(item.node, item.task)
         }
+    } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err)
+        void vscode.window.showErrorMessage(`Failed to start task on ${node.name}: ${msg}`)
     }
 }
 
@@ -250,10 +288,75 @@ export async function prompt_add_node(node_manager: NodeManager): Promise<void> 
 
     try {
         const created = await node_manager.add_node(name.trim(), hub_url.trim(), token.trim())
-        void vscode.window.showInformationMessage(`Added and switched to node: ${created.name}`)
+        void vscode.window.showInformationMessage(`Added remote node: ${created.name}`)
     } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err)
         void vscode.window.showErrorMessage(`Failed to add node: ${msg}`)
+    }
+}
+
+export async function prompt_edit_node(node_manager: NodeManager, node: RemoteNode): Promise<void> {
+    if (node.source !== "config") {
+        void vscode.window.showInformationMessage("Workspace (.env) node is managed by your .env file.")
+        return
+    }
+
+    const new_name = await vscode.window.showInputBox({
+        title: `Edit Node: ${node.name} (1/3)`,
+        prompt: "Node Name",
+        value: node.name,
+        ignoreFocusOut: true,
+        validateInput: validate_name_input
+    })
+    if (!new_name) {
+        return
+    }
+
+    const new_url = await vscode.window.showInputBox({
+        title: `Edit Node: ${node.name} (2/3)`,
+        prompt: "Hub URL",
+        value: node.hub_url,
+        ignoreFocusOut: true,
+        validateInput: (val) => (!val.trim() ? "Hub URL cannot be empty" : null)
+    })
+    if (!new_url) {
+        return
+    }
+
+    const new_token = await vscode.window.showInputBox({
+        title: `Edit Node: ${node.name} (3/3)`,
+        prompt: "Auth Token (leave empty to keep unchanged)",
+        password: true,
+        ignoreFocusOut: true
+    })
+
+    try {
+        await node_manager.update_node(node.id, {
+            name: new_name.trim(),
+            hub_url: new_url.trim(),
+            ...(new_token && new_token.trim() ? { token: new_token.trim() } : {})
+        })
+        void vscode.window.showInformationMessage(`Updated node "${new_name.trim()}".`)
+    } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err)
+        void vscode.window.showErrorMessage(`Failed to update node: ${msg}`)
+    }
+}
+
+export async function prompt_delete_node(node_manager: NodeManager, node: RemoteNode): Promise<void> {
+    if (node.source !== "config") {
+        void vscode.window.showInformationMessage("Workspace (.env) node cannot be deleted from config.json.")
+        return
+    }
+
+    const confirm = await vscode.window.showWarningMessage(
+        `Delete remote node "${node.name}" from ~/.config/rexec/config.json?`,
+        { modal: true },
+        "Delete"
+    )
+    if (confirm === "Delete") {
+        await node_manager.remove_node(node.id)
+        void vscode.window.showInformationMessage(`Deleted node "${node.name}".`)
     }
 }
 
@@ -265,15 +368,13 @@ export async function prompt_manage_nodes(node_manager: NodeManager): Promise<vo
     }
 
     interface ManageItem extends vscode.QuickPickItem {
-        node_id: string
-        node_name: string
+        node: RemoteNode
     }
 
-    const items: ManageItem[] = nodes.map((n) => ({
-        label: `$(server) ${n.name}`,
-        description: n.hub_url,
-        node_id: n.id,
-        node_name: n.name
+    const items: ManageItem[] = nodes.map((node) => ({
+        label: `$(server) ${node.name}`,
+        description: node.hub_url,
+        node
     }))
 
     const selected = await vscode.window.showQuickPick(items, {
@@ -287,11 +388,11 @@ export async function prompt_manage_nodes(node_manager: NodeManager): Promise<vo
 
     const action = await vscode.window.showQuickPick(
         [
-            { label: "$(trash) Delete Node", action: "delete" },
-            { label: "$(edit) Edit Name & URL", action: "edit" }
+            { label: "$(edit) Edit Name, URL & Token", action: "edit" },
+            { label: "$(trash) Delete Node", action: "delete" }
         ],
         {
-            title: `Manage: ${selected.node_name}`,
+            title: `Manage: ${selected.node.name}`,
             placeHolder: "Choose an action"
         }
     )
@@ -301,68 +402,21 @@ export async function prompt_manage_nodes(node_manager: NodeManager): Promise<vo
     }
 
     if (action.action === "delete") {
-        const confirm = await vscode.window.showWarningMessage(
-            `Are you sure you want to delete node "${selected.node_name}"?`,
-            "Delete",
-            "Cancel"
-        )
-        if (confirm === "Delete") {
-            await node_manager.remove_node(selected.node_id)
-            void vscode.window.showInformationMessage(`Deleted node "${selected.node_name}".`)
-        }
+        await prompt_delete_node(node_manager, selected.node)
     } else if (action.action === "edit") {
-        const existing = nodes.find((n) => n.id === selected.node_id)
-        if (!existing) return
-
-        const new_name = await vscode.window.showInputBox({
-            prompt: "Node Name",
-            value: existing.name,
-            validateInput: validate_name_input
-        })
-        if (!new_name) return
-
-        const new_url = await vscode.window.showInputBox({
-            prompt: "Hub URL",
-            value: existing.hub_url,
-            validateInput: (val) => (!val.trim() ? "Hub URL cannot be empty" : null)
-        })
-        if (!new_url) return
-
-        const new_token = await vscode.window.showInputBox({
-            prompt: "Auth Token (leave empty to keep unchanged)",
-            password: true
-        })
-
-        try {
-            await node_manager.update_node(selected.node_id, {
-                name: new_name.trim(),
-                hub_url: new_url.trim(),
-                ...(new_token && new_token.trim() ? { token: new_token.trim() } : {})
-            })
-            void vscode.window.showInformationMessage(`Updated node "${new_name.trim()}".`)
-        } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : String(err)
-            void vscode.window.showErrorMessage(`Failed to update node: ${msg}`)
-        }
+        await prompt_edit_node(node_manager, selected.node)
     }
 }
 
 export async function prompt_forward_port(
-    node_manager: NodeManager,
-    state_manager: StateManager,
+    node: RemoteNode,
+    cluster: ClusterManager,
     forward_manager: ForwardManager
 ): Promise<void> {
-    const node = node_manager.get_active_node()
-    if (!node || !node.hub_url || !node.token) {
-        void vscode.window.showWarningMessage("No remote node selected. Please configure a node first.")
-        void vscode.commands.executeCommand("rexec.addNode")
-        return
-    }
-
-    const status = state_manager.get_current_status()
-    if (status.status !== "connected") {
+    const snapshot = cluster.get_snapshot(node.id)
+    if (snapshot && snapshot.health.status !== "connected") {
         const proceed = await vscode.window.showWarningMessage(
-            "Agent appears to be offline. Forwarding may fail if the remote port is unreachable.",
+            `Node "${node.name}" appears to be offline. Forwarding may fail if the remote port is unreachable.`,
             "Forward Anyway",
             "Cancel"
         )
@@ -411,16 +465,16 @@ export async function prompt_forward_port(
         await vscode.window.withProgress(
             {
                 location: vscode.ProgressLocation.Notification,
-                title: `Rexec: Opening tunnel 127.0.0.1:${local_port} -> agent:${remote_port}...`,
+                title: `Rexec: Opening tunnel 127.0.0.1:${local_port} -> ${node.name}:${remote_port}...`,
                 cancellable: false
             },
             async () => {
-                await forward_manager.start_forward(node.hub_url, node.token, local_port, remote_port)
+                await forward_manager.start_forward(node, local_port, remote_port)
             }
         )
 
         const action = await vscode.window.showInformationMessage(
-            `Forwarding 127.0.0.1:${local_port} -> agent:${remote_port}`,
+            `Forwarding 127.0.0.1:${local_port} → ${node.name}:${remote_port}`,
             "Open in Browser",
             "Stop"
         )
@@ -449,7 +503,7 @@ export async function prompt_stop_forward(forward_manager: ForwardManager): Prom
     }
 
     const items: StopItem[] = tunnels.map((t) => ({
-        label: `$(plug) 127.0.0.1:${t.local_port} -> agent:${t.remote_port}`,
+        label: `$(plug) 127.0.0.1:${t.local_port} → ${t.node_name}:${t.remote_port}`,
         description: `${t.active_connections} active socket(s)`,
         port: t.local_port
     }))
@@ -463,6 +517,7 @@ export async function prompt_stop_forward(forward_manager: ForwardManager): Prom
     }
 
     const selected = await vscode.window.showQuickPick(items, {
+        title: "Stop Port Forwarding",
         placeHolder: "Select tunnel to stop"
     })
 

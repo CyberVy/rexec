@@ -1,8 +1,8 @@
 {
   "name": "rexec-vscode",
   "displayName": "Rexec",
-  "description": "Remote execution engine: agent status, task panel, resource monitor, terminal, and port forwarding for VS Code",
-  "version": "0.6.0",
+  "description": "Remote execution engine: multi-node overview, live resources, tasks, interactive remote PTY, and port forwarding for VS Code",
+  "version": "0.7.0",
   "publisher": "rexec",
   "engines": {
     "vscode": "^1.85.0"
@@ -17,6 +17,7 @@
     "remote-execution",
     "colab",
     "agent",
+    "pty",
     "port-forwarding"
   ],
   "categories": [
@@ -30,24 +31,27 @@
   "contributes": {
     "commands": [
       {
-        "command": "rexec.refresh",
-        "title": "Refresh Agent Status",
-        "category": "Rexec"
-      },
-      {
         "command": "rexec.showMenu",
         "title": "Show Actions Menu",
         "category": "Rexec"
       },
       {
-        "command": "rexec.switchNode",
-        "title": "Switch Remote Node...",
-        "category": "Rexec"
+        "command": "rexec.refresh",
+        "title": "Refresh All Nodes",
+        "category": "Rexec",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "rexec.refreshNode",
+        "title": "Refresh Node",
+        "category": "Rexec",
+        "icon": "$(refresh)"
       },
       {
         "command": "rexec.addNode",
         "title": "Add Remote Node...",
-        "category": "Rexec"
+        "category": "Rexec",
+        "icon": "$(add)"
       },
       {
         "command": "rexec.manageNodes",
@@ -55,19 +59,64 @@
         "category": "Rexec"
       },
       {
-        "command": "rexec.openTerminal",
-        "title": "Open Rexec Terminal",
-        "category": "Rexec"
+        "command": "rexec.editNode",
+        "title": "Edit Node...",
+        "category": "Rexec",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "rexec.deleteNode",
+        "title": "Delete Node",
+        "category": "Rexec",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "rexec.copyNodeEnv",
+        "title": "Copy Environment Export",
+        "category": "Rexec",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "rexec.openPty",
+        "title": "Open Remote Shell (PTY)...",
+        "category": "Rexec",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "rexec.attachPty",
+        "title": "Attach Remote PTY Session...",
+        "category": "Rexec",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "rexec.openCliTerminal",
+        "title": "Open Local CLI Terminal (Env)...",
+        "category": "Rexec",
+        "icon": "$(terminal-bash)"
+      },
+      {
+        "command": "rexec.runTask",
+        "title": "Run Detached Task...",
+        "category": "Rexec",
+        "icon": "$(play)"
       },
       {
         "command": "rexec.forwardPort",
         "title": "Forward Remote Port...",
-        "category": "Rexec"
+        "category": "Rexec",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "rexec.openForwardInBrowser",
+        "title": "Open in Browser",
+        "category": "Rexec",
+        "icon": "$(globe)"
       },
       {
         "command": "rexec.stopForward",
         "title": "Stop Port Forwarding...",
-        "category": "Rexec"
+        "category": "Rexec",
+        "icon": "$(debug-stop)"
       },
       {
         "command": "rexec.refreshTasks",
@@ -108,7 +157,7 @@
           "default": 15,
           "minimum": 5,
           "maximum": 120,
-          "description": "Polling interval in seconds for Agent health checks (automatically pauses when VS Code window is unfocused)."
+          "description": "Polling interval in seconds for node health checks (automatically pauses when VS Code window is unfocused)."
         },
         "rexec.autoDetectEnv": {
           "type": "boolean",
@@ -129,29 +178,127 @@
     "views": {
       "rexec": [
         {
-          "id": "rexec.tasks",
-          "name": "Tasks"
+          "id": "rexec.nodes",
+          "name": "Nodes",
+          "icon": "media/rexec.svg"
         },
         {
           "id": "rexec.resources",
-          "name": "Resources"
+          "name": "Resources",
+          "icon": "media/rexec.svg"
+        },
+        {
+          "id": "rexec.tasks",
+          "name": "Tasks",
+          "icon": "media/rexec.svg"
+        },
+        {
+          "id": "rexec.forwards",
+          "name": "Port Forwards",
+          "icon": "media/rexec.svg",
+          "when": "rexec.hasForwards"
         }
       ]
     },
     "menus": {
       "view/title": [
         {
-          "command": "rexec.refreshTasks",
-          "when": "view == rexec.tasks",
-          "group": "navigation"
+          "command": "rexec.addNode",
+          "when": "view == rexec.nodes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "rexec.refresh",
+          "when": "view == rexec.nodes",
+          "group": "navigation@2"
         },
         {
           "command": "rexec.refreshResources",
           "when": "view == rexec.resources",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "rexec.runTask",
+          "when": "view == rexec.tasks",
+          "group": "navigation@1"
+        },
+        {
+          "command": "rexec.refreshTasks",
+          "when": "view == rexec.tasks",
+          "group": "navigation@2"
+        },
+        {
+          "command": "rexec.forwardPort",
+          "when": "view == rexec.forwards",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
+        {
+          "command": "rexec.openPty",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\.online\\./",
+          "group": "inline@1"
+        },
+        {
+          "command": "rexec.runTask",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\.online\\./",
+          "group": "inline@2"
+        },
+        {
+          "command": "rexec.forwardPort",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\.online\\./",
+          "group": "inline@3"
+        },
+        {
+          "command": "rexec.openPty",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "1_shell@1"
+        },
+        {
+          "command": "rexec.attachPty",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "1_shell@2"
+        },
+        {
+          "command": "rexec.openCliTerminal",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "1_shell@3"
+        },
+        {
+          "command": "rexec.runTask",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "2_ops@1"
+        },
+        {
+          "command": "rexec.forwardPort",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "2_ops@2"
+        },
+        {
+          "command": "rexec.copyNodeEnv",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "3_utils@1"
+        },
+        {
+          "command": "rexec.refreshNode",
+          "when": "view == rexec.nodes && viewItem =~ /^rexec\\.node\\./",
+          "group": "3_utils@2"
+        },
+        {
+          "command": "rexec.editNode",
+          "when": "view == rexec.nodes && viewItem =~ /\\.config$/",
+          "group": "4_manage@1"
+        },
+        {
+          "command": "rexec.deleteNode",
+          "when": "view == rexec.nodes && viewItem =~ /\\.config$/",
+          "group": "4_manage@2"
+        },
+        {
+          "command": "rexec.runTask",
+          "when": "view == rexec.tasks && viewItem == rexec.taskGroup",
+          "group": "inline@1"
+        },
         {
           "command": "rexec.showTaskLogs",
           "when": "view == rexec.tasks && (viewItem == rexec.task.running || viewItem == rexec.task.exited)",
@@ -176,9 +323,45 @@
           "command": "rexec.copyTaskCommand",
           "when": "view == rexec.tasks && (viewItem == rexec.task.running || viewItem == rexec.task.exited)",
           "group": "3_copy@1"
+        },
+        {
+          "command": "rexec.openForwardInBrowser",
+          "when": "view == rexec.forwards && viewItem == rexec.forward",
+          "group": "inline@1"
+        },
+        {
+          "command": "rexec.stopForward",
+          "when": "view == rexec.forwards && viewItem == rexec.forward",
+          "group": "inline@2"
+        },
+        {
+          "command": "rexec.openForwardInBrowser",
+          "when": "view == rexec.forwards && viewItem == rexec.forward",
+          "group": "1_open@1"
+        },
+        {
+          "command": "rexec.stopForward",
+          "when": "view == rexec.forwards && viewItem == rexec.forward",
+          "group": "2_stop@1"
         }
       ],
       "commandPalette": [
+        {
+          "command": "rexec.refreshNode",
+          "when": "false"
+        },
+        {
+          "command": "rexec.editNode",
+          "when": "false"
+        },
+        {
+          "command": "rexec.deleteNode",
+          "when": "false"
+        },
+        {
+          "command": "rexec.copyNodeEnv",
+          "when": "false"
+        },
         {
           "command": "rexec.showTaskLogs",
           "when": "false"
@@ -189,6 +372,10 @@
         },
         {
           "command": "rexec.copyTaskCommand",
+          "when": "false"
+        },
+        {
+          "command": "rexec.openForwardInBrowser",
           "when": "false"
         }
       ]

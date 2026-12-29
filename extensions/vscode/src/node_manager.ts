@@ -5,21 +5,24 @@ import { detect_env_from_workspace } from "./env"
 import { get_config_path, read_node_config, validate_node_name, write_node_config } from "./node_config"
 import type { RemoteNode } from "./types"
 
-const WORKSPACE_ACTIVE_NODE_KEY = "rexec.active_node_id"
 export const WORKSPACE_ENV_NODE_ID = "__workspace_env__"
 
+function normalize_endpoint_key(hub_url: string, token: string): string {
+    return `${hub_url.trim().replace(/\/+$/, "")}|${token.trim()}`
+}
+
 export class NodeManager implements vscode.Disposable {
-    private readonly on_active_change_emitter = new vscode.EventEmitter<RemoteNode | null>()
-    public readonly on_did_change_active_node = this.on_active_change_emitter.event
+    private readonly on_nodes_change_emitter = new vscode.EventEmitter<RemoteNode[]>()
+    public readonly on_did_change_nodes = this.on_nodes_change_emitter.event
     private readonly disposables: vscode.Disposable[] = []
 
-    public constructor(private readonly context: vscode.ExtensionContext) {
+    public constructor() {
         const config_path = get_config_path()
         const config_watcher = vscode.workspace.createFileSystemWatcher(
             new vscode.RelativePattern(vscode.Uri.file(path.dirname(config_path)), path.basename(config_path))
         )
         const notify_change = () => {
-            this.on_active_change_emitter.fire(this.get_active_node())
+            this.notify_external_change()
         }
 
         config_watcher.onDidChange(notify_change)
@@ -29,8 +32,13 @@ export class NodeManager implements vscode.Disposable {
         this.disposables.push(config_watcher)
     }
 
+    public notify_external_change(): void {
+        this.on_nodes_change_emitter.fire(this.get_nodes())
+    }
+
     public get_nodes(): RemoteNode[] {
         const nodes: RemoteNode[] = []
+        const seen_endpoints = new Set<string>()
         try {
             const config = read_node_config()
             for (const [name, entry] of Object.entries(config.nodes)) {
@@ -41,6 +49,7 @@ export class NodeManager implements vscode.Disposable {
                     token: entry.token,
                     source: "config"
                 })
+                seen_endpoints.add(normalize_endpoint_key(entry.hub_url, entry.token))
             }
         } catch {
             // Fall through when shared config is temporarily malformed
@@ -50,51 +59,24 @@ export class NodeManager implements vscode.Disposable {
             const workspace_roots = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath)
             const env_detected = detect_env_from_workspace(workspace_roots)
             if (env_detected.hub_url && env_detected.token) {
-                nodes.push({
-                    id: WORKSPACE_ENV_NODE_ID,
-                    name: "Workspace (.env)",
-                    hub_url: env_detected.hub_url,
-                    token: env_detected.token,
-                    source: "workspace_env"
-                })
+                const env_key = normalize_endpoint_key(env_detected.hub_url, env_detected.token)
+                if (!seen_endpoints.has(env_key)) {
+                    nodes.push({
+                        id: WORKSPACE_ENV_NODE_ID,
+                        name: "Workspace (.env)",
+                        hub_url: env_detected.hub_url,
+                        token: env_detected.token,
+                        source: "workspace_env"
+                    })
+                }
             }
         }
 
         return nodes
     }
 
-    public get_active_node(): RemoteNode | null {
-        const nodes = this.get_nodes()
-        if (nodes.length === 0) {
-            return null
-        }
-
-        const active_id = this.context.workspaceState.get<string>(WORKSPACE_ACTIVE_NODE_KEY)
-        if (active_id) {
-            const found = nodes.find((n) => n.id === active_id)
-            if (found) {
-                return found
-            }
-        }
-
-        try {
-            const config = read_node_config()
-            if (config.default) {
-                const found = nodes.find((n) => n.id === config.default)
-                if (found) {
-                    return found
-                }
-            }
-        } catch {
-            // Ignore malformed config here
-        }
-
-        return nodes[0]
-    }
-
-    public async set_active_node(node_id: string): Promise<void> {
-        await this.context.workspaceState.update(WORKSPACE_ACTIVE_NODE_KEY, node_id)
-        this.on_active_change_emitter.fire(this.get_active_node())
+    public get_node(node_id: string): RemoteNode | undefined {
+        return this.get_nodes().find((node) => node.id === node_id)
     }
 
     public async add_node(name: string, hub_url: string, token: string): Promise<RemoteNode> {
@@ -102,13 +84,16 @@ export class NodeManager implements vscode.Disposable {
         const trimmed_hub = hub_url.trim()
         const trimmed_token = token.trim()
         const config = read_node_config()
+        if (config.nodes[valid_name]) {
+            throw new Error(`Node '${valid_name}' already exists.`)
+        }
         config.nodes[valid_name] = { hub_url: trimmed_hub, token: trimmed_token }
         if (!config.default) {
             config.default = valid_name
         }
         write_node_config(config)
 
-        await this.set_active_node(valid_name)
+        this.notify_external_change()
         return {
             id: valid_name,
             name: valid_name,
@@ -130,12 +115,7 @@ export class NodeManager implements vscode.Disposable {
         }
         write_node_config(config)
 
-        const active_id = this.context.workspaceState.get<string>(WORKSPACE_ACTIVE_NODE_KEY)
-        if (active_id === node_id) {
-            const next = this.get_nodes()[0]
-            await this.context.workspaceState.update(WORKSPACE_ACTIVE_NODE_KEY, next ? next.id : undefined)
-        }
-        this.on_active_change_emitter.fire(this.get_active_node())
+        this.notify_external_change()
         return true
     }
 
@@ -173,12 +153,7 @@ export class NodeManager implements vscode.Disposable {
         }
         write_node_config(config)
 
-        const active_id = this.context.workspaceState.get<string>(WORKSPACE_ACTIVE_NODE_KEY)
-        if (active_id === node_id && target_name !== node_id) {
-            await this.context.workspaceState.update(WORKSPACE_ACTIVE_NODE_KEY, target_name)
-        }
-
-        this.on_active_change_emitter.fire(this.get_active_node())
+        this.notify_external_change()
         return true
     }
 
@@ -186,6 +161,6 @@ export class NodeManager implements vscode.Disposable {
         for (const d of this.disposables) {
             d.dispose()
         }
-        this.on_active_change_emitter.dispose()
+        this.on_nodes_change_emitter.dispose()
     }
 }

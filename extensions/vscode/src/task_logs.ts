@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import type { TaskInfo } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
-import type { NodeManager } from "./node_manager"
+import type { RemoteNode } from "./types"
 
 interface LogSession {
     channel: vscode.OutputChannel
@@ -10,26 +10,14 @@ interface LogSession {
 
 export class TaskLogViewer implements vscode.Disposable {
     private readonly sessions = new Map<string, LogSession>()
-    private readonly subscription: vscode.Disposable
 
-    public constructor(
-        private readonly node_manager: NodeManager,
-        private readonly callers: CallerPool
-    ) {
-        this.subscription = this.node_manager.on_did_change_active_node(() => this.stop_streams())
-    }
+    public constructor(private readonly callers: CallerPool) {}
 
-    public async show(task: TaskInfo): Promise<void> {
-        const node = this.node_manager.get_active_node()
-        if (!node) {
-            void vscode.window.showWarningMessage("No remote node selected.")
-            return
-        }
-
+    public async show(node: RemoteNode, task: TaskInfo): Promise<void> {
         const key = `${node.id}:${task.task_id}`
         let session = this.sessions.get(key)
         if (!session) {
-            const channel = vscode.window.createOutputChannel(`Rexec Task ${task.task_id.slice(0, 8)}`)
+            const channel = vscode.window.createOutputChannel(`Rexec [${node.name}] ${task.task_id.slice(0, 8)}`)
             session = { channel, controller: null }
             this.sessions.set(key, session)
         }
@@ -42,6 +30,7 @@ export class TaskLogViewer implements vscode.Disposable {
         const controller = new AbortController()
         session.controller = controller
         channel.clear()
+        channel.appendLine(`# node: ${node.name}`)
         channel.appendLine(`$ ${task.cmd}`)
         if (task.cwd) {
             channel.appendLine(`# cwd: ${task.cwd}`)
@@ -80,19 +69,12 @@ export class TaskLogViewer implements vscode.Disposable {
         }
     }
 
-    private stop_streams(): void {
+    public dispose(): void {
         for (const session of this.sessions.values()) {
             session.controller?.abort()
             session.controller = null
-        }
-    }
-
-    public dispose(): void {
-        this.stop_streams()
-        for (const session of this.sessions.values()) {
             session.channel.dispose()
         }
         this.sessions.clear()
-        this.subscription.dispose()
     }
 }

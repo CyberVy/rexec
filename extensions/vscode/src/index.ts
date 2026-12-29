@@ -1,45 +1,51 @@
 import * as vscode from "vscode"
 import { CallerPool } from "./caller_pool"
-import { register_task_commands } from "./commands"
+import { ClusterManager } from "./cluster_manager"
+import { register_commands } from "./commands"
 import { ForwardManager } from "./forward_manager"
-import {
-    prompt_add_node,
-    prompt_forward_port,
-    prompt_manage_nodes,
-    prompt_stop_forward,
-    prompt_switch_node,
-    show_rexec_menu
-} from "./menu"
-import { MetricsManager } from "./metrics_manager"
+import { ForwardsTreeProvider } from "./forwards_view"
 import { MetricsTreeProvider } from "./metrics_view"
 import { NodeManager } from "./node_manager"
-import { StateManager } from "./state_manager"
+import { NodesTreeProvider } from "./nodes_view"
 import { StatusBarController } from "./status_bar"
 import { TaskLogViewer } from "./task_logs"
-import { TaskManager } from "./task_manager"
 import { TaskTreeProvider } from "./task_view"
-import { open_rexec_terminal } from "./terminal"
 
 export function activate(context: vscode.ExtensionContext): void {
-    const node_manager = new NodeManager(context)
-    const state_manager = new StateManager(node_manager)
+    const node_manager = new NodeManager()
     const callers = new CallerPool()
+    const cluster = new ClusterManager(node_manager, callers)
     const forward_manager = new ForwardManager(callers)
-    const task_manager = new TaskManager(node_manager, callers)
-    const metrics_manager = new MetricsManager(node_manager, callers)
-    const log_viewer = new TaskLogViewer(node_manager, callers)
-    const status_bar = new StatusBarController(state_manager, forward_manager, metrics_manager)
+    const log_viewer = new TaskLogViewer(callers)
+    const status_bar = new StatusBarController(cluster, forward_manager)
 
-    const task_provider = new TaskTreeProvider(task_manager, node_manager)
-    const task_view = vscode.window.createTreeView("rexec.tasks", { treeDataProvider: task_provider })
-    task_manager.set_visible(task_view.visible)
-    const metrics_provider = new MetricsTreeProvider(metrics_manager, node_manager)
+    const nodes_provider = new NodesTreeProvider(cluster)
+    const nodes_view = vscode.window.createTreeView("rexec.nodes", { treeDataProvider: nodes_provider })
+    cluster.set_view_visible("rexec.nodes", nodes_view.visible)
+
+    const metrics_provider = new MetricsTreeProvider(cluster)
     const resources_view = vscode.window.createTreeView("rexec.resources", { treeDataProvider: metrics_provider })
-    metrics_manager.set_visible(resources_view.visible)
+    cluster.set_view_visible("rexec.resources", resources_view.visible)
+
+    const task_provider = new TaskTreeProvider(cluster)
+    const task_view = vscode.window.createTreeView("rexec.tasks", { treeDataProvider: task_provider })
+    cluster.set_view_visible("rexec.tasks", task_view.visible)
+
+    const forwards_provider = new ForwardsTreeProvider(forward_manager)
+    const forwards_view = vscode.window.createTreeView("rexec.forwards", { treeDataProvider: forwards_provider })
+
+    const sync_forwards_context = () => {
+        void vscode.commands.executeCommand(
+            "setContext",
+            "rexec.hasForwards",
+            forward_manager.get_active_tunnels().length > 0
+        )
+    }
+    sync_forwards_context()
 
     const env_watcher = vscode.workspace.createFileSystemWatcher("**/.env")
     const on_env_change = () => {
-        void state_manager.refresh()
+        node_manager.notify_external_change()
     }
     env_watcher.onDidChange(on_env_change)
     env_watcher.onDidCreate(on_env_change)
@@ -47,43 +53,41 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const on_config_change = vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("rexec")) {
-            void state_manager.refresh()
+            cluster.on_configuration_changed()
         }
     })
 
     context.subscriptions.push(
         node_manager,
-        state_manager,
-        forward_manager,
         callers,
-        task_manager,
-        metrics_manager,
+        cluster,
+        forward_manager,
         log_viewer,
         status_bar,
-        task_provider,
-        task_view,
+        nodes_provider,
+        nodes_view,
         metrics_provider,
         resources_view,
-        task_view.onDidChangeVisibility((e) => task_manager.set_visible(e.visible)),
-        resources_view.onDidChangeVisibility((e) => metrics_manager.set_visible(e.visible)),
+        task_provider,
+        task_view,
+        forwards_provider,
+        forwards_view,
+        nodes_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.nodes", e.visible)),
+        resources_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.resources", e.visible)),
+        task_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.tasks", e.visible)),
+        forward_manager.on_did_change_tunnels(() => sync_forwards_context()),
         env_watcher,
         on_config_change,
-        ...register_task_commands(task_manager, log_viewer, metrics_manager),
-        vscode.commands.registerCommand("rexec.refresh", () => state_manager.refresh()),
-        vscode.commands.registerCommand("rexec.showMenu", () =>
-            show_rexec_menu(node_manager, state_manager, forward_manager)
-        ),
-        vscode.commands.registerCommand("rexec.switchNode", () => prompt_switch_node(node_manager)),
-        vscode.commands.registerCommand("rexec.addNode", () => prompt_add_node(node_manager)),
-        vscode.commands.registerCommand("rexec.manageNodes", () => prompt_manage_nodes(node_manager)),
-        vscode.commands.registerCommand("rexec.openTerminal", () => open_rexec_terminal(node_manager)),
-        vscode.commands.registerCommand("rexec.forwardPort", () =>
-            prompt_forward_port(node_manager, state_manager, forward_manager)
-        ),
-        vscode.commands.registerCommand("rexec.stopForward", () => prompt_stop_forward(forward_manager))
+        ...register_commands({
+            node_manager,
+            cluster,
+            callers,
+            forward_manager,
+            log_viewer
+        })
     )
 
-    state_manager.start()
+    cluster.start()
 }
 
 export function deactivate(): void {

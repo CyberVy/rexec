@@ -1,61 +1,35 @@
 # Rexec for Visual Studio Code
 
-Official VS Code extension for [Rexec](https://github.com/CyberVy/rexec), providing remote node status monitoring, persistent HTTP/2 connection pooling, port forwarding, and integrated terminal sessions directly in your editor status bar.
+Official VS Code extension for [Rexec](https://github.com/CyberVy/rexec), providing multi-node status monitoring, live CPU/memory/GPU/disk metrics, grouped detached task management, interactive remote PTY terminals, and multiplexed port forwarding directly inside VS Code.
 
 ## Features
 
-### Real-Time Node & Agent Status
-- Displays active node connectivity directly on the bottom-left status bar:
-  - `$(vm-active) rexec: <node_name>`: Node online and idle
-  - `$(sync~spin) rexec: <node_name> (N tasks)`: Node online and actively executing tasks
-  - `$(vm-outline) rexec: <node_name> (offline)`: Hub reachable, but agent daemon is disconnected
-  - `$(error) rexec: <node_name> (error)`: Hub connection error
-  - `$(vm) rexec: add node`: No remote node configured
-- Hover tooltip displays detailed metrics: Node Name, Hub URL, Node ID, active tasks, active port tunnels, and last check timestamp.
-- Backed by persistent HTTP/2 stream multiplexing with zero connection churn.
-- Automatically pauses polling when the VS Code window loses focus to eliminate unnecessary network traffic.
+### Multi-Node Overview (`Nodes`)
+- Shares `~/.config/rexec/config.json` with the `rexec` CLI and optionally detects workspace `.env` (`REXEC_HUB`, `REXEC_TOKEN`).
+- Displays every configured node simultaneously with online/offline status, running task count, and resource summary (`CPU · MEM · GPU`) — no modal node switching required.
+- Inline actions on online nodes: open an interactive remote PTY shell, run a detached background task, or forward a remote port directly.
+- Backed by pooled HTTP/2 connections per origin and pauses polling automatically when VS Code is unfocused.
 
-### Shared Node Pool & Workspace Switching
-- Shares `~/.config/rexec/config.json` directly with the `rexec` CLI — nodes added or edited in either tool stay in sync automatically.
-- Allows per-workspace node switching without writing tokens into `.vscode/settings.json`.
-- Optional detection of workspace `.env` files (`REXEC_HUB`, `REXEC_TOKEN`) as dynamic workspace node profiles.
+### Multi-Node Resource Monitor (`Resources`)
+- Displays live CPU usage/load, memory, each NVIDIA GPU (utilization, VRAM, temperature), and mounted disks grouped by online node for side-by-side comparison.
+- Threshold coloring highlights high utilization (yellow >= 75%, red >= 90%).
 
-### Task Panel
-- A dedicated **Rexec** activity bar container with a **Tasks** view listing detached tasks on the active node: command, status icon, elapsed time and exit code.
-- Click a task (or the inline output icon) to stream its logs into a dedicated Output channel; running tasks are followed live.
-- Kill a running task or copy its command from the inline buttons and context menu.
-- A notification appears when a tracked task exits, with a **Show Logs** shortcut.
-- The view only polls while it is visible and the window is focused.
+### Grouped Task Panel (`Tasks`)
+- Lists detached tasks across all online nodes, grouped by node.
+- Start a new detached task directly on any node, stream live logs into per-node Output channels (`Rexec [<node>] <id>`), kill running tasks, or copy commands.
+- Background task watchers stay active across all online nodes and notify you with `[<node>] Task finished/failed` and a **Show Logs** button.
 
-### Resource Monitor
-- A **Resources** view shows CPU usage and load, memory, every reported disk, and each NVIDIA GPU (utilization, VRAM, temperature), plus platform and uptime.
-- Values turn yellow above 75% and red above 90%.
-- The status bar tooltip includes a one-line summary (CPU / MEM / GPU) while the Resources view is being refreshed.
+### Interactive Remote PTY & Local CLI Terminals
+- **Open Remote Shell (PTY)**: launches an interactive remote shell inside a VS Code terminal tab via `Pseudoterminal`, with automatic byte-offset reconnect on transient drops. Closing the tab detaches the session so it remains reattachable within its orphan TTL.
+- **Attach Remote PTY Session**: browse existing attached/detached PTY sessions on any node, reattach with one click, or terminate stale sessions.
+- **Open Local CLI Terminal (Env)**: launches a local shell pre-configured with `REXEC_NODE` (or `REXEC_HUB` / `REXEC_TOKEN`) for running `rexec` CLI commands.
 
-### Multiplexed Port Forwarding
-- Forward remote node ports to `127.0.0.1:<local_port>` with a single click.
-- Fully multiplexed over the edge Rexec Hub WebSocket tunnel.
-- Active tunnel status indicator badge in the status bar (`[$(zap)N]`).
-- Quick actions to open forwarded ports in your default browser or terminate active tunnels.
-
-### Integrated Rexec Terminal
-- Launch a terminal pre-configured with `REXEC_NODE` for the active node (or `REXEC_HUB`/`REXEC_TOKEN` for workspace `.env` profiles).
-- Execute remote commands seamlessly with the `rexec` CLI.
+### Cluster Status Bar & Port Forwarding (`Port Forwards`)
+- Status bar shows cluster-wide online node count, active detached tasks, and active port forward badge (`[$(zap)N]`).
+- Hovering the status bar shows a live summary table of all nodes with quick action links; clicking opens the Rexec actions menu.
+- Active port forwards are tagged with their target node and appear automatically in the **Port Forwards** view with one-click browser open and stop controls.
 
 ## Extension Settings
 
-* `rexec.refreshInterval`: Health check polling interval in seconds (default: `15`, automatically pauses when window is unfocused).
-* `rexec.autoDetectEnv`: Automatically detect `REXEC_HUB` and `REXEC_TOKEN` from workspace `.env` files (default: `true`).
-
-## Commands
-
-* `rexec.showMenu`: Show Rexec action menu (Status Bar click).
-* `rexec.switchNode`: Switch active remote node for the current workspace.
-* `rexec.addNode`: Register a new remote node into `~/.config/rexec/config.json`.
-* `rexec.manageNodes`: Edit or delete configured nodes.
-* `rexec.refresh`: Manually refresh agent health status.
-* `rexec.openTerminal`: Open a terminal targeting the active node.
-* `rexec.forwardPort`: Forward a remote port to localhost.
-* `rexec.stopForward`: Stop active port forward tunnels.
-* `rexec.refreshTasks`: Refresh the Tasks view.
-* `rexec.refreshResources`: Refresh the Resources view.
+- `rexec.refreshInterval`: Health check polling interval in seconds (default: `15`, automatically pauses when unfocused).
+- `rexec.autoDetectEnv`: Automatically detect `REXEC_HUB` and `REXEC_TOKEN` from workspace `.env` files (default: `true`).
