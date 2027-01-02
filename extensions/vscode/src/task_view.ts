@@ -17,10 +17,10 @@ interface MessageNode {
 type TaskTreeNode = TaskGroupItemData | TaskItemData | MessageNode
 
 function status_text(task: TaskInfo): string {
-    const elapsed = format_duration((task.ended_at ?? Date.now()) - task.started_at)
     if (task.status === "running") {
-        return `running · ${elapsed}`
+        return "running"
     }
+    const elapsed = format_duration((task.ended_at ?? task.started_at) - task.started_at)
     if (task.exit_code !== null) {
         return `exit ${task.exit_code} · ${elapsed}`
     }
@@ -55,24 +55,63 @@ function build_task_tooltip(node_name: string, task: TaskInfo): vscode.MarkdownS
     md.appendMarkdown(`- **Started**: ${new Date(task.started_at).toLocaleString()}\n`)
     if (task.ended_at) {
         md.appendMarkdown(`- **Ended**: ${new Date(task.ended_at).toLocaleString()}\n`)
+        md.appendMarkdown(
+            `- **Log size**: ${format_bytes(task.log_bytes)}${task.log_truncated ? " (truncated)" : ""}\n`
+        )
     }
-    md.appendMarkdown(`- **Log size**: ${format_bytes(task.log_bytes)}${task.log_truncated ? " (truncated)" : ""}\n`)
     return md
 }
 
 export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, vscode.Disposable {
-    private readonly change_emitter = new vscode.EventEmitter<void>()
+    private readonly change_emitter = new vscode.EventEmitter<TaskTreeNode | undefined>()
     public readonly onDidChangeTreeData = this.change_emitter.event
     private readonly subscription: vscode.Disposable
+    private readonly group_nodes = new Map<string, TaskGroupItemData>()
+    private last_root_key = ""
 
     public constructor(private readonly cluster: ClusterManager) {
-        this.subscription = this.cluster.on_did_change(() => this.change_emitter.fire())
+        this.subscription = this.cluster.on_did_change((event) => {
+            if (!event.scopes.has("nodes") && !event.scopes.has("health") && !event.scopes.has("tasks")) {
+                return
+            }
+            const next_root_key = this.compute_root_key()
+            if (event.scopes.has("nodes") || next_root_key !== this.last_root_key) {
+                this.change_emitter.fire(undefined)
+                return
+            }
+            if (event.scopes.has("tasks")) {
+                for (const node_id of event.node_ids) {
+                    const group = this.group_nodes.get(node_id)
+                    if (group) {
+                        this.change_emitter.fire(group)
+                    }
+                }
+            }
+        })
+    }
+
+    private compute_root_key(): string {
+        const summary = this.cluster.get_summary()
+        if (summary.total_nodes === 0) {
+            return "empty:unconfigured"
+        }
+        const online = this.cluster.get_online_snapshots()
+        if (online.length === 0) {
+            return summary.checking_nodes > 0 ? "empty:checking" : "empty:offline"
+        }
+        const groups = online.filter((snap) => snap.tasks.length > 0 || snap.tasks_error !== null)
+        if (groups.length > 0) {
+            return groups.map((snap) => snap.node.id).join("\0")
+        }
+        return online.some((snap) => !snap.tasks_loaded) ? "empty:loading" : "empty:none"
     }
 
     public getChildren(element?: TaskTreeNode): TaskTreeNode[] {
         if (!element) {
+            this.last_root_key = this.compute_root_key()
             const summary = this.cluster.get_summary()
             if (summary.total_nodes === 0) {
+                this.group_nodes.clear()
                 return [
                     {
                         kind: "message",
@@ -87,6 +126,7 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
 
             const online = this.cluster.get_online_snapshots()
             if (online.length === 0) {
+                this.group_nodes.clear()
                 if (summary.checking_nodes > 0) {
                     return [
                         {
@@ -110,9 +150,25 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
 
             const groups = online.filter((snap) => snap.tasks.length > 0 || snap.tasks_error !== null)
             if (groups.length > 0) {
-                return groups.map((snap): TaskGroupItemData => ({ kind: "task_group", node: snap.node }))
+                const group_ids = new Set(groups.map((snap) => snap.node.id))
+                for (const existing_id of Array.from(this.group_nodes.keys())) {
+                    if (!group_ids.has(existing_id)) {
+                        this.group_nodes.delete(existing_id)
+                    }
+                }
+                return groups.map((snap): TaskGroupItemData => {
+                    let group = this.group_nodes.get(snap.node.id)
+                    if (!group) {
+                        group = { kind: "task_group", node: snap.node }
+                        this.group_nodes.set(snap.node.id, group)
+                    } else {
+                        group.node = snap.node
+                    }
+                    return group
+                })
             }
 
+            this.group_nodes.clear()
             if (online.some((snap) => !snap.tasks_loaded)) {
                 return [
                     {
@@ -207,9 +263,17 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskTreeNode>, 
         item.id = `${element.node.id}:${task.task_id}`
         item.description = status_text(task)
         item.iconPath = status_icon(task)
-        item.tooltip = build_task_tooltip(element.node.name, task)
         item.contextValue = task.status === "running" ? "rexec.task.running" : "rexec.task.exited"
         item.command = { command: "rexec.showTaskLogs", title: "Show Task Logs", arguments: [element] }
+        return item
+    }
+
+    public resolveTreeItem(item: vscode.TreeItem, element: TaskTreeNode): vscode.TreeItem {
+        if (element.kind === "task") {
+            const snapshot = this.cluster.get_snapshot(element.node.id)
+            const latest = snapshot?.tasks.find((t) => t.task_id === element.task.task_id) ?? element.task
+            item.tooltip = build_task_tooltip(element.node.name, latest)
+        }
         return item
     }
 

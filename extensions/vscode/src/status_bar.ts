@@ -1,21 +1,8 @@
 import * as vscode from "vscode"
 import type { ClusterManager } from "./cluster_manager"
-import { summarize_node_snapshot } from "./format"
 import type { ForwardManager } from "./forward_manager"
-import type { NodeSnapshot, PortForwardInfo } from "./types"
-
-function status_icon_markdown(snapshot: NodeSnapshot): string {
-    switch (snapshot.health.status) {
-        case "connected":
-            return "$(pass-filled)"
-        case "checking":
-            return "$(sync~spin)"
-        case "disconnected":
-            return "$(circle-outline)"
-        case "error":
-            return "$(error)"
-    }
-}
+import type { NodeManager } from "./node_manager"
+import type { RemoteNode } from "./types"
 
 function command_uri(command: string, arg?: unknown): string {
     if (arg === undefined) {
@@ -24,11 +11,51 @@ function command_uri(command: string, arg?: unknown): string {
     return `command:${command}?${encodeURIComponent(JSON.stringify([arg]))}`
 }
 
+function build_tooltip_markdown(nodes: RemoteNode[]): string {
+    const lines: string[] = []
+
+    if (nodes.length === 0) {
+        lines.push(
+            "### Rexec",
+            "",
+            "No remote nodes configured.",
+            "",
+            "[$(add) Add Remote Node](command:rexec.addNode)"
+        )
+        return `${lines.join("\n")}\n`
+    }
+
+    lines.push("### Rexec", "")
+    for (const node of nodes) {
+        const actions = `[$(terminal)](${command_uri("rexec.openPty", node.id)} "Open Remote Shell (PTY)") [$(play)](${command_uri("rexec.runTask", node.id)} "Run Detached Task") [$(plug)](${command_uri("rexec.forwardPort", node.id)} "Forward Port")`
+        lines.push(`- $(server) **${node.name}** &nbsp; ${actions}`)
+    }
+
+    lines.push(
+        "",
+        "---",
+        "",
+        [
+            "[$(layout-sidebar-left) Panel](command:workbench.view.extension.rexec)",
+            "[$(terminal) PTY](command:rexec.openPty)",
+            "[$(play) Run Task](command:rexec.runTask)",
+            "[$(plug) Forward](command:rexec.forwardPort)",
+            "[$(add) Add Node](command:rexec.addNode)",
+            "[$(refresh) Refresh](command:rexec.refresh)"
+        ].join(" &nbsp;|&nbsp; ")
+    )
+    return `${lines.join("\n")}\n`
+}
+
 export class StatusBarController implements vscode.Disposable {
     private readonly status_bar_item: vscode.StatusBarItem
     private readonly disposables: vscode.Disposable[] = []
+    private last_text: string | undefined
+    private last_bg_color_id: string | undefined
+    private last_tooltip_markdown: string | undefined
 
     public constructor(
+        private readonly node_manager: NodeManager,
         private readonly cluster: ClusterManager,
         private readonly forward_manager: ForwardManager
     ) {
@@ -37,99 +64,71 @@ export class StatusBarController implements vscode.Disposable {
 
         this.disposables.push(
             this.status_bar_item,
-            this.cluster.on_did_change(() => this.update()),
-            this.forward_manager.on_did_change_tunnels(() => this.update())
+            this.node_manager.on_did_change_nodes((nodes) => this.render_tooltip(nodes)),
+            this.cluster.on_did_change((event) => {
+                if (event.scopes.has("nodes") || event.scopes.has("health")) {
+                    this.render_text()
+                }
+            }),
+            this.forward_manager.on_did_change_tunnels(() => this.render_text())
         )
 
-        this.update()
+        this.render_text()
+        this.render_tooltip(this.node_manager.get_nodes())
         this.status_bar_item.show()
     }
 
-    public update(): void {
-        const snapshots = this.cluster.get_snapshots()
-        const tunnels = this.forward_manager.get_active_tunnels()
-
-        this.render_text(tunnels)
-        this.render_tooltip(snapshots, tunnels)
-    }
-
-    private render_text(tunnels: PortForwardInfo[]): void {
+    private render_text(): void {
         const summary = this.cluster.get_summary()
-        const tunnel_badge = tunnels.length > 0 ? ` [$(zap)${tunnels.length}]` : ""
+        const tunnel_count = this.forward_manager.get_active_tunnels().length
+        const tunnel_badge = tunnel_count > 0 ? ` [$(zap)${tunnel_count}]` : ""
+
+        let next_text: string
+        let next_bg_color_id: string | undefined
 
         if (summary.total_nodes === 0) {
-            this.status_bar_item.text = "$(vm) rexec: add node"
-            this.status_bar_item.backgroundColor = undefined
-            return
-        }
-
-        if (summary.online_nodes === 0 && summary.checking_nodes === summary.total_nodes) {
-            this.status_bar_item.text = "$(sync~spin) rexec: checking..."
-            this.status_bar_item.backgroundColor = undefined
-            return
-        }
-
-        if (summary.online_nodes === 0) {
-            this.status_bar_item.text = `$(vm-outline) rexec: offline${tunnel_badge}`
-            this.status_bar_item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground")
-            return
-        }
-
-        const online_label =
-            summary.online_nodes === summary.total_nodes
-                ? `${summary.online_nodes} online`
-                : `${summary.online_nodes}/${summary.total_nodes} online`
-
-        if (summary.total_running_tasks > 0) {
-            const task_label = summary.total_running_tasks === 1 ? "1 task" : `${summary.total_running_tasks} tasks`
-            this.status_bar_item.text = `$(sync~spin) rexec: ${task_label} · ${online_label}${tunnel_badge}`
+            next_text = "$(vm) rexec: add node"
+        } else if (summary.online_nodes === 0 && summary.checking_nodes === summary.total_nodes) {
+            next_text = "$(sync~spin) rexec: checking..."
+        } else if (summary.online_nodes === 0) {
+            next_text = `$(vm-outline) rexec: offline${tunnel_badge}`
+            next_bg_color_id = "statusBarItem.warningBackground"
         } else {
-            this.status_bar_item.text = `$(vm-active) rexec: ${online_label}${tunnel_badge}`
-        }
-        this.status_bar_item.backgroundColor = undefined
-    }
+            const online_label =
+                summary.online_nodes === summary.total_nodes
+                    ? `${summary.online_nodes} online`
+                    : `${summary.online_nodes}/${summary.total_nodes} online`
 
-    private render_tooltip(snapshots: NodeSnapshot[], tunnels: PortForwardInfo[]): void {
-        const summary = this.cluster.get_summary()
-        const md = new vscode.MarkdownString("", true)
-        md.isTrusted = true
-        md.supportThemeIcons = true
-
-        if (summary.total_nodes === 0) {
-            md.appendMarkdown("### Rexec\n\n")
-            md.appendMarkdown("No remote nodes configured.\n\n")
-            md.appendMarkdown("[$(add) Add Remote Node](command:rexec.addNode)\n")
-            this.status_bar_item.tooltip = md
-            return
-        }
-
-        md.appendMarkdown(`### Rexec Nodes (${summary.online_nodes}/${summary.total_nodes} online)\n\n`)
-
-        for (const snap of snapshots) {
-            const icon = status_icon_markdown(snap)
-            const detail = summarize_node_snapshot(snap)
-            const actions =
-                snap.health.status === "connected"
-                    ? ` &nbsp; [$(terminal)](${command_uri("rexec.openPty", snap.node.id)} "Open Remote Shell (PTY)") [$(play)](${command_uri("rexec.runTask", snap.node.id)} "Run Detached Task") [$(plug)](${command_uri("rexec.forwardPort", snap.node.id)} "Forward Port")`
-                    : ""
-            md.appendMarkdown(`- ${icon} **${snap.node.name}** — ${detail}${actions}\n`)
-        }
-
-        if (tunnels.length > 0) {
-            md.appendMarkdown(`\n**Port Forwards (${tunnels.length}):**\n`)
-            for (const t of tunnels) {
-                const conns = t.active_connections > 0 ? ` (${t.active_connections} active)` : ""
-                md.appendMarkdown(`- \`127.0.0.1:${t.local_port}\` → \`${t.node_name}:${t.remote_port}\`${conns}\n`)
+            if (summary.total_running_tasks > 0) {
+                const task_label = summary.total_running_tasks === 1 ? "1 task" : `${summary.total_running_tasks} tasks`
+                next_text = `$(sync~spin) rexec: ${task_label} · ${online_label}${tunnel_badge}`
+            } else {
+                next_text = `$(vm-active) rexec: ${online_label}${tunnel_badge}`
             }
         }
 
-        md.appendMarkdown("\n---\n\n")
-        md.appendMarkdown("[$(layout-sidebar-left) Panel](command:workbench.view.extension.rexec) &nbsp;|&nbsp; ")
-        md.appendMarkdown("[$(terminal) PTY](command:rexec.openPty) &nbsp;|&nbsp; ")
-        md.appendMarkdown("[$(play) Run Task](command:rexec.runTask) &nbsp;|&nbsp; ")
-        md.appendMarkdown("[$(add) Add Node](command:rexec.addNode) &nbsp;|&nbsp; ")
-        md.appendMarkdown("[$(refresh) Refresh](command:rexec.refresh)\n")
+        if (next_text !== this.last_text) {
+            this.last_text = next_text
+            this.status_bar_item.text = next_text
+        }
+        if (next_bg_color_id !== this.last_bg_color_id) {
+            this.last_bg_color_id = next_bg_color_id
+            this.status_bar_item.backgroundColor = next_bg_color_id
+                ? new vscode.ThemeColor(next_bg_color_id)
+                : undefined
+        }
+    }
 
+    private render_tooltip(nodes: RemoteNode[]): void {
+        const markdown = build_tooltip_markdown(nodes)
+        if (markdown === this.last_tooltip_markdown) {
+            return
+        }
+        this.last_tooltip_markdown = markdown
+
+        const md = new vscode.MarkdownString(markdown, true)
+        md.isTrusted = true
+        md.supportThemeIcons = true
         this.status_bar_item.tooltip = md
     }
 

@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import type { ClusterManager } from "./cluster_manager"
-import { count_running_tasks, format_duration, summarize_metrics, summarize_node_snapshot } from "./format"
+import { count_running_tasks, summarize_node_status } from "./format"
 import type { NodeSnapshot, NodeTreeItemData } from "./types"
 
 interface MessageNode {
@@ -62,17 +62,11 @@ function build_node_tooltip(snapshot: NodeSnapshot): vscode.MarkdownString {
     }
 
     if (snapshot.metrics) {
-        md.appendMarkdown(`- **Resources**: ${summarize_metrics(snapshot.metrics)}\n`)
-        md.appendMarkdown(
-            `- **System**: \`${snapshot.metrics.platform}\` · up ${format_duration(snapshot.metrics.uptime_sec * 1000)}\n`
-        )
+        md.appendMarkdown(`- **System**: \`${snapshot.metrics.platform}\`\n`)
     }
 
     md.appendMarkdown(`- **Hub**: \`${snapshot.node.hub_url}\`\n`)
     md.appendMarkdown(`- **Source**: ${snapshot.node.source === "config" ? "config.json" : "workspace .env"}\n`)
-    if (snapshot.health.last_checked) {
-        md.appendMarkdown(`- **Last Checked**: ${snapshot.health.last_checked.toLocaleTimeString()}\n`)
-    }
     return md
 }
 
@@ -82,7 +76,11 @@ export class NodesTreeProvider implements vscode.TreeDataProvider<NodesTreeNode>
     private readonly subscription: vscode.Disposable
 
     public constructor(private readonly cluster: ClusterManager) {
-        this.subscription = this.cluster.on_did_change(() => this.change_emitter.fire())
+        this.subscription = this.cluster.on_did_change((event) => {
+            if (event.scopes.has("nodes") || event.scopes.has("health")) {
+                this.change_emitter.fire()
+            }
+        })
     }
 
     public getChildren(): NodesTreeNode[] {
@@ -115,13 +113,22 @@ export class NodesTreeProvider implements vscode.TreeDataProvider<NodesTreeNode>
         const item = new vscode.TreeItem(element.node.name, vscode.TreeItemCollapsibleState.None)
         item.id = `node:${element.node.id}`
         if (snapshot) {
-            item.description = summarize_node_snapshot(snapshot)
+            item.description = summarize_node_status(snapshot)
             item.iconPath = node_icon(snapshot)
-            item.tooltip = build_node_tooltip(snapshot)
             item.contextValue = node_context_value(snapshot)
         } else {
             item.iconPath = new vscode.ThemeIcon("vm-outline")
             item.contextValue = `rexec.node.offline.${element.node.source === "config" ? "config" : "env"}`
+        }
+        return item
+    }
+
+    public resolveTreeItem(item: vscode.TreeItem, element: NodesTreeNode): vscode.TreeItem {
+        if (element.kind === "node") {
+            const snapshot = this.cluster.get_snapshot(element.node.id)
+            if (snapshot) {
+                item.tooltip = build_node_tooltip(snapshot)
+            }
         }
         return item
     }

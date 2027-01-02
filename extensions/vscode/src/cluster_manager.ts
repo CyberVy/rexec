@@ -1,11 +1,25 @@
 import * as vscode from "vscode"
-import type { TaskInfo } from "@caller/sdk"
+import type { NodeMetrics, TaskInfo } from "@caller/sdk"
 import type { CallerPool } from "./caller_pool"
 import { get_refresh_interval_sec } from "./config"
-import { count_running_tasks, describe_command } from "./format"
+import { count_running_tasks, describe_command, format_bytes, format_duration, format_ratio } from "./format"
 import { H2StatusClient } from "./h2_client"
 import type { NodeManager } from "./node_manager"
-import type { AgentConnectionStatus, ClusterSummary, NodeSnapshot, RemoteNode, TaskItemData } from "./types"
+import type {
+    AgentConnectionStatus,
+    ClusterSummary,
+    NodeHealthState,
+    NodeSnapshot,
+    RemoteNode,
+    TaskItemData
+} from "./types"
+
+export type ClusterChangeScope = "nodes" | "health" | "metrics" | "tasks"
+
+export interface ClusterChangeEvent {
+    scopes: ReadonlySet<ClusterChangeScope>
+    node_ids: ReadonlySet<string>
+}
 
 const HEALTH_TIMEOUT_MS = 5000
 const DETAIL_POLL_INTERVAL_MS = 5000
@@ -16,6 +30,62 @@ const STATUS_SORT_RANK: Record<AgentConnectionStatus, number> = {
     checking: 1,
     disconnected: 2,
     error: 3
+}
+
+function is_same_health(a: NodeHealthState, b: NodeHealthState): boolean {
+    return (
+        a.status === b.status &&
+        a.node_id === b.node_id &&
+        a.active_tasks === b.active_tasks &&
+        a.error_message === b.error_message
+    )
+}
+
+function metrics_signature(metrics: NodeMetrics | null, error: string | null): string {
+    if (!metrics) {
+        return `null|${error ?? ""}`
+    }
+    const load = metrics.cpu.load_avg ? metrics.cpu.load_avg.map((v) => v.toFixed(2)).join("/") : ""
+    const gpus = metrics.gpus
+        .map(
+            (gpu) =>
+                `${gpu.index}:${gpu.name}:${Math.round(gpu.utilization_percent)}:${format_bytes(gpu.memory_used_bytes)}/${format_bytes(gpu.memory_total_bytes)}:${format_ratio(gpu.memory_used_bytes, gpu.memory_total_bytes)}:${gpu.temperature_celsius ?? ""}`
+        )
+        .join(",")
+    const disks = metrics.disks
+        .map(
+            (disk) =>
+                `${disk.mount}:${format_bytes(disk.used_bytes)}/${format_bytes(disk.total_bytes)}:${format_ratio(disk.used_bytes, disk.total_bytes)}`
+        )
+        .join(",")
+    return [
+        error ?? "",
+        metrics.platform,
+        format_duration(metrics.uptime_sec * 1000),
+        Math.round(metrics.cpu.usage_percent),
+        metrics.cpu.cores,
+        load,
+        format_bytes(metrics.memory.used_bytes),
+        format_bytes(metrics.memory.total_bytes),
+        format_ratio(metrics.memory.used_bytes, metrics.memory.total_bytes),
+        gpus,
+        disks
+    ].join("|")
+}
+
+function tasks_signature(tasks: TaskInfo[], loaded: boolean, error: string | null): string {
+    const items = tasks.map((task) =>
+        [
+            task.task_id,
+            task.status,
+            task.exit_code ?? "",
+            task.signal ?? "",
+            task.cmd,
+            task.started_at,
+            task.ended_at ?? ""
+        ].join(":")
+    )
+    return `${loaded ? 1 : 0}|${error ?? ""}|${items.join(",")}`
 }
 
 function create_initial_snapshot(node: RemoteNode): NodeSnapshot {
@@ -41,10 +111,15 @@ export class ClusterManager implements vscode.Disposable {
     private readonly metrics_requests = new Map<string, AbortController>()
     private readonly tasks_requests = new Map<string, AbortController>()
     private readonly task_watchers = new Map<string, AbortController>()
+    private readonly last_tasks_signature = new Map<string, string>()
     private readonly visible_views = new Set<string>()
 
-    private readonly change_emitter = new vscode.EventEmitter<void>()
+    private readonly change_emitter = new vscode.EventEmitter<ClusterChangeEvent>()
     public readonly on_did_change = this.change_emitter.event
+    private readonly pending_scopes = new Set<ClusterChangeScope>()
+    private readonly pending_node_ids = new Set<string>()
+    private change_flush_scheduled = false
+    private disposed = false
 
     private readonly h2_client = new H2StatusClient()
     private health_timer: NodeJS.Timeout | null = null
@@ -60,9 +135,10 @@ export class ClusterManager implements vscode.Disposable {
 
         this.disposables.push(
             this.node_manager.on_did_change_nodes((nodes) => {
-                this.sync_nodes(nodes)
-                this.change_emitter.fire()
-                void this.refresh_all(false)
+                if (this.sync_nodes(nodes)) {
+                    this.emit_change(["nodes"])
+                    void this.refresh_all(false)
+                }
             }),
             vscode.window.onDidChangeWindowState((state) => {
                 const was_focused = this.window_focused
@@ -196,12 +272,44 @@ export class ClusterManager implements vscode.Disposable {
         return this.visible_views.size > 0
     }
 
-    private sync_nodes(nodes: RemoteNode[]): void {
+    private emit_change(scopes: ClusterChangeScope[], node_id?: string): void {
+        if (this.disposed) {
+            return
+        }
+        for (const scope of scopes) {
+            this.pending_scopes.add(scope)
+        }
+        if (node_id) {
+            this.pending_node_ids.add(node_id)
+        }
+        if (this.change_flush_scheduled) {
+            return
+        }
+        this.change_flush_scheduled = true
+        queueMicrotask(() => {
+            this.change_flush_scheduled = false
+            if (this.disposed || this.pending_scopes.size === 0) {
+                return
+            }
+            const event: ClusterChangeEvent = {
+                scopes: new Set(this.pending_scopes),
+                node_ids: new Set(this.pending_node_ids)
+            }
+            this.pending_scopes.clear()
+            this.pending_node_ids.clear()
+            this.change_emitter.fire(event)
+        })
+    }
+
+    private sync_nodes(nodes: RemoteNode[]): boolean {
+        let changed = false
+        const prev_order = [...this.order]
         const next_ids = new Set(nodes.map((node) => node.id))
         for (const existing_id of Array.from(this.snapshots.keys())) {
             if (!next_ids.has(existing_id)) {
                 this.cleanup_node_runtime(existing_id)
                 this.snapshots.delete(existing_id)
+                changed = true
             }
         }
 
@@ -213,14 +321,21 @@ export class ClusterManager implements vscode.Disposable {
                 !existing ||
                 existing.node.hub_url !== node.hub_url ||
                 existing.node.token !== node.token ||
-                existing.node.name !== node.name
+                existing.node.name !== node.name ||
+                existing.node.source !== node.source
             ) {
                 this.cleanup_node_runtime(node.id)
                 this.snapshots.set(node.id, create_initial_snapshot(node))
+                changed = true
             } else {
                 existing.node = node
             }
         }
+
+        if (!changed && (prev_order.length !== this.order.length || prev_order.some((id, i) => id !== this.order[i]))) {
+            changed = true
+        }
+        return changed
     }
 
     private cleanup_node_runtime(node_id: string): void {
@@ -230,6 +345,7 @@ export class ClusterManager implements vscode.Disposable {
         this.metrics_requests.delete(node_id)
         this.tasks_requests.get(node_id)?.abort()
         this.tasks_requests.delete(node_id)
+        this.last_tasks_signature.delete(node_id)
         this.abort_node_watchers(node_id)
     }
 
@@ -305,12 +421,16 @@ export class ClusterManager implements vscode.Disposable {
         this.health_requests.set(node_id, controller)
 
         if (explicit) {
-            snap.health = {
+            const next_health: NodeHealthState = {
                 ...snap.health,
                 status: "checking",
                 error_message: undefined
             }
-            this.change_emitter.fire()
+            const health_changed = !is_same_health(snap.health, next_health)
+            snap.health = next_health
+            if (health_changed) {
+                this.emit_change(["health"], node_id)
+            }
         }
 
         let timed_out = false
@@ -326,48 +446,71 @@ export class ClusterManager implements vscode.Disposable {
             }
 
             if (status.agent_connected) {
-                snap.health = {
+                const hub_active_tasks = status.active_tasks ?? 0
+                const next_health: NodeHealthState = {
                     status: "connected",
                     node_id: status.node_id || "agent",
-                    active_tasks: status.active_tasks ?? 0,
+                    active_tasks: snap.tasks_loaded ? snap.health.active_tasks : hub_active_tasks,
                     last_checked: new Date()
                 }
-                this.change_emitter.fire()
+                const health_changed = !is_same_health(snap.health, next_health)
+                snap.health = next_health
+                if (health_changed) {
+                    this.emit_change(["health"], node_id)
+                }
 
                 if (auto_fetch_details) {
                     if (prev_status !== "connected") {
                         if (this.has_visible_view()) {
                             void Promise.all([this.poll_metrics(node_id), this.poll_tasks(node_id)])
-                        } else if (snap.health.active_tasks > 0) {
+                        } else if (hub_active_tasks > 0) {
                             void this.poll_tasks(node_id)
                         }
-                    } else if (snap.health.active_tasks > 0 && !this.has_watchers_for_node(node_id)) {
+                    } else if (hub_active_tasks > 0 && !this.has_watchers_for_node(node_id)) {
                         void this.poll_tasks(node_id)
                     }
                 }
             } else {
-                snap.health = {
+                const next_health: NodeHealthState = {
                     status: "disconnected",
                     node_id: status.node_id,
                     active_tasks: 0,
                     last_checked: new Date()
                 }
-                this.clear_node_details(snap)
-                this.change_emitter.fire()
+                const health_changed = !is_same_health(snap.health, next_health)
+                snap.health = next_health
+                const cleared = this.clear_node_details(snap)
+                const scopes: ClusterChangeScope[] = []
+                if (health_changed) {
+                    scopes.push("health")
+                }
+                scopes.push(...cleared)
+                if (scopes.length > 0) {
+                    this.emit_change(scopes, node_id)
+                }
             }
         } catch (err: unknown) {
             if (this.health_requests.get(node_id) !== controller || (controller.signal.aborted && !timed_out)) {
                 return
             }
             const message = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
-            snap.health = {
+            const next_health: NodeHealthState = {
                 status: "error",
                 active_tasks: 0,
                 error_message: message,
                 last_checked: new Date()
             }
-            this.clear_node_details(snap)
-            this.change_emitter.fire()
+            const health_changed = !is_same_health(snap.health, next_health)
+            snap.health = next_health
+            const cleared = this.clear_node_details(snap)
+            const scopes: ClusterChangeScope[] = []
+            if (health_changed) {
+                scopes.push("health")
+            }
+            scopes.push(...cleared)
+            if (scopes.length > 0) {
+                this.emit_change(scopes, node_id)
+            }
         } finally {
             clearTimeout(timeout_id)
             if (this.health_requests.get(node_id) === controller) {
@@ -376,18 +519,27 @@ export class ClusterManager implements vscode.Disposable {
         }
     }
 
-    private clear_node_details(snap: NodeSnapshot): void {
+    private clear_node_details(snap: NodeSnapshot): ClusterChangeScope[] {
         this.metrics_requests.get(snap.node.id)?.abort()
         this.metrics_requests.delete(snap.node.id)
         this.tasks_requests.get(snap.node.id)?.abort()
         this.tasks_requests.delete(snap.node.id)
+        this.last_tasks_signature.delete(snap.node.id)
         this.abort_node_watchers(snap.node.id)
+        const scopes: ClusterChangeScope[] = []
+        if (snap.metrics !== null || snap.metrics_error !== null) {
+            scopes.push("metrics")
+        }
+        if (snap.tasks.length > 0 || snap.tasks_loaded || snap.tasks_error !== null) {
+            scopes.push("tasks")
+        }
         snap.metrics = null
         snap.metrics_updated_at = 0
         snap.metrics_error = null
         snap.tasks = []
         snap.tasks_loaded = false
         snap.tasks_error = null
+        return scopes
     }
 
     private async poll_metrics(node_id: string): Promise<void> {
@@ -411,16 +563,22 @@ export class ClusterManager implements vscode.Disposable {
             if (this.metrics_requests.get(node_id) !== controller) {
                 return
             }
+            const prev_sig = metrics_signature(snap.metrics, snap.metrics_error)
             snap.metrics = metrics
             snap.metrics_updated_at = Date.now()
             snap.metrics_error = null
-            this.change_emitter.fire()
+            if (prev_sig !== metrics_signature(snap.metrics, snap.metrics_error)) {
+                this.emit_change(["metrics"], node_id)
+            }
         } catch (err: unknown) {
             if (this.metrics_requests.get(node_id) !== controller || (controller.signal.aborted && !timed_out)) {
                 return
             }
+            const prev_sig = metrics_signature(snap.metrics, snap.metrics_error)
             snap.metrics_error = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
-            this.change_emitter.fire()
+            if (prev_sig !== metrics_signature(snap.metrics, snap.metrics_error)) {
+                this.emit_change(["metrics"], node_id)
+            }
         } finally {
             clearTimeout(timer)
             if (this.metrics_requests.get(node_id) === controller) {
@@ -450,19 +608,39 @@ export class ClusterManager implements vscode.Disposable {
             if (this.tasks_requests.get(node_id) !== controller) {
                 return
             }
+            const prev_sig = this.last_tasks_signature.get(node_id)
+            const prev_running = count_running_tasks(snap)
             snap.tasks = tasks
             snap.tasks_loaded = true
             snap.tasks_error = null
             snap.health.active_tasks = tasks.filter((task) => task.status === "running").length
+            const next_running = count_running_tasks(snap)
             this.watch_running_tasks(snap.node, tasks)
-            this.change_emitter.fire()
+
+            const next_sig = tasks_signature(snap.tasks, snap.tasks_loaded, snap.tasks_error)
+            const scopes: ClusterChangeScope[] = []
+            if (prev_sig !== next_sig) {
+                this.last_tasks_signature.set(node_id, next_sig)
+                scopes.push("tasks")
+            }
+            if (prev_running !== next_running) {
+                scopes.push("health")
+            }
+            if (scopes.length > 0) {
+                this.emit_change(scopes, node_id)
+            }
         } catch (err: unknown) {
             if (this.tasks_requests.get(node_id) !== controller || (controller.signal.aborted && !timed_out)) {
                 return
             }
+            const prev_sig = this.last_tasks_signature.get(node_id)
             snap.tasks_error = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
             snap.tasks_loaded = true
-            this.change_emitter.fire()
+            const next_sig = tasks_signature(snap.tasks, snap.tasks_loaded, snap.tasks_error)
+            if (prev_sig !== next_sig) {
+                this.last_tasks_signature.set(node_id, next_sig)
+                this.emit_change(["tasks"], node_id)
+            }
         } finally {
             clearTimeout(timer)
             if (this.tasks_requests.get(node_id) === controller) {
@@ -546,6 +724,9 @@ export class ClusterManager implements vscode.Disposable {
     }
 
     public dispose(): void {
+        this.disposed = true
+        this.pending_scopes.clear()
+        this.pending_node_ids.clear()
         this.clear_timers()
         for (const controller of this.health_requests.values()) {
             controller.abort()
@@ -562,6 +743,7 @@ export class ClusterManager implements vscode.Disposable {
         this.health_requests.clear()
         this.metrics_requests.clear()
         this.tasks_requests.clear()
+        this.last_tasks_signature.clear()
         this.task_watchers.clear()
         for (const d of this.disposables) {
             d.dispose()

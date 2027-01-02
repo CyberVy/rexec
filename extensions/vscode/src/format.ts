@@ -98,6 +98,24 @@ export function count_running_tasks(snapshot: NodeSnapshot): number {
     return snapshot.health.active_tasks
 }
 
+export function summarize_node_status(snapshot: NodeSnapshot): string {
+    switch (snapshot.health.status) {
+        case "checking":
+            return "checking..."
+        case "disconnected":
+            return "offline"
+        case "error":
+            return "error"
+        case "connected": {
+            const running = count_running_tasks(snapshot)
+            if (running > 0) {
+                return running === 1 ? "1 task" : `${running} tasks`
+            }
+            return "online"
+        }
+    }
+}
+
 export function summarize_node_snapshot(snapshot: NodeSnapshot): string {
     switch (snapshot.health.status) {
         case "checking":

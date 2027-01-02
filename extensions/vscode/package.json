@@ -2,7 +2,7 @@
   "name": "rexec-vscode",
   "displayName": "Rexec",
   "description": "Remote execution engine: multi-node overview, live resources, tasks, interactive remote PTY, and port forwarding for VS Code",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "rexec",
   "engines": {
     "vscode": "^1.85.0"
@@ -126,7 +126,7 @@
       },
       {
         "command": "rexec.refreshResources",
-        "title": "Refresh Resources",
+        "title": "Refresh Monitor",
         "category": "Rexec",
         "icon": "$(refresh)"
       },
@@ -184,7 +184,8 @@
         },
         {
           "id": "rexec.resources",
-          "name": "Resources",
+          "type": "webview",
+          "name": "Monitor",
           "icon": "media/rexec.svg"
         },
         {

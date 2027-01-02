@@ -10,7 +10,7 @@ Official VS Code extension for [Rexec](https://github.com/CyberVy/rexec), provid
 - Inline actions on online nodes: open an interactive remote PTY shell, run a detached background task, or forward a remote port directly.
 - Backed by pooled HTTP/2 connections per origin and pauses polling automatically when VS Code is unfocused.
 
-### Multi-Node Resource Monitor (`Resources`)
+### Multi-Node Monitor (`Monitor`)
 - Displays live CPU usage/load, memory, each NVIDIA GPU (utilization, VRAM, temperature), and mounted disks grouped by online node for side-by-side comparison.
 - Threshold coloring highlights high utilization (yellow >= 75%, red >= 90%).
 

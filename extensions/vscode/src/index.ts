@@ -4,7 +4,7 @@ import { ClusterManager } from "./cluster_manager"
 import { register_commands } from "./commands"
 import { ForwardManager } from "./forward_manager"
 import { ForwardsTreeProvider } from "./forwards_view"
-import { MetricsTreeProvider } from "./metrics_view"
+import { MetricsViewProvider } from "./metrics_view"
 import { NodeManager } from "./node_manager"
 import { NodesTreeProvider } from "./nodes_view"
 import { StatusBarController } from "./status_bar"
@@ -17,15 +17,14 @@ export function activate(context: vscode.ExtensionContext): void {
     const cluster = new ClusterManager(node_manager, callers)
     const forward_manager = new ForwardManager(callers)
     const log_viewer = new TaskLogViewer(callers)
-    const status_bar = new StatusBarController(cluster, forward_manager)
+    const status_bar = new StatusBarController(node_manager, cluster, forward_manager)
 
     const nodes_provider = new NodesTreeProvider(cluster)
     const nodes_view = vscode.window.createTreeView("rexec.nodes", { treeDataProvider: nodes_provider })
     cluster.set_view_visible("rexec.nodes", nodes_view.visible)
 
-    const metrics_provider = new MetricsTreeProvider(cluster)
-    const resources_view = vscode.window.createTreeView("rexec.resources", { treeDataProvider: metrics_provider })
-    cluster.set_view_visible("rexec.resources", resources_view.visible)
+    const metrics_provider = new MetricsViewProvider(cluster)
+    const resources_view = vscode.window.registerWebviewViewProvider(MetricsViewProvider.VIEW_ID, metrics_provider)
 
     const task_provider = new TaskTreeProvider(cluster)
     const task_view = vscode.window.createTreeView("rexec.tasks", { treeDataProvider: task_provider })
@@ -73,7 +72,6 @@ export function activate(context: vscode.ExtensionContext): void {
         forwards_provider,
         forwards_view,
         nodes_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.nodes", e.visible)),
-        resources_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.resources", e.visible)),
         task_view.onDidChangeVisibility((e) => cluster.set_view_visible("rexec.tasks", e.visible)),
         forward_manager.on_did_change_tunnels(() => sync_forwards_context()),
         env_watcher,
