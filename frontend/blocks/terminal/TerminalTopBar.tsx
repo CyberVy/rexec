@@ -6,7 +6,7 @@ import { useController } from "@/components/hooks"
 import { Button, Menu, Popover, Text } from "@/components"
 import { pty_controller } from "@/core/controllers/pty_controller"
 import { session_controller } from "@/core/controllers/session_controller"
-import { ViewTopBar } from "../shared"
+import { NodePickerButton, ViewTopBar } from "../shared"
 
 function format_display_path(cwd: string | null): string {
     if (!cwd) return "Workspace"
@@ -34,6 +34,9 @@ export function TerminalTopBar({
     const session_state = useController(session_controller, {
         events: ["change"]
     })
+
+    const selected_agent = pty_state.node_id ? session_state.agents[pty_state.node_id] : null
+    const is_node_online = Boolean(selected_agent?.is_online)
 
     const [is_actions_menu_open, set_is_actions_menu_open] = useState(false)
     const [is_buffer_copied, set_is_buffer_copied] = useState(false)
@@ -80,12 +83,20 @@ export function TerminalTopBar({
 
     return (
         <ViewTopBar active_screen="terminal" notice={status_notice}>
+            {/* Target Node Picker */}
+            <NodePickerButton
+                selected_node_id={pty_state.node_id}
+                on_select={(node_id) => pty_controller.select_node(node_id)}
+                className="max-w-28 sm:max-w-36"
+            />
+
             {/* Status + Session Picker */}
             <Button
                 variant="ghost"
                 shape="none"
                 motion="glass"
                 onClick={on_open_sessions}
+                disabled={!selected_agent}
                 title={
                     pty_state.session_id
                         ? `Status: ${pty_state.status} • Session: ${pty_state.session_id}`
@@ -111,8 +122,8 @@ export function TerminalTopBar({
                             : pty_state.session_id
                               ? pty_state.session_id.slice(0, 6)
                               : pty_state.is_listing && pty_state.sessions.length === 0
-                                ? "Sessions (...)"
-                                : `Sessions (${pty_state.sessions.length})`}
+                                ? "..."
+                                : `${pty_state.sessions.length}`}
                     </Text>
                     {pty_state.is_listing && !pty_state.session_id && pty_state.status !== "connecting" ? (
                         <Loader2 className="size-3 shrink-0 animate-spin text-ui-label-tertiary" />
@@ -127,7 +138,7 @@ export function TerminalTopBar({
                 variant="ghost"
                 shape="none"
                 onClick={on_open_workspace}
-                disabled={!session_state.agent_online && !pty_state.cwd}
+                disabled={!is_node_online && !pty_state.cwd}
                 title={pty_state.cwd ? `Current workspace: ${pty_state.cwd}` : "Browse workspace folder"}
                 className="flex-1 min-w-0 overflow-hidden h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
             >
@@ -230,7 +241,7 @@ export function TerminalTopBar({
                                                   key: "connect",
                                                   label: "Connect",
                                                   icon: <Play className="size-3.5" />,
-                                                  disabled: !session_state.agent_online,
+                                                  disabled: !is_node_online,
                                                   on_click: () => {
                                                       handle_connect()
                                                       set_is_actions_menu_open(false)

@@ -1,6 +1,9 @@
 export { ViewTopBar } from "./ViewTopBar"
 export type { ViewTopBarProps, TopBarViewId } from "./ViewTopBar"
 
+export { NodePickerButton } from "./NodePickerButton"
+export type { NodePickerButtonProps } from "./NodePickerButton"
+
 export { ShortcutStrip } from "./ShortcutStrip"
 export type { ShortcutStripProps, ShortcutStripItem } from "./ShortcutStrip"
 

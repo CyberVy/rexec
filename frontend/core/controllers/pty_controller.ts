@@ -14,7 +14,7 @@ import {
     type TerminalKeyEventLike
 } from "@/core/terminal_buffer"
 import { fetch_workspace_entries, parse_osc7_path, resolve_parent_path, type WorkspaceEntry } from "@/core/workspace"
-import { session_controller } from "./session_controller"
+import { get_online_agents, session_controller } from "./session_controller"
 
 const logger = consola.withTag("PtyController")
 const TERMINAL_SCROLLBACK = 2000
@@ -22,6 +22,7 @@ const TERMINAL_SCROLLBACK = 2000
 export type PtyStatus = "disconnected" | "connecting" | "connected" | "exited" | "error"
 
 export interface PtyState {
+    node_id: string | null
     status: PtyStatus
     session_id: string | null
     cwd: string | null
@@ -38,6 +39,7 @@ export interface PtyState {
 }
 
 interface ConnectOptions {
+    node_id?: string
     session_id?: string
     file?: string
     args?: string[]
@@ -47,11 +49,18 @@ interface ConnectOptions {
     term?: string
 }
 
+function pick_default_node_id(): string | null {
+    const online = get_online_agents(session_controller.state)
+    if (online.length > 0) return online[0].id
+    return session_controller.state.agent_ids[0] ?? null
+}
+
 export class PtyController extends BaseController<PtyState> {
     private connection: PtyConnection | null = null
     private unsubscribes: Array<() => void> = []
     private dir_abort_controller: AbortController | null = null
     private last_options: ConnectOptions | null = null
+    private has_explicit_node = false
 
     private terminal: Terminal | null = null
     private cursor_visible = true
@@ -64,6 +73,7 @@ export class PtyController extends BaseController<PtyState> {
     constructor() {
         super()
         this._state = {
+            node_id: pick_default_node_id(),
             status: "disconnected",
             session_id: null,
             cwd: null,
@@ -81,11 +91,31 @@ export class PtyController extends BaseController<PtyState> {
         this.last_session_sync_key = this.get_session_sync_key()
 
         const sync_from_session_controller = () => {
+            const current_id = this.state.node_id
+            const current_agent = current_id ? session_controller.state.agents[current_id] : undefined
+
+            // Handle removed node or auto-select an online node while disconnected
+            if (current_id && !current_agent) {
+                this.has_explicit_node = false
+                this.reset_for_node_switch(pick_default_node_id())
+            } else if (!current_id) {
+                const fallback_id = pick_default_node_id()
+                if (fallback_id) {
+                    this.update_state({ node_id: fallback_id })
+                }
+            } else if (!this.has_explicit_node && this.state.status === "disconnected" && !current_agent?.is_online) {
+                const online = get_online_agents(session_controller.state)
+                if (online.length > 0 && online[0].id !== current_id) {
+                    this.reset_for_node_switch(online[0].id)
+                }
+            }
+
             const next_key = this.get_session_sync_key()
             if (next_key === this.last_session_sync_key) return
             this.last_session_sync_key = next_key
 
-            if (!session_controller.state.hub_url || !session_controller.state.agent_online) {
+            const target_agent = this.state.node_id ? session_controller.state.agents[this.state.node_id] : undefined
+            if (!target_agent || !target_agent.hub_url || !target_agent.is_online) {
                 if (this.state.sessions.length > 0 || this.state.is_listing) {
                     this.update_state({ sessions: [], is_listing: false })
                 }
@@ -102,8 +132,52 @@ export class PtyController extends BaseController<PtyState> {
     }
 
     private get_session_sync_key(): string {
-        const { active_agent_id, hub_url, agent_online } = session_controller.state
-        return `${active_agent_id}:${hub_url}:${agent_online}`
+        const node_id = this.state.node_id ?? ""
+        const agent = node_id ? session_controller.state.agents[node_id] : undefined
+        return `${node_id}:${agent?.hub_url ?? ""}:${Boolean(agent?.is_online)}`
+    }
+
+    private reset_for_node_switch(next_node_id: string | null): void {
+        this.teardown_connection("detach")
+        if (this.dir_abort_controller) {
+            this.dir_abort_controller.abort()
+            this.dir_abort_controller = null
+        }
+        this.last_options = null
+        if (this.terminal) {
+            this.reset_terminal()
+        }
+        this.update_state({
+            node_id: next_node_id,
+            status: "disconnected",
+            session_id: null,
+            cwd: null,
+            exit_code: null,
+            error: null,
+            sessions: [],
+            is_listing: false,
+            dir_path: null,
+            dir_entries: [],
+            is_loading_dir: false,
+            dir_error: null
+        })
+    }
+
+    public select_node(node_id: string, options?: { auto_connect?: boolean }): void {
+        if (!session_controller.state.agents[node_id]) return
+        this.has_explicit_node = true
+        if (node_id !== this.state.node_id) {
+            this.reset_for_node_switch(node_id)
+            this.last_session_sync_key = this.get_session_sync_key()
+            const target = session_controller.state.agents[node_id]
+            if (target?.is_online) {
+                void this.refresh_sessions()
+                void this.load_directory()
+            }
+        }
+        if (options?.auto_connect) {
+            void this.connect({ node_id })
+        }
     }
 
     private ensure_terminal(): Terminal {
@@ -187,15 +261,17 @@ export class PtyController extends BaseController<PtyState> {
     }
 
     public async refresh_sessions(): Promise<PtySessionInfo[]> {
-        if (!session_controller.state.hub_url) {
+        const target_node_id = this.state.node_id
+        const caller = target_node_id ? session_controller.get_caller(target_node_id) : null
+        if (!target_node_id || !caller) {
             this.update_state({ sessions: [], is_listing: false })
             return []
         }
 
-        const caller = session_controller.get_caller()
         this.update_state({ is_listing: true })
         try {
             const sessions = await caller.list_ptys()
+            if (this.state.node_id !== target_node_id) return []
             const active_session = sessions.find((s) => s.session_id === this.state.session_id)
             const next_cwd = active_session?.cwd ?? this.state.cwd
             this.update_state({
@@ -205,6 +281,7 @@ export class PtyController extends BaseController<PtyState> {
             })
             return sessions
         } catch (err) {
+            if (this.state.node_id !== target_node_id) return []
             logger.warn("Failed to list PTY sessions", err)
             this.update_state({ is_listing: false })
             return []
@@ -218,10 +295,12 @@ export class PtyController extends BaseController<PtyState> {
     }
 
     public async load_directory(target_path?: string): Promise<void> {
-        if (!session_controller.state.hub_url) {
+        const target_node_id = this.state.node_id
+        const caller = target_node_id ? session_controller.get_caller(target_node_id) : null
+        if (!target_node_id || !caller) {
             this.update_state({
                 is_loading_dir: false,
-                dir_error: "Hub URL is required"
+                dir_error: "No node selected"
             })
             return
         }
@@ -240,8 +319,8 @@ export class PtyController extends BaseController<PtyState> {
         })
 
         try {
-            const caller = session_controller.get_caller()
             const snapshot = await fetch_workspace_entries(caller, requested_path, signal)
+            if (this.state.node_id !== target_node_id || signal.aborted) return
             this.update_state({
                 dir_path: snapshot.resolved_cwd,
                 dir_entries: snapshot.entries,
@@ -250,7 +329,7 @@ export class PtyController extends BaseController<PtyState> {
                 cwd: this.state.cwd ?? snapshot.resolved_cwd
             })
         } catch (err) {
-            if (signal.aborted) return
+            if (signal.aborted || this.state.node_id !== target_node_id) return
             const message = err instanceof Error ? err.message : String(err)
             logger.warn("Failed to load workspace directory", message)
             this.update_state({
@@ -281,7 +360,8 @@ export class PtyController extends BaseController<PtyState> {
     }
 
     public async kill_session(session_id: string): Promise<void> {
-        const caller = session_controller.get_caller()
+        const caller = this.state.node_id ? session_controller.get_caller(this.state.node_id) : null
+        if (!caller) return
         try {
             await caller.kill_pty(session_id)
         } catch (err) {
@@ -294,7 +374,8 @@ export class PtyController extends BaseController<PtyState> {
     }
 
     public async set_session_persistent(session_id: string, persistent: boolean): Promise<void> {
-        const caller = session_controller.get_caller()
+        const caller = this.state.node_id ? session_controller.get_caller(this.state.node_id) : null
+        if (!caller) return
         try {
             await caller.set_pty_persistent(session_id, persistent)
         } catch (err) {
@@ -317,10 +398,26 @@ export class PtyController extends BaseController<PtyState> {
 
     private async open_connection(options?: ConnectOptions, config?: { force_new?: boolean }): Promise<void> {
         const force_new = Boolean(config?.force_new)
+        const requested_node_id = options?.node_id ?? this.state.node_id ?? pick_default_node_id()
+        if (options?.node_id && options.node_id !== this.state.node_id) {
+            this.has_explicit_node = true
+            this.reset_for_node_switch(options.node_id)
+            this.last_session_sync_key = this.get_session_sync_key()
+        }
+
         this.teardown_connection("detach")
         this.last_options = options ?? this.last_options
 
-        const caller = session_controller.get_caller()
+        const caller = requested_node_id ? session_controller.get_caller(requested_node_id) : null
+        if (!requested_node_id || !caller) {
+            this.update_state({
+                node_id: requested_node_id,
+                status: "error",
+                error: "No remote node selected"
+            })
+            return
+        }
+
         const cols = options?.cols ?? this.state.cols
         const rows = options?.rows ?? this.state.rows
         const session_id = force_new ? undefined : (options?.session_id ?? this.state.session_id ?? undefined)
@@ -334,6 +431,7 @@ export class PtyController extends BaseController<PtyState> {
         }
 
         this.update_state({
+            node_id: requested_node_id,
             status: "connecting",
             session_id: session_id ?? null,
             cwd: next_cwd,

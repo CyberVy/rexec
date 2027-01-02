@@ -7,7 +7,6 @@ import {
     RefreshCw,
     Trash2,
     Pencil,
-    Power,
     Activity,
     Globe,
     KeyRound,
@@ -15,22 +14,73 @@ import {
     EyeOff,
     Check,
     Tag,
-    Wifi
+    Wifi,
+    Terminal,
+    Zap,
+    Cpu,
+    Copy,
+    ArrowUpDown,
+    Layers
 } from "lucide-react"
 import { useState, useCallback } from "react"
 import { useController } from "@/components/hooks"
 import {
+    Alert,
     Badge,
     Button,
     button_effects,
     EmptyState,
     FullscreenSheet,
+    Gauge,
     Text,
     TextField,
     screen_switcher_controller
 } from "@/components"
-import { session_controller } from "@/core/controllers/session_controller"
+import { get_usage_tone, usage_percent } from "@/core/format"
+import { format_node_env_export } from "@/core/node_config"
+import { exec_controller } from "@/core/controllers/exec_controller"
+import { pty_controller } from "@/core/controllers/pty_controller"
+import {
+    count_agent_running_tasks,
+    get_sorted_agents,
+    get_total_running_tasks,
+    session_controller,
+    type AgentRecord
+} from "@/core/controllers/session_controller"
 import { ViewTopBar } from "../shared"
+import { NodeConfigSheet } from "./NodeConfigSheet"
+import { NodeResourcesSheet } from "./NodeResourcesSheet"
+
+function get_mini_meter_text_class(percent: number): string {
+    const tone = get_usage_tone(percent)
+    if (tone === "destructive") return "text-ui-destructive"
+    if (tone === "warning") return "text-ui-warning"
+    return "text-ui-label-strong"
+}
+
+function MiniMetricRing({ label, percent }: { label: string; percent: number }) {
+    const clamped = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0))
+    const rounded = Math.round(clamped)
+    const tone_class = get_mini_meter_text_class(clamped)
+    return (
+        <div className="inline-flex items-center gap-1 shrink-0" title={`${label} ${rounded}%`}>
+            <Gauge value={clamped} max={100} size={18} aria_label={`${label} ${rounded}%`} className={tone_class} />
+            <Text variant="footnote" tone="secondary" mono className="text-[10px] leading-none">
+                {label}
+            </Text>
+            <Text
+                variant="footnote"
+                weight="semibold"
+                tone="inherit"
+                mono
+                align="right"
+                className={`inline-block w-[4ch] text-[10px] leading-none ${tone_class}`}
+            >
+                {rounded}%
+            </Text>
+        </div>
+    )
+}
 
 export function NodesScreen() {
     const session = useController(session_controller, {
@@ -43,6 +93,15 @@ export function NodesScreen() {
     const [form_hub, set_form_hub] = useState("")
     const [form_token, set_form_token] = useState("")
     const [show_tokens, set_show_tokens] = useState<Record<string, boolean>>({})
+    const [copied_env_id, set_copied_env_id] = useState<string | null>(null)
+    const [resources_agent_id, set_resources_agent_id] = useState<string | null>(null)
+    const [is_config_sheet_open, set_is_config_sheet_open] = useState(false)
+    const [delete_target, set_delete_target] = useState<AgentRecord | null>(null)
+
+    const sorted_agents = get_sorted_agents(session)
+    const online_count = sorted_agents.filter((a) => a.is_online).length
+    const total_count = sorted_agents.length
+    const total_running_tasks = get_total_running_tasks(session)
 
     const handle_open_add_sheet = useCallback(() => {
         screen_switcher_controller.hide_toolbar()
@@ -69,8 +128,26 @@ export function NodesScreen() {
         set_is_sheet_open(false)
     }, [])
 
-    const online_count = Object.values(session.agents).filter((a) => a.is_online).length
-    const total_count = session.agent_ids.length
+    const handle_open_resources = useCallback((agent_id: string) => {
+        screen_switcher_controller.hide_toolbar()
+        set_resources_agent_id(agent_id)
+        void session_controller.refresh_agent_metrics(agent_id)
+    }, [])
+
+    const handle_close_resources = useCallback(() => {
+        screen_switcher_controller.show_toolbar()
+        set_resources_agent_id(null)
+    }, [])
+
+    const handle_open_config = useCallback(() => {
+        screen_switcher_controller.hide_toolbar()
+        set_is_config_sheet_open(true)
+    }, [])
+
+    const handle_close_config = useCallback(() => {
+        screen_switcher_controller.show_toolbar()
+        set_is_config_sheet_open(false)
+    }, [])
 
     const handle_submit = (e: React.FormEvent) => {
         e.preventDefault()
@@ -96,14 +173,52 @@ export function NodesScreen() {
         set_show_tokens((prev) => ({ ...prev, [id]: !prev[id] }))
     }
 
+    const handle_copy_env = async (agent: AgentRecord) => {
+        try {
+            await navigator.clipboard.writeText(format_node_env_export(agent.hub_url, agent.token))
+            set_copied_env_id(agent.id)
+            setTimeout(() => set_copied_env_id((prev) => (prev === agent.id ? null : prev)), 1500)
+        } catch {
+            // Ignore clipboard errors
+        }
+    }
+
+    const handle_open_terminal = (agent_id: string) => {
+        pty_controller.select_node(agent_id)
+        screen_switcher_controller.switch_screen("terminal")
+    }
+
+    const handle_open_exec = (agent_id: string) => {
+        exec_controller.select_node(agent_id)
+        screen_switcher_controller.switch_screen("exec")
+    }
+
+    const handle_open_tasks = () => {
+        screen_switcher_controller.hide_toolbar()
+        exec_controller.open_tasks_sheet()
+    }
+
     return (
         <div className="flex flex-col px-4 pt-3 pb-24 gap-2 min-h-0">
             <ViewTopBar active_screen="nodes">
-                <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
+                <div className="flex-1 min-w-0 flex items-center gap-1.5 px-1">
                     <Badge tone="subtle" shape="pill" mono className="bg-background/60 px-2 gap-1 text-[11px] shrink-0">
                         <Wifi className="size-3" />
                         {online_count}/{total_count}
                     </Badge>
+
+                    {total_running_tasks > 0 && (
+                        <Button
+                            variant="unstyled"
+                            motion="press"
+                            onClick={handle_open_tasks}
+                            title="View running detached tasks"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ui-warning-subtle text-ui-warning text-[11px] font-mono shrink-0"
+                        >
+                            <Layers className="size-3" />
+                            <span>{total_running_tasks}</span>
+                        </Button>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -111,14 +226,26 @@ export function NodesScreen() {
                         variant="ghost"
                         shape="none"
                         motion="rubber"
+                        onClick={handle_open_config}
+                        title="Import / Export config.json"
+                        aria-label="Import / Export config.json"
+                        className="size-7 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
+                    >
+                        <ArrowUpDown className="size-3.5" />
+                    </Button>
+
+                    <Button
+                        variant="ghost"
+                        shape="none"
+                        motion="rubber"
                         click_effect={button_effects.spin(360)}
-                        onClick={() => session_controller.refresh_all_agents()}
-                        disabled={session.is_checking || session.agent_ids.length === 0}
+                        onClick={() => void session_controller.refresh_all_agents(true)}
+                        disabled={session.is_refreshing || session.agent_ids.length === 0}
                         title="Refresh all"
                         aria-label="Refresh all"
                         className="size-7 rounded-md text-ui-label-secondary hover:text-ui-label-strong"
                     >
-                        <RefreshCw className={`size-3.5 ${session.is_checking ? "animate-spin" : ""}`} />
+                        <RefreshCw className={`size-3.5 ${session.is_refreshing ? "animate-spin" : ""}`} />
                     </Button>
 
                     <Button
@@ -137,33 +264,46 @@ export function NodesScreen() {
             </ViewTopBar>
 
             <div className="flex-1 min-h-0">
-                {session.agent_ids.length === 0 ? (
+                {sorted_agents.length === 0 ? (
                     <EmptyState
                         title="No nodes"
                         className="min-h-48 font-mono"
                         action={
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                shape="none"
-                                motion="rubber"
-                                click_effect={button_effects.bounce(1, 1.15)}
-                                onClick={handle_open_add_sheet}
-                                title="Add node"
-                                aria-label="Add node"
-                                className="rounded-lg"
-                            >
-                                <Plus className="size-3.5" />
-                            </Button>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    shape="none"
+                                    motion="rubber"
+                                    onClick={handle_open_config}
+                                    className="rounded-lg bg-ui-fill-subtle hover:bg-ui-fill-hover font-mono"
+                                >
+                                    <ArrowUpDown className="size-3.5" />
+                                    Import
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    shape="none"
+                                    motion="rubber"
+                                    click_effect={button_effects.bounce(1, 1.15)}
+                                    onClick={handle_open_add_sheet}
+                                    title="Add node"
+                                    aria-label="Add node"
+                                    className="rounded-lg font-mono"
+                                >
+                                    <Plus className="size-3.5" />
+                                    Add
+                                </Button>
+                            </div>
                         }
                     />
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start">
-                        {session.agent_ids.map((agent_id) => {
-                            const agent = session.agents[agent_id]
-                            if (!agent) return null
-                            const is_active = agent_id === session.active_agent_id
-                            const is_revealed = !!show_tokens[agent_id]
+                        {sorted_agents.map((agent) => {
+                            const is_revealed = !!show_tokens[agent.id]
+                            const is_env_copied = copied_env_id === agent.id
+                            const running_tasks = count_agent_running_tasks(agent)
                             const has_partial_channels =
                                 !!agent.channels &&
                                 (agent.channels.pty ||
@@ -172,55 +312,71 @@ export function NodesScreen() {
                                     agent.channels.forward)
                             const status_label = agent.is_online
                                 ? "Online"
-                                : has_partial_channels
-                                  ? "Partial"
-                                  : "Offline"
+                                : agent.is_checking
+                                  ? "Checking"
+                                  : has_partial_channels
+                                    ? "Partial"
+                                    : agent.error
+                                      ? "Error"
+                                      : "Offline"
+                            const peak_gpu =
+                                agent.metrics && agent.metrics.gpus.length > 0
+                                    ? Math.max(...agent.metrics.gpus.map((g) => g.utilization_percent))
+                                    : null
 
                             return (
                                 <div
-                                    key={agent_id}
+                                    key={agent.id}
                                     role="button"
                                     tabIndex={0}
-                                    onClick={() => handle_open_edit_sheet(agent_id)}
+                                    onClick={() =>
+                                        agent.is_online
+                                            ? handle_open_resources(agent.id)
+                                            : handle_open_edit_sheet(agent.id)
+                                    }
                                     onKeyDown={(e) => {
                                         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                                             e.preventDefault()
-                                            handle_open_edit_sheet(agent_id)
+                                            if (agent.is_online) {
+                                                handle_open_resources(agent.id)
+                                            } else {
+                                                handle_open_edit_sheet(agent.id)
+                                            }
                                         }
                                     }}
-                                    className={`p-3.5 rounded-2xl transition flex flex-col gap-2.5 cursor-pointer ${
-                                        is_active
-                                            ? "bg-ui-fill-subtle ring-1 ring-inset ring-ui-border-hover"
-                                            : "bg-ui-fill-subtle hover:bg-ui-fill-hover/60"
-                                    }`}
+                                    className="p-3.5 rounded-2xl transition flex flex-col gap-2.5 cursor-pointer bg-ui-fill-subtle hover:bg-ui-fill-hover/60"
                                 >
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span
                                                 className={`size-2 rounded-full shrink-0 ${
-                                                    agent.is_online ? "bg-ui-success animate-pulse" : "bg-foreground/20"
+                                                    agent.is_online
+                                                        ? "bg-ui-success animate-pulse"
+                                                        : agent.is_checking
+                                                          ? "bg-ui-warning animate-pulse"
+                                                          : "bg-foreground/20"
                                                 }`}
                                             />
                                             <Text variant="body" weight="semibold" truncate>
                                                 {agent.name}
                                             </Text>
-                                            {is_active && (
-                                                <Badge
-                                                    tone="custom"
-                                                    mono
-                                                    title="Active"
-                                                    className="bg-foreground/10 text-foreground"
-                                                >
-                                                    <Check className="size-3" />
-                                                </Badge>
-                                            )}
                                             {agent.node_id && (
                                                 <Badge
                                                     tone="subtle"
                                                     mono
-                                                    className="hidden max-w-32 truncate bg-background/60 sm:inline-flex"
+                                                    className="hidden max-w-28 truncate bg-background/60 sm:inline-flex"
                                                 >
                                                     {agent.node_id}
+                                                </Badge>
+                                            )}
+                                            {running_tasks > 0 && (
+                                                <Badge
+                                                    tone="custom"
+                                                    shape="pill"
+                                                    mono
+                                                    className="bg-ui-warning-subtle text-ui-warning px-1.5 text-[10px] shrink-0"
+                                                >
+                                                    {running_tasks} {running_tasks === 1 ? "task" : "tasks"}
                                                 </Badge>
                                             )}
                                         </div>
@@ -231,7 +387,14 @@ export function NodesScreen() {
                                                     {agent.latency_ms}ms
                                                 </Text>
                                             )}
-                                            <Text variant="caption" tone="secondary" mono>
+                                            <Text
+                                                variant="caption"
+                                                tone={agent.error && !agent.is_online ? "inherit" : "secondary"}
+                                                mono
+                                                className={
+                                                    agent.error && !agent.is_online ? "text-ui-destructive" : undefined
+                                                }
+                                            >
                                                 {status_label}
                                             </Text>
                                         </div>
@@ -262,7 +425,7 @@ export function NodesScreen() {
                                                     motion="rubber"
                                                     onClick={(e) => {
                                                         e.stopPropagation()
-                                                        toggle_show_token(agent_id)
+                                                        toggle_show_token(agent.id)
                                                     }}
                                                     title={is_revealed ? "Hide token" : "Show token"}
                                                     aria-label={is_revealed ? "Hide token" : "Show token"}
@@ -278,28 +441,17 @@ export function NodesScreen() {
                                         </div>
                                     </div>
 
-                                    {agent.channels && (
-                                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                                            {(["pty", "exec", "file", "forward"] as const).map((channel) => {
-                                                const active = agent.channels![channel]
-                                                return (
-                                                    <Badge
-                                                        key={channel}
-                                                        tone="custom"
-                                                        mono
-                                                        className={
-                                                            active
-                                                                ? "gap-1 bg-background/60 text-ui-label-strong"
-                                                                : "gap-1 bg-ui-fill-faint text-ui-label-tertiary"
-                                                        }
-                                                    >
-                                                        <span
-                                                            className={`size-1.5 rounded-full ${active ? "bg-ui-success" : "bg-foreground/25"}`}
-                                                        />
-                                                        {channel}
-                                                    </Badge>
-                                                )
-                                            })}
+                                    {agent.is_online && agent.metrics && (
+                                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[10px] font-mono px-0.5">
+                                            <MiniMetricRing label="CPU" percent={agent.metrics.cpu.usage_percent} />
+                                            <MiniMetricRing
+                                                label="MEM"
+                                                percent={usage_percent(
+                                                    agent.metrics.memory.used_bytes,
+                                                    agent.metrics.memory.total_bytes
+                                                )}
+                                            />
+                                            {peak_gpu !== null && <MiniMetricRing label="GPU" percent={peak_gpu} />}
                                         </div>
                                     )}
 
@@ -308,20 +460,63 @@ export function NodesScreen() {
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         <div className="flex items-center gap-1">
-                                            {!is_active && (
-                                                <Button
-                                                    variant="ghost"
-                                                    shape="none"
-                                                    motion="rubber"
-                                                    click_effect={button_effects.bounce(1, 1.15)}
-                                                    onClick={() => session_controller.select_agent(agent_id)}
-                                                    title="Activate"
-                                                    aria-label="Activate"
-                                                    className="size-7 rounded-lg bg-background/80 hover:bg-background text-ui-label-strong"
-                                                >
-                                                    <Power className="size-3.5" />
-                                                </Button>
+                                            {agent.is_online && (
+                                                <>
+                                                    <Button
+                                                        variant="ghost"
+                                                        shape="none"
+                                                        motion="rubber"
+                                                        click_effect={button_effects.bounce(1, 1.15)}
+                                                        onClick={() => handle_open_terminal(agent.id)}
+                                                        title="Open Terminal"
+                                                        aria-label="Open Terminal"
+                                                        className="size-7 rounded-lg bg-background/80 hover:bg-background text-ui-label-strong"
+                                                    >
+                                                        <Terminal className="size-3.5" />
+                                                    </Button>
+
+                                                    <Button
+                                                        variant="ghost"
+                                                        shape="none"
+                                                        motion="rubber"
+                                                        click_effect={button_effects.bounce(1, 1.15)}
+                                                        onClick={() => handle_open_exec(agent.id)}
+                                                        title="Run Command / Task"
+                                                        aria-label="Run Command / Task"
+                                                        className="size-7 rounded-lg bg-background/80 hover:bg-background text-ui-label-strong"
+                                                    >
+                                                        <Zap className="size-3.5" />
+                                                    </Button>
+
+                                                    <Button
+                                                        variant="ghost"
+                                                        shape="none"
+                                                        motion="rubber"
+                                                        onClick={() => handle_open_resources(agent.id)}
+                                                        title="Resources"
+                                                        aria-label="Resources"
+                                                        className="size-7 rounded-lg"
+                                                    >
+                                                        <Cpu className="size-3.5" />
+                                                    </Button>
+                                                </>
                                             )}
+
+                                            <Button
+                                                variant="ghost"
+                                                shape="none"
+                                                motion="rubber"
+                                                onClick={() => void handle_copy_env(agent)}
+                                                title={is_env_copied ? "Copied env export" : "Copy env export"}
+                                                aria-label={is_env_copied ? "Copied env export" : "Copy env export"}
+                                                className="size-7 rounded-lg"
+                                            >
+                                                {is_env_copied ? (
+                                                    <Check className="size-3.5 text-ui-success" />
+                                                ) : (
+                                                    <Copy className="size-3.5" />
+                                                )}
+                                            </Button>
 
                                             <Button
                                                 variant="ghost"
@@ -330,7 +525,7 @@ export function NodesScreen() {
                                                 click_effect={button_effects.bounce(1, 1.15)}
                                                 onClick={() => {
                                                     if (agent.is_checking) return
-                                                    session_controller.refresh_agent_status(agent_id)
+                                                    void session_controller.refresh_agent(agent.id)
                                                 }}
                                                 title="Check"
                                                 aria-label="Check"
@@ -344,7 +539,7 @@ export function NodesScreen() {
                                             <Button
                                                 variant="ghost"
                                                 shape="none"
-                                                onClick={() => handle_open_edit_sheet(agent_id)}
+                                                onClick={() => handle_open_edit_sheet(agent.id)}
                                                 title="Edit"
                                                 aria-label="Edit"
                                                 className="size-7 rounded-lg"
@@ -356,7 +551,7 @@ export function NodesScreen() {
                                         <Button
                                             variant="ghost"
                                             shape="none"
-                                            onClick={() => session_controller.remove_agent(agent_id)}
+                                            onClick={() => set_delete_target(agent)}
                                             title="Delete"
                                             aria-label="Delete"
                                             className="size-7 rounded-lg text-ui-label-tertiary hover:text-ui-destructive hover:bg-ui-destructive-subtle"
@@ -455,6 +650,28 @@ export function NodesScreen() {
                     </div>
                 </div>
             </FullscreenSheet>
+
+            <NodeResourcesSheet agent_id={resources_agent_id} on_close={handle_close_resources} />
+            <NodeConfigSheet open={is_config_sheet_open} on_close={handle_close_config} />
+
+            <Alert
+                open={Boolean(delete_target)}
+                on_close={() => set_delete_target(null)}
+                title="Delete Node"
+                message={delete_target ? `Remove "${delete_target.name}" from this device?` : ""}
+                actions={[
+                    { key: "cancel", label: "Cancel" },
+                    {
+                        key: "delete",
+                        label: "Delete",
+                        primary: true,
+                        on_click: () => {
+                            if (!delete_target) return
+                            session_controller.remove_agent(delete_target.id)
+                        }
+                    }
+                ]}
+            />
         </div>
     )
 }

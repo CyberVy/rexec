@@ -1,14 +1,14 @@
 "use client"
 
-import { Play, Square, Trash2, Copy, Check } from "lucide-react"
+import { Play, Square, Trash2, Copy, Check, Layers, Loader2 } from "lucide-react"
 import { useState, useRef, useCallback, useMemo } from "react"
 import { Badge, Button, button_effects, EmptyState, Text, TextField, screen_switcher_controller } from "@/components"
 import { useController, useMediaQuery } from "@/components/hooks"
 import { parse_ansi_chunks, strip_ansi } from "@/core/ansi"
 import { exec_controller } from "@/core/controllers/exec_controller"
-import { session_controller } from "@/core/controllers/session_controller"
+import { get_total_running_tasks, session_controller } from "@/core/controllers/session_controller"
 import { ExecShortcutBar } from "./ExecShortcutBar"
-import { ViewTopBar, build_terminal_run_style } from "../shared"
+import { NodePickerButton, ViewTopBar, build_terminal_run_style } from "../shared"
 
 export function ExecScreen() {
     const exec_state = useController(exec_controller, {
@@ -17,7 +17,11 @@ export function ExecScreen() {
     const session_state = useController(session_controller, {
         events: ["change"]
     })
-    const active_agent = session_state.active_agent_id ? session_state.agents[session_state.active_agent_id] : null
+
+    const target_agent = exec_state.target_node_id ? session_state.agents[exec_state.target_node_id] : null
+    const is_target_online = Boolean(target_agent?.is_online)
+    const running_tasks_count = get_total_running_tasks(session_state)
+
     const is_dark = useMediaQuery("(prefers-color-scheme: dark)")
     const rendered_runs = useMemo(() => parse_ansi_chunks(exec_state.chunks, is_dark), [exec_state.chunks, is_dark])
 
@@ -57,10 +61,25 @@ export function ExecScreen() {
         }
     }, [])
 
+    const handle_open_tasks = useCallback(() => {
+        screen_switcher_controller.hide_toolbar()
+        exec_controller.open_tasks_sheet()
+    }, [])
+
     const handle_run = (command_to_run?: string) => {
         const cmd = command_to_run ?? exec_state.command
-        if (!cmd.trim() || exec_state.is_running) return
+        if (!cmd.trim() || exec_state.is_running || exec_state.is_starting_detached) return
         void exec_controller.run(cmd)
+    }
+
+    const handle_run_detached = () => {
+        if (!exec_state.command.trim() || exec_state.is_running || exec_state.is_starting_detached) return
+        screen_switcher_controller.hide_toolbar()
+        void exec_controller.run_detached().then((task) => {
+            if (!task && !exec_controller.state.is_tasks_sheet_open) {
+                screen_switcher_controller.show_toolbar()
+            }
+        })
     }
 
     const handle_copy_output = async () => {
@@ -80,28 +99,41 @@ export function ExecScreen() {
     return (
         <div className="flex flex-col h-[calc(100vh-var(--ui-safe-top))] px-4 pt-3 pb-24 gap-2 min-h-0">
             <ViewTopBar active_screen="exec">
+                <NodePickerButton
+                    selected_node_id={exec_state.target_node_id}
+                    on_select={(node_id) => exec_controller.select_node(node_id)}
+                    disabled={exec_state.is_running || exec_state.is_starting_detached}
+                    className="max-w-32 sm:max-w-44"
+                />
+
                 <Button
                     variant="ghost"
                     shape="none"
-                    onClick={() => screen_switcher_controller.switch_screen("nodes")}
-                    title={
-                        active_agent
-                            ? `Active node: ${active_agent.name} (${session_state.agent_online ? "Online" : "Offline"})`
-                            : "Configure node agent"
-                    }
-                    className="flex-1 min-w-0 justify-start overflow-hidden h-7 px-2 rounded-md text-[11px] text-ui-label-secondary hover:text-ui-label-strong"
+                    motion="glass"
+                    onClick={handle_open_tasks}
+                    title="Detached Tasks"
+                    aria-label="Detached Tasks"
+                    className="h-7 px-2 rounded-lg text-[11px] shrink-0 bg-background/50 hover:bg-background/80 text-ui-label-secondary hover:text-ui-label-strong"
                 >
-                    <span className="flex w-full min-w-0 items-center gap-1.5">
-                        <span
-                            className={`size-2 rounded-full shrink-0 ${
-                                session_state.agent_online ? "bg-ui-success animate-pulse" : "bg-foreground/40"
-                            }`}
-                        />
-                        <Text variant="footnote" tone="inherit" mono truncate>
-                            {active_agent ? active_agent.name : "No Node"}
+                    <span className="inline-flex items-center gap-1.5">
+                        <Layers className="size-3 shrink-0" />
+                        <Text variant="footnote" tone="inherit" mono>
+                            Tasks
                         </Text>
+                        {running_tasks_count > 0 && (
+                            <Badge
+                                tone="custom"
+                                shape="pill"
+                                mono
+                                className="px-1.5 py-0 text-[10px] bg-ui-warning-subtle text-ui-warning"
+                            >
+                                {running_tasks_count}
+                            </Badge>
+                        )}
                     </span>
                 </Button>
+
+                <div className="flex-1 min-w-0" />
 
                 <div className="flex items-center gap-1 shrink-0">
                     <Button
@@ -154,7 +186,7 @@ export function ExecScreen() {
                         on_change={(value) => exec_controller.set_command(value)}
                         on_submit={(value) => handle_run(value)}
                         placeholder="Command to execute (e.g. uname -a, ls -la)"
-                        disabled={exec_state.is_running}
+                        disabled={exec_state.is_running || exec_state.is_starting_detached}
                         shape="none"
                         bordered={false}
                         padded={false}
@@ -168,7 +200,7 @@ export function ExecScreen() {
                             motion="rubber"
                             click_effect={button_effects.bounce(1, 1.15)}
                             onClick={() => exec_controller.abort()}
-                            className="px-4 py-1.5 rounded-lg bg-ui-destructive hover:bg-ui-destructive/85 text-ui-label-overlay font-medium text-xs font-mono"
+                            className="px-3.5 py-1.5 rounded-lg bg-ui-destructive hover:bg-ui-destructive/85 text-ui-label-overlay font-medium text-xs font-mono shrink-0"
                         >
                             <span className="inline-flex items-center gap-1.5">
                                 <Square className="size-3" />
@@ -178,21 +210,57 @@ export function ExecScreen() {
                             </span>
                         </Button>
                     ) : (
-                        <Button
-                            variant="unstyled"
-                            motion="rubber"
-                            click_effect={button_effects.bounce(1, 1.15)}
-                            onClick={() => handle_run()}
-                            disabled={!exec_state.command.trim()}
-                            className="px-4 py-1.5 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
-                        >
-                            <span className="inline-flex items-center gap-1.5">
-                                <Play className="size-3" />
-                                <Text variant="caption" weight="medium" tone="inherit" mono>
-                                    Run
-                                </Text>
-                            </span>
-                        </Button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                                variant="unstyled"
+                                motion="rubber"
+                                click_effect={button_effects.bounce(1, 1.15)}
+                                onClick={() => handle_run()}
+                                disabled={
+                                    !exec_state.command.trim() || !is_target_online || exec_state.is_starting_detached
+                                }
+                                title="Run command and stream output"
+                                className="px-3.5 py-1.5 rounded-lg bg-decorative-emerald-600 hover:bg-decorative-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-ui-label-overlay font-medium text-xs font-mono shadow-sm"
+                            >
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Play className="size-3" />
+                                    <Text variant="caption" weight="medium" tone="inherit" mono>
+                                        Run
+                                    </Text>
+                                </span>
+                            </Button>
+
+                            <Button
+                                variant="ghost"
+                                shape="none"
+                                motion="rubber"
+                                click_effect={button_effects.bounce(1, 1.15)}
+                                onClick={handle_run_detached}
+                                disabled={
+                                    !exec_state.command.trim() || !is_target_online || exec_state.is_starting_detached
+                                }
+                                title="Start as detached background task"
+                                aria-label="Start as detached background task"
+                                className="h-7 px-2.5 rounded-lg bg-background/80 hover:bg-background text-ui-label-strong font-mono text-xs"
+                            >
+                                <span className="inline-flex items-center gap-1">
+                                    {exec_state.is_starting_detached ? (
+                                        <Loader2 className="size-3 animate-spin" />
+                                    ) : (
+                                        <Layers className="size-3" />
+                                    )}
+                                    <Text
+                                        variant="footnote"
+                                        weight="medium"
+                                        tone="inherit"
+                                        mono
+                                        className="hidden sm:inline"
+                                    >
+                                        Detach
+                                    </Text>
+                                </span>
+                            </Button>
+                        </div>
                     )}
                 </div>
 
@@ -204,7 +272,7 @@ export function ExecScreen() {
                         value={exec_state.cwd}
                         on_change={(value) => exec_controller.set_cwd(value)}
                         placeholder="Optional working directory (e.g. /workspace)"
-                        disabled={exec_state.is_running}
+                        disabled={exec_state.is_running || exec_state.is_starting_detached}
                         shape="none"
                         bordered={false}
                         padded={false}
@@ -225,9 +293,9 @@ export function ExecScreen() {
                             variant="footnote"
                             tone="inherit"
                             mono
-                            className="text-decorative-amber-500 flex items-center gap-1"
+                            className="text-ui-warning flex items-center gap-1"
                         >
-                            <span className="size-1.5 rounded-full bg-decorative-amber-500 animate-pulse" />
+                            <span className="size-1.5 rounded-full bg-ui-warning animate-pulse" />
                             Streaming...
                         </Text>
                     )}
@@ -260,7 +328,11 @@ export function ExecScreen() {
             >
                 {exec_state.chunks.length === 0 && !exec_state.error && !exec_state.is_running && (
                     <EmptyState
-                        title="Execute a command to stream remote stdout / stderr in real time."
+                        title={
+                            is_target_online
+                                ? "Run a command or launch a detached task."
+                                : "Select an online node to execute commands."
+                        }
                         className="h-full font-mono"
                     />
                 )}

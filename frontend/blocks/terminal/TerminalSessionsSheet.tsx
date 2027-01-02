@@ -3,7 +3,9 @@
 import { X, ArrowLeft, Plus, Trash2, RefreshCw, MapPin } from "lucide-react"
 import { useController } from "@/components/hooks"
 import { Badge, Button, button_effects, EmptyState, FullscreenSheet, List, ListRow, Text } from "@/components"
+import { format_bytes, format_pty_ttl } from "@/core/format"
 import { pty_controller } from "@/core/controllers/pty_controller"
+import { session_controller } from "@/core/controllers/session_controller"
 
 export interface TerminalSessionsSheetProps {
     open: boolean
@@ -14,22 +16,31 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
     const pty_state = useController(pty_controller, {
         events: ["change"]
     })
+    const session_state = useController(session_controller, {
+        events: ["change"]
+    })
+    const selected_agent = pty_state.node_id ? session_state.agents[pty_state.node_id] : null
 
     return (
         <FullscreenSheet open={open} on_close={on_close} duration={250} safe_inset>
             <div className="flex flex-col w-full h-full">
                 <div className="w-full max-w-2xl mx-auto px-2 sm:px-4 py-3 flex items-center justify-between border-b border-ui-separator shrink-0">
-                    <div className="flex items-center gap-2.5">
-                        <Text variant="headline" mono>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <Text variant="headline" mono truncate>
                             Terminal Sessions
                         </Text>
-                        <Badge tone="subtle" shape="pill" mono className="px-2 text-[11px]">
+                        {selected_agent && (
+                            <Badge tone="subtle" shape="pill" mono className="px-2 text-[11px] max-w-28 truncate">
+                                {selected_agent.name}
+                            </Badge>
+                        )}
+                        <Badge tone="subtle" shape="pill" mono className="px-2 text-[11px] shrink-0">
                             {pty_state.is_listing && pty_state.sessions.length === 0
                                 ? "Checking..."
-                                : `${pty_state.sessions.length} Available`}
+                                : `${pty_state.sessions.length}`}
                         </Badge>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         <Button
                             variant="ghost"
                             size="icon"
@@ -69,10 +80,6 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                                 {pty_state.sessions.map((s) => {
                                     const is_current =
                                         s.session_id === pty_state.session_id && pty_state.status === "connected"
-                                    const time_left_min = Math.max(
-                                        0,
-                                        Math.ceil((s.remaining_ttl_ms ?? s.orphan_ttl_ms) / 60000)
-                                    )
                                     return (
                                         <ListRow
                                             key={s.session_id}
@@ -105,33 +112,33 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                                                 </span>
                                             }
                                             subtitle={
-                                                <Text
-                                                    variant="footnote"
-                                                    tone="inherit"
-                                                    mono
-                                                    className="inline-flex items-center gap-2"
-                                                >
-                                                    <span className="capitalize">{s.status}</span>
-                                                    {s.persistent ? (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>No TTL</span>
-                                                        </>
-                                                    ) : s.status === "detached" ? (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>~{time_left_min}m TTL left</span>
-                                                        </>
-                                                    ) : null}
-                                                    {s.buffered_bytes > 0 && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>
-                                                                {Math.round(s.buffered_bytes / 1024)} KB buffered
-                                                            </span>
-                                                        </>
+                                                <div className="flex flex-col gap-0.5 min-w-0">
+                                                    <Text
+                                                        variant="footnote"
+                                                        tone="inherit"
+                                                        mono
+                                                        className="inline-flex flex-wrap items-center gap-1.5"
+                                                    >
+                                                        <span className="capitalize">{s.status}</span>
+                                                        {(s.persistent || s.status === "detached") && (
+                                                            <>
+                                                                <span>·</span>
+                                                                <span>{format_pty_ttl(s)}</span>
+                                                            </>
+                                                        )}
+                                                        {s.buffered_bytes > 0 && (
+                                                            <>
+                                                                <span>·</span>
+                                                                <span>{format_bytes(s.buffered_bytes)}</span>
+                                                            </>
+                                                        )}
+                                                    </Text>
+                                                    {s.cwd && (
+                                                        <Text variant="footnote" tone="tertiary" mono truncate>
+                                                            {s.cwd}
+                                                        </Text>
                                                     )}
-                                                </Text>
+                                                </div>
                                             }
                                             trailing={
                                                 <div className="flex items-center gap-1.5">
@@ -149,7 +156,7 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                                                         }
                                                         title={
                                                             s.persistent
-                                                                ? "Disable persistence (restore 10m orphan TTL)"
+                                                                ? "Disable persistence (restore orphan TTL)"
                                                                 : "Enable persistence (keep alive indefinitely)"
                                                         }
                                                         className={`size-7 rounded-lg font-mono ${
@@ -216,6 +223,7 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                         motion="glass"
                         click_effect={button_effects.bounce(1, 1.15)}
                         className="px-5 h-10"
+                        disabled={!selected_agent?.is_online}
                         onClick={() => {
                             void pty_controller.new_session()
                             on_close()

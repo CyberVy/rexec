@@ -28,7 +28,7 @@ async function init_runtime_inject(): Promise<void> {
 function mount() {
     void init_runtime_inject().finally(() => {
         mount_debug_controllers()
-        session_controller.start_auto_refresh(10000)
+        session_controller.start_auto_refresh()
         const root_element = document.getElementById("root")
         if (root_element) {
             createRoot(root_element).render(<App />)
