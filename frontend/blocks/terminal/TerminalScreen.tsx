@@ -29,7 +29,8 @@ export function TerminalScreen() {
 
     const online_agents = get_online_agents(session_state)
     const selected_agent = pty_state.node_id ? session_state.agents[pty_state.node_id] : null
-    const is_selected_online = Boolean(selected_agent?.is_online)
+    const is_selected_online = selected_agent?.status === "online"
+    const is_selected_checking = selected_agent?.status === "checking"
     const detached_sessions = pty_state.sessions.filter((s) => s.status === "detached")
     const is_checking_sessions = is_selected_online && pty_state.is_listing && detached_sessions.length === 0
 
@@ -290,13 +291,24 @@ export function TerminalScreen() {
                                     )}
                                 </div>
                             </div>
+                        ) : is_selected_checking && selected_agent ? (
+                            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-ui-fill-subtle text-ui-label-secondary font-mono">
+                                <Loader2 className="size-3.5 animate-spin shrink-0" />
+                                <Text variant="caption" weight="medium" tone="inherit" mono>
+                                    Checking {selected_agent.name}...
+                                </Text>
+                            </div>
                         ) : (
                             <div className="flex flex-col items-center gap-2.5">
                                 <Text variant="caption" tone="secondary" mono>
                                     {session_state.agent_ids.length === 0
                                         ? "No Nodes Configured"
                                         : selected_agent
-                                          ? `${selected_agent.name} is Offline`
+                                          ? selected_agent.status === "error"
+                                              ? `${selected_agent.name} Unreachable`
+                                              : selected_agent.status === "partial"
+                                                ? `${selected_agent.name} Partially Connected`
+                                                : `${selected_agent.name} is Offline`
                                           : "No Online Nodes"}
                                 </Text>
                                 <Button

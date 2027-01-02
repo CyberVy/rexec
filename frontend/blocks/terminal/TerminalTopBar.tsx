@@ -36,7 +36,7 @@ export function TerminalTopBar({
     })
 
     const selected_agent = pty_state.node_id ? session_state.agents[pty_state.node_id] : null
-    const is_node_online = Boolean(selected_agent?.is_online)
+    const is_node_online = selected_agent?.status === "online"
 
     const [is_actions_menu_open, set_is_actions_menu_open] = useState(false)
     const [is_buffer_copied, set_is_buffer_copied] = useState(false)

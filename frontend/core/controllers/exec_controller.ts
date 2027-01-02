@@ -73,7 +73,7 @@ export class ExecController extends BaseController<ExecState> {
                 next_target_id = pick_default_target_node_id()
             } else if (!current_id) {
                 next_target_id = pick_default_target_node_id()
-            } else if (!this.has_explicit_node && !current_agent?.is_online) {
+            } else if (!this.has_explicit_node && current_agent?.status !== "online") {
                 const online = get_online_agents(session_controller.state)
                 if (online.length > 0) {
                     next_target_id = online[0].id

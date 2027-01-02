@@ -45,11 +45,28 @@ import {
     get_sorted_agents,
     get_total_running_tasks,
     session_controller,
-    type AgentRecord
+    type AgentRecord,
+    type AgentStatus
 } from "@/core/controllers/session_controller"
 import { ViewTopBar } from "../shared"
 import { NodeConfigSheet } from "./NodeConfigSheet"
 import { NodeResourcesSheet } from "./NodeResourcesSheet"
+
+const AGENT_STATUS_LABEL: Record<AgentStatus, string> = {
+    online: "Online",
+    checking: "Checking",
+    partial: "Partial",
+    offline: "Offline",
+    error: "Error"
+}
+
+const AGENT_STATUS_DOT_CLASS: Record<AgentStatus, string> = {
+    online: "bg-ui-success animate-pulse",
+    checking: "bg-ui-warning animate-pulse",
+    partial: "bg-ui-warning",
+    offline: "bg-foreground/20",
+    error: "bg-ui-destructive"
+}
 
 function get_mini_meter_text_class(percent: number): string {
     const tone = get_usage_tone(percent)
@@ -99,7 +116,7 @@ export function NodesScreen() {
     const [delete_target, set_delete_target] = useState<AgentRecord | null>(null)
 
     const sorted_agents = get_sorted_agents(session)
-    const online_count = sorted_agents.filter((a) => a.is_online).length
+    const online_count = sorted_agents.filter((a) => a.status === "online").length
     const total_count = sorted_agents.length
     const total_running_tasks = get_total_running_tasks(session)
 
@@ -301,24 +318,12 @@ export function NodesScreen() {
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start">
                         {sorted_agents.map((agent) => {
+                            const is_online = agent.status === "online"
+                            const is_checking_node = agent.status === "checking" || agent.is_refreshing
                             const is_revealed = !!show_tokens[agent.id]
                             const is_env_copied = copied_env_id === agent.id
                             const running_tasks = count_agent_running_tasks(agent)
-                            const has_partial_channels =
-                                !!agent.channels &&
-                                (agent.channels.pty ||
-                                    agent.channels.exec ||
-                                    agent.channels.file ||
-                                    agent.channels.forward)
-                            const status_label = agent.is_online
-                                ? "Online"
-                                : agent.is_checking
-                                  ? "Checking"
-                                  : has_partial_channels
-                                    ? "Partial"
-                                    : agent.error
-                                      ? "Error"
-                                      : "Offline"
+                            const status_label = AGENT_STATUS_LABEL[agent.status]
                             const peak_gpu =
                                 agent.metrics && agent.metrics.gpus.length > 0
                                     ? Math.max(...agent.metrics.gpus.map((g) => g.utilization_percent))
@@ -330,14 +335,12 @@ export function NodesScreen() {
                                     role="button"
                                     tabIndex={0}
                                     onClick={() =>
-                                        agent.is_online
-                                            ? handle_open_resources(agent.id)
-                                            : handle_open_edit_sheet(agent.id)
+                                        is_online ? handle_open_resources(agent.id) : handle_open_edit_sheet(agent.id)
                                     }
                                     onKeyDown={(e) => {
                                         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                                             e.preventDefault()
-                                            if (agent.is_online) {
+                                            if (is_online) {
                                                 handle_open_resources(agent.id)
                                             } else {
                                                 handle_open_edit_sheet(agent.id)
@@ -349,13 +352,7 @@ export function NodesScreen() {
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span
-                                                className={`size-2 rounded-full shrink-0 ${
-                                                    agent.is_online
-                                                        ? "bg-ui-success animate-pulse"
-                                                        : agent.is_checking
-                                                          ? "bg-ui-warning animate-pulse"
-                                                          : "bg-foreground/20"
-                                                }`}
+                                                className={`size-2 rounded-full shrink-0 ${AGENT_STATUS_DOT_CLASS[agent.status]}`}
                                             />
                                             <Text variant="body" weight="semibold" truncate>
                                                 {agent.name}
@@ -382,18 +379,19 @@ export function NodesScreen() {
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                            {agent.is_online && agent.latency_ms !== null && (
+                                            {is_online && agent.latency_ms !== null && (
                                                 <Text variant="footnote" tone="secondary" mono>
                                                     {agent.latency_ms}ms
                                                 </Text>
                                             )}
                                             <Text
                                                 variant="caption"
-                                                tone={agent.error && !agent.is_online ? "inherit" : "secondary"}
+                                                tone={agent.status === "error" ? "inherit" : "secondary"}
                                                 mono
-                                                className={
-                                                    agent.error && !agent.is_online ? "text-ui-destructive" : undefined
+                                                title={
+                                                    agent.status === "error" ? (agent.error ?? undefined) : undefined
                                                 }
+                                                className={agent.status === "error" ? "text-ui-destructive" : undefined}
                                             >
                                                 {status_label}
                                             </Text>
@@ -441,7 +439,7 @@ export function NodesScreen() {
                                         </div>
                                     </div>
 
-                                    {agent.is_online && agent.metrics && (
+                                    {is_online && agent.metrics && (
                                         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[10px] font-mono px-0.5">
                                             <MiniMetricRing label="CPU" percent={agent.metrics.cpu.usage_percent} />
                                             <MiniMetricRing
@@ -460,7 +458,7 @@ export function NodesScreen() {
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         <div className="flex items-center gap-1">
-                                            {agent.is_online && (
+                                            {is_online && (
                                                 <>
                                                     <Button
                                                         variant="ghost"
@@ -524,7 +522,7 @@ export function NodesScreen() {
                                                 motion="rubber"
                                                 click_effect={button_effects.bounce(1, 1.15)}
                                                 onClick={() => {
-                                                    if (agent.is_checking) return
+                                                    if (is_checking_node) return
                                                     void session_controller.refresh_agent(agent.id)
                                                 }}
                                                 title="Check"
@@ -532,7 +530,7 @@ export function NodesScreen() {
                                                 className="size-7 rounded-lg"
                                             >
                                                 <Activity
-                                                    className={`size-3.5 ${agent.is_checking ? "animate-pulse" : ""}`}
+                                                    className={`size-3.5 ${is_checking_node ? "animate-pulse" : ""}`}
                                                 />
                                             </Button>
 

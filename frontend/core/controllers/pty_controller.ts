@@ -103,7 +103,11 @@ export class PtyController extends BaseController<PtyState> {
                 if (fallback_id) {
                     this.update_state({ node_id: fallback_id })
                 }
-            } else if (!this.has_explicit_node && this.state.status === "disconnected" && !current_agent?.is_online) {
+            } else if (
+                !this.has_explicit_node &&
+                this.state.status === "disconnected" &&
+                current_agent?.status !== "online"
+            ) {
                 const online = get_online_agents(session_controller.state)
                 if (online.length > 0 && online[0].id !== current_id) {
                     this.reset_for_node_switch(online[0].id)
@@ -115,7 +119,7 @@ export class PtyController extends BaseController<PtyState> {
             this.last_session_sync_key = next_key
 
             const target_agent = this.state.node_id ? session_controller.state.agents[this.state.node_id] : undefined
-            if (!target_agent || !target_agent.hub_url || !target_agent.is_online) {
+            if (!target_agent || !target_agent.hub_url || target_agent.status !== "online") {
                 if (this.state.sessions.length > 0 || this.state.is_listing) {
                     this.update_state({ sessions: [], is_listing: false })
                 }
@@ -134,7 +138,7 @@ export class PtyController extends BaseController<PtyState> {
     private get_session_sync_key(): string {
         const node_id = this.state.node_id ?? ""
         const agent = node_id ? session_controller.state.agents[node_id] : undefined
-        return `${node_id}:${agent?.hub_url ?? ""}:${Boolean(agent?.is_online)}`
+        return `${node_id}:${agent?.hub_url ?? ""}:${agent?.status === "online"}`
     }
 
     private reset_for_node_switch(next_node_id: string | null): void {
@@ -170,7 +174,7 @@ export class PtyController extends BaseController<PtyState> {
             this.reset_for_node_switch(node_id)
             this.last_session_sync_key = this.get_session_sync_key()
             const target = session_controller.state.agents[node_id]
-            if (target?.is_online) {
+            if (target?.status === "online") {
                 void this.refresh_sessions()
                 void this.load_directory()
             }

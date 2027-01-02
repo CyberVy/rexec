@@ -6,7 +6,35 @@ import { useController } from "@/components/hooks"
 import { Button, Menu, Popover, Text, screen_switcher_controller } from "@/components"
 import type { PopoverPosition } from "@/components"
 import { summarize_metrics } from "@/core/format"
-import { count_agent_running_tasks, get_sorted_agents, session_controller } from "@/core/controllers/session_controller"
+import {
+    count_agent_running_tasks,
+    get_sorted_agents,
+    session_controller,
+    type AgentStatus
+} from "@/core/controllers/session_controller"
+
+const NODE_STATUS_TITLE: Record<AgentStatus, string> = {
+    online: "Online",
+    checking: "Checking",
+    partial: "Partial",
+    offline: "Offline",
+    error: "Error"
+}
+
+const NODE_STATUS_DESC: Record<Exclude<AgentStatus, "online">, string> = {
+    checking: "checking...",
+    partial: "partial",
+    offline: "offline",
+    error: "error"
+}
+
+const NODE_STATUS_DOT_CLASS: Record<AgentStatus, string> = {
+    online: "bg-ui-success",
+    checking: "bg-ui-warning animate-pulse",
+    partial: "bg-ui-warning",
+    offline: "bg-foreground/30",
+    error: "bg-ui-destructive"
+}
 
 export interface NodePickerButtonProps {
     selected_node_id: string | null
@@ -69,7 +97,7 @@ export function NodePickerButton({
                     aria-expanded={is_open}
                     title={
                         selected_agent
-                            ? `${selected_agent.name} (${selected_agent.is_online ? "Online" : "Offline"})`
+                            ? `${selected_agent.name} (${NODE_STATUS_TITLE[selected_agent.status]})`
                             : placeholder
                     }
                     className={`h-7 px-2 rounded-lg text-[11px] max-w-36 sm:max-w-44 shrink-0 bg-background/50 hover:bg-background/80 text-ui-label-secondary hover:text-ui-label-strong ${className ?? ""}`}
@@ -77,11 +105,7 @@ export function NodePickerButton({
                     <span className="inline-flex items-center gap-1.5 min-w-0">
                         <span
                             className={`size-2 rounded-full shrink-0 ${
-                                selected_agent?.is_online
-                                    ? "bg-ui-success"
-                                    : selected_agent?.is_checking
-                                      ? "bg-ui-warning animate-pulse"
-                                      : "bg-foreground/30"
+                                selected_agent ? NODE_STATUS_DOT_CLASS[selected_agent.status] : "bg-foreground/30"
                             }`}
                         />
                         <Text variant="footnote" tone="inherit" mono truncate>
@@ -101,7 +125,7 @@ export function NodePickerButton({
                         items: sorted_agents.map((agent) => {
                             const running_tasks = count_agent_running_tasks(agent)
                             const desc_parts: string[] = []
-                            if (agent.is_online) {
+                            if (agent.status === "online") {
                                 if (running_tasks > 0) {
                                     desc_parts.push(running_tasks === 1 ? "1 task" : `${running_tasks} tasks`)
                                 }
@@ -112,27 +136,15 @@ export function NodePickerButton({
                                 } else if (desc_parts.length === 0) {
                                     desc_parts.push("online")
                                 }
-                            } else if (agent.is_checking) {
-                                desc_parts.push("checking...")
                             } else {
-                                desc_parts.push(agent.error ? "error" : "offline")
+                                desc_parts.push(NODE_STATUS_DESC[agent.status])
                             }
 
                             return {
                                 key: agent.id,
                                 label: agent.name,
                                 description: desc_parts.join(" · "),
-                                icon: (
-                                    <span
-                                        className={`size-2 rounded-full ${
-                                            agent.is_online
-                                                ? "bg-ui-success"
-                                                : agent.is_checking
-                                                  ? "bg-ui-warning animate-pulse"
-                                                  : "bg-foreground/25"
-                                        }`}
-                                    />
-                                ),
+                                icon: <span className={`size-2 rounded-full ${NODE_STATUS_DOT_CLASS[agent.status]}`} />,
                                 on_click: () => {
                                     on_select(agent.id)
                                     set_is_open(false)

@@ -7,7 +7,22 @@ import { parse_nodes_config, serialize_nodes_config } from "@/core/node_config"
 const logger = consola.withTag("SessionController")
 
 const HEALTH_TIMEOUT_MS = 6000
+const HEALTH_POLL_INTERVAL_MS = 15_000
+const HEALTH_RETRY_DELAY_MS = 1000
+const HEALTH_RECOVERY_INTERVAL_MS = 5000
+const HEALTH_FAILURE_THRESHOLD = 2
+const DETAIL_POLL_INTERVAL_MS = 5000
 const DETAIL_TIMEOUT_MS = 8000
+
+export type AgentStatus = "checking" | "online" | "partial" | "offline" | "error"
+
+const AGENT_STATUS_SORT_RANK: Record<AgentStatus, number> = {
+    online: 0,
+    checking: 1,
+    partial: 2,
+    offline: 3,
+    error: 4
+}
 
 export interface TaskNotification {
     id: string
@@ -25,10 +40,10 @@ export interface AgentRecord {
     hub_url: string
     token: string
     node_id?: string
-    is_online: boolean
+    status: AgentStatus
+    is_refreshing: boolean
     channels?: HubChannelHealth
     latency_ms: number | null
-    is_checking: boolean
     last_checked_at: number | null
     error: string | null
     active_tasks: number
@@ -49,17 +64,24 @@ export interface SessionState {
     notification: TaskNotification | null
 }
 
+interface AgentProbeRuntime {
+    controller: AbortController | null
+    timer: ReturnType<typeof setTimeout> | null
+    consecutive_failures: number
+}
+
 const order_store = new LocalStorageMap<string[]>("rexec_orders")
 const agent_store = new LocalStorageMap<StoredAgentEntity>("rexec_agents")
 
 function create_runtime_record(stored: StoredAgentEntity): AgentRecord {
+    const has_hub_url = stored.hub_url.trim().length > 0
     return {
         ...stored,
-        is_online: false,
+        status: has_hub_url ? "checking" : "error",
+        is_refreshing: false,
         latency_ms: null,
-        is_checking: false,
         last_checked_at: null,
-        error: null,
+        error: has_hub_url ? null : "Hub URL is empty",
         active_tasks: 0,
         metrics: null,
         metrics_updated_at: null,
@@ -70,15 +92,24 @@ function create_runtime_record(stored: StoredAgentEntity): AgentRecord {
     }
 }
 
-function get_agent_sort_rank(agent: AgentRecord): number {
-    if (agent.is_online) return 0
-    if (agent.is_checking) return 1
-    if (!agent.error) return 2
-    return 3
+function derive_hub_status(hub_status: HubStatus): "online" | "partial" | "offline" {
+    if (hub_status.agent_connected) return "online"
+    const channels = hub_status.channels
+    if (channels && (channels.pty || channels.exec || channels.file || channels.forward)) {
+        return "partial"
+    }
+    return "offline"
+}
+
+function is_transient_health_error(err: unknown, timed_out: boolean, message: string): boolean {
+    if (timed_out) return true
+    if (err instanceof SyntaxError) return false
+    if (/^HTTP 4(?!08|29)\d\d\b/.test(message)) return false
+    return true
 }
 
 export function count_agent_running_tasks(agent: AgentRecord): number {
-    if (!agent.is_online) return 0
+    if (agent.status !== "online") return 0
     if (agent.tasks_loaded) {
         return agent.tasks.filter((task) => task.status === "running").length
     }
@@ -93,14 +124,14 @@ export function get_sorted_agents(state: Readonly<SessionState>): AgentRecord[] 
     }
     const order_index = new Map(state.agent_ids.map((id, idx) => [id, idx]))
     return list.sort((a, b) => {
-        const rank_diff = get_agent_sort_rank(a) - get_agent_sort_rank(b)
+        const rank_diff = AGENT_STATUS_SORT_RANK[a.status] - AGENT_STATUS_SORT_RANK[b.status]
         if (rank_diff !== 0) return rank_diff
         return (order_index.get(a.id) ?? 0) - (order_index.get(b.id) ?? 0)
     })
 }
 
 export function get_online_agents(state: Readonly<SessionState>): AgentRecord[] {
-    return get_sorted_agents(state).filter((agent) => agent.is_online)
+    return get_sorted_agents(state).filter((agent) => agent.status === "online")
 }
 
 export function get_total_running_tasks(state: Readonly<SessionState>): number {
@@ -113,10 +144,12 @@ export function get_total_running_tasks(state: Readonly<SessionState>): number {
 }
 
 export class SessionController extends BaseController<SessionState> {
-    private health_timer: ReturnType<typeof setInterval> | null = null
+    private is_monitoring = false
+    private health_interval_ms = HEALTH_POLL_INTERVAL_MS
+    private detail_interval_ms = DETAIL_POLL_INTERVAL_MS
     private detail_timer: ReturnType<typeof setInterval> | null = null
     private readonly callers = new Map<string, { hub_url: string; token: string; caller: RexecCaller }>()
-    private readonly health_requests = new Map<string, AbortController>()
+    private readonly probes = new Map<string, AgentProbeRuntime>()
     private readonly metrics_requests = new Map<string, AbortController>()
     private readonly tasks_requests = new Map<string, AbortController>()
     private readonly task_watchers = new Map<string, AbortController>()
@@ -147,6 +180,45 @@ export class SessionController extends BaseController<SessionState> {
         }
     }
 
+    private is_page_visible(): boolean {
+        return typeof document === "undefined" || document.visibilityState !== "hidden"
+    }
+
+    private get_probe_runtime(agent_id: string): AgentProbeRuntime {
+        let runtime = this.probes.get(agent_id)
+        if (!runtime) {
+            runtime = { controller: null, timer: null, consecutive_failures: 0 }
+            this.probes.set(agent_id, runtime)
+        }
+        return runtime
+    }
+
+    private clear_probe_timer(agent_id: string): void {
+        const runtime = this.probes.get(agent_id)
+        if (!runtime?.timer) return
+        clearTimeout(runtime.timer)
+        runtime.timer = null
+    }
+
+    private schedule_next_probe(agent_id: string, delay_ms: number): void {
+        this.clear_probe_timer(agent_id)
+        if (!this.is_monitoring || !this.is_page_visible()) return
+        if (!this.state.agents[agent_id]) return
+
+        const runtime = this.get_probe_runtime(agent_id)
+        runtime.timer = setTimeout(() => {
+            runtime.timer = null
+            void this.refresh_agent_status(agent_id, { explicit: false, auto_fetch_details: true })
+        }, delay_ms)
+    }
+
+    private get_steady_probe_delay(status: AgentStatus): number {
+        if (status === "error" || status === "partial") {
+            return Math.min(this.health_interval_ms, HEALTH_RECOVERY_INTERVAL_MS)
+        }
+        return this.health_interval_ms
+    }
+
     private dispose_caller(key: string): void {
         const entry = this.callers.get(key)
         if (!entry) return
@@ -172,14 +244,52 @@ export class SessionController extends BaseController<SessionState> {
         return false
     }
 
-    private cleanup_agent_runtime(agent_id: string): void {
-        this.health_requests.get(agent_id)?.abort()
-        this.health_requests.delete(agent_id)
+    private clear_agent_detail_requests(agent_id: string): void {
         this.metrics_requests.get(agent_id)?.abort()
         this.metrics_requests.delete(agent_id)
         this.tasks_requests.get(agent_id)?.abort()
         this.tasks_requests.delete(agent_id)
         this.abort_agent_watchers(agent_id)
+    }
+
+    private cleanup_agent_runtime(agent_id: string): void {
+        const runtime = this.probes.get(agent_id)
+        if (runtime) {
+            if (runtime.timer) clearTimeout(runtime.timer)
+            runtime.controller?.abort()
+            this.probes.delete(agent_id)
+        }
+        this.clear_agent_detail_requests(agent_id)
+    }
+
+    private pause_all_timers(): void {
+        for (const agent_id of this.probes.keys()) {
+            this.clear_probe_timer(agent_id)
+        }
+        if (this.detail_timer) {
+            clearInterval(this.detail_timer)
+            this.detail_timer = null
+        }
+    }
+
+    private resume_monitoring(poll_now: boolean): void {
+        this.pause_all_timers()
+        if (!this.is_monitoring || !this.is_page_visible()) return
+
+        if (poll_now) {
+            void this.refresh_all_agents(false)
+        } else {
+            for (const id of this.state.agent_ids) {
+                const agent = this.state.agents[id]
+                if (agent) {
+                    this.schedule_next_probe(id, this.get_steady_probe_delay(agent.status))
+                }
+            }
+        }
+
+        this.detail_timer = setInterval(() => {
+            void this.refresh_all_details()
+        }, this.detail_interval_ms)
     }
 
     public add_agent(params: { name?: string; hub_url: string; token: string }): string {
@@ -248,7 +358,7 @@ export class SessionController extends BaseController<SessionState> {
             : {
                   ...existing,
                   ...updated_stored,
-                  error: null
+                  error: existing.status === "error" ? null : existing.error
               }
 
         this.update_state({
@@ -366,15 +476,25 @@ export class SessionController extends BaseController<SessionState> {
 
         const explicit = options?.explicit ?? false
         const auto_fetch_details = options?.auto_fetch_details ?? true
+        const runtime = this.get_probe_runtime(agent_id)
+
+        this.clear_probe_timer(agent_id)
 
         if (!agent.hub_url) {
+            runtime.controller?.abort()
+            runtime.controller = null
+            runtime.consecutive_failures = 0
+            this.clear_agent_detail_requests(agent_id)
+
             const error_record: AgentRecord = {
                 ...agent,
-                is_online: false,
+                status: "error",
+                is_refreshing: false,
                 channels: undefined,
-                is_checking: false,
+                latency_ms: null,
                 active_tasks: 0,
                 metrics: null,
+                metrics_updated_at: null,
                 metrics_error: null,
                 tasks: [],
                 tasks_loaded: false,
@@ -387,15 +507,24 @@ export class SessionController extends BaseController<SessionState> {
             return null
         }
 
-        const prev_online = agent.is_online
+        const prev_status = agent.status
         const { hub_url, token } = agent
 
-        this.health_requests.get(agent_id)?.abort()
+        runtime.controller?.abort()
         const controller = new AbortController()
-        this.health_requests.set(agent_id, controller)
+        runtime.controller = controller
+        if (explicit) {
+            runtime.consecutive_failures = 0
+        }
 
         if (explicit) {
-            const checking_record: AgentRecord = { ...agent, is_checking: true, error: null }
+            const next_status: AgentStatus = agent.status === "online" ? "online" : "checking"
+            const checking_record: AgentRecord = {
+                ...agent,
+                status: next_status,
+                is_refreshing: true,
+                error: next_status === "checking" ? null : agent.error
+            }
             this.update_state({
                 agents: { ...this.state.agents, [agent_id]: checking_record }
             })
@@ -413,7 +542,7 @@ export class SessionController extends BaseController<SessionState> {
 
         try {
             const status = await caller.get_status(controller.signal)
-            if (this.health_requests.get(agent_id) !== controller || controller.signal.aborted) {
+            if (runtime.controller !== controller || controller.signal.aborted) {
                 return null
             }
 
@@ -422,8 +551,10 @@ export class SessionController extends BaseController<SessionState> {
                 return null
             }
 
+            runtime.consecutive_failures = 0
             const latency = Math.round(performance.now() - start_time)
             const resolved_node_id = status.node_id || latest.node_id
+            const next_status = derive_hub_status(status)
 
             if (status.node_id && status.node_id !== latest.node_id) {
                 const stored = agent_store.get(agent_id)
@@ -432,13 +563,13 @@ export class SessionController extends BaseController<SessionState> {
                 }
             }
 
-            if (status.agent_connected) {
+            if (next_status === "online") {
                 const active_tasks = status.active_tasks ?? 0
                 const updated_record: AgentRecord = {
                     ...latest,
                     node_id: resolved_node_id,
-                    is_checking: false,
-                    is_online: true,
+                    status: "online",
+                    is_refreshing: false,
                     channels: status.channels,
                     latency_ms: latency,
                     active_tasks,
@@ -450,7 +581,7 @@ export class SessionController extends BaseController<SessionState> {
                 })
 
                 if (auto_fetch_details) {
-                    if (!prev_online) {
+                    if (prev_status !== "online") {
                         void Promise.all([this.refresh_agent_metrics(agent_id), this.refresh_agent_tasks(agent_id)])
                     } else if (active_tasks > 0 && !this.has_watchers_for_agent(agent_id)) {
                         void this.refresh_agent_tasks(agent_id)
@@ -461,8 +592,8 @@ export class SessionController extends BaseController<SessionState> {
                 const offline_record: AgentRecord = {
                     ...latest,
                     node_id: resolved_node_id,
-                    is_checking: false,
-                    is_online: false,
+                    status: next_status,
+                    is_refreshing: false,
                     channels: status.channels,
                     latency_ms: latency,
                     active_tasks: 0,
@@ -480,9 +611,10 @@ export class SessionController extends BaseController<SessionState> {
                 })
             }
 
+            this.schedule_next_probe(agent_id, this.get_steady_probe_delay(next_status))
             return status
         } catch (err) {
-            if (this.health_requests.get(agent_id) !== controller || (controller.signal.aborted && !timed_out)) {
+            if (runtime.controller !== controller || (controller.signal.aborted && !timed_out)) {
                 return null
             }
 
@@ -492,13 +624,36 @@ export class SessionController extends BaseController<SessionState> {
             }
 
             const message = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
+            runtime.consecutive_failures += 1
+
+            const should_confirm =
+                is_transient_health_error(err, timed_out, message) &&
+                runtime.consecutive_failures < HEALTH_FAILURE_THRESHOLD
+
+            if (should_confirm) {
+                logger.debug(
+                    `Transient health check failure for agent [${latest.name}] (${runtime.consecutive_failures}/${HEALTH_FAILURE_THRESHOLD}), retrying`,
+                    message
+                )
+                if (latest.is_refreshing) {
+                    this.update_state({
+                        agents: {
+                            ...this.state.agents,
+                            [agent_id]: { ...latest, is_refreshing: false }
+                        }
+                    })
+                }
+                this.schedule_next_probe(agent_id, HEALTH_RETRY_DELAY_MS)
+                return null
+            }
+
             logger.warn(`Health check failed for agent [${latest.name}]`, message)
             this.clear_agent_detail_requests(agent_id)
 
             const failed_record: AgentRecord = {
                 ...latest,
-                is_checking: false,
-                is_online: false,
+                status: "error",
+                is_refreshing: false,
                 channels: undefined,
                 latency_ms: null,
                 active_tasks: 0,
@@ -514,26 +669,19 @@ export class SessionController extends BaseController<SessionState> {
             this.update_state({
                 agents: { ...this.state.agents, [agent_id]: failed_record }
             })
+            this.schedule_next_probe(agent_id, this.get_steady_probe_delay("error"))
             return null
         } finally {
             clearTimeout(timer)
-            if (this.health_requests.get(agent_id) === controller) {
-                this.health_requests.delete(agent_id)
+            if (runtime.controller === controller) {
+                runtime.controller = null
             }
         }
     }
 
-    private clear_agent_detail_requests(agent_id: string): void {
-        this.metrics_requests.get(agent_id)?.abort()
-        this.metrics_requests.delete(agent_id)
-        this.tasks_requests.get(agent_id)?.abort()
-        this.tasks_requests.delete(agent_id)
-        this.abort_agent_watchers(agent_id)
-    }
-
     public async refresh_agent_metrics(agent_id: string): Promise<NodeMetrics | null> {
         const agent = this.state.agents[agent_id]
-        if (!agent || !agent.is_online) return null
+        if (!agent || agent.status !== "online") return null
 
         const caller = this.get_caller(agent_id)
         if (!caller) return null
@@ -553,7 +701,7 @@ export class SessionController extends BaseController<SessionState> {
             if (this.metrics_requests.get(agent_id) !== controller) return null
 
             const latest = this.state.agents[agent_id]
-            if (!latest || !latest.is_online) return null
+            if (!latest || latest.status !== "online") return null
 
             this.update_state({
                 agents: {
@@ -572,7 +720,7 @@ export class SessionController extends BaseController<SessionState> {
                 return null
             }
             const latest = this.state.agents[agent_id]
-            if (!latest || !latest.is_online) return null
+            if (!latest || latest.status !== "online") return null
 
             const message = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
             this.update_state({
@@ -595,7 +743,7 @@ export class SessionController extends BaseController<SessionState> {
 
     public async refresh_agent_tasks(agent_id: string): Promise<TaskInfo[]> {
         const agent = this.state.agents[agent_id]
-        if (!agent || !agent.is_online) return []
+        if (!agent || agent.status !== "online") return []
 
         const caller = this.get_caller(agent_id)
         if (!caller) return []
@@ -615,7 +763,7 @@ export class SessionController extends BaseController<SessionState> {
             if (this.tasks_requests.get(agent_id) !== controller) return []
 
             const latest = this.state.agents[agent_id]
-            if (!latest || !latest.is_online) return []
+            if (!latest || latest.status !== "online") return []
 
             const running_count = tasks.filter((task) => task.status === "running").length
             this.update_state({
@@ -637,7 +785,7 @@ export class SessionController extends BaseController<SessionState> {
                 return []
             }
             const latest = this.state.agents[agent_id]
-            if (!latest || !latest.is_online) return []
+            if (!latest || latest.status !== "online") return []
 
             const message = timed_out ? "Request timed out" : err instanceof Error ? err.message : String(err)
             this.update_state({
@@ -707,7 +855,7 @@ export class SessionController extends BaseController<SessionState> {
 
     public async refresh_agent(agent_id: string): Promise<void> {
         await this.refresh_agent_status(agent_id, { explicit: true, auto_fetch_details: false })
-        if (this.state.agents[agent_id]?.is_online) {
+        if (this.state.agents[agent_id]?.status === "online") {
             await Promise.all([this.refresh_agent_metrics(agent_id), this.refresh_agent_tasks(agent_id)])
         }
     }
@@ -730,7 +878,7 @@ export class SessionController extends BaseController<SessionState> {
     }
 
     public async refresh_all_details(): Promise<void> {
-        const online_ids = this.state.agent_ids.filter((id) => this.state.agents[id]?.is_online)
+        const online_ids = this.state.agent_ids.filter((id) => this.state.agents[id]?.status === "online")
         if (online_ids.length === 0) return
         await Promise.allSettled(
             online_ids.flatMap((id) => [this.refresh_agent_metrics(id), this.refresh_agent_tasks(id)])
@@ -738,7 +886,7 @@ export class SessionController extends BaseController<SessionState> {
     }
 
     public async refresh_all_tasks(): Promise<void> {
-        const online_ids = this.state.agent_ids.filter((id) => this.state.agents[id]?.is_online)
+        const online_ids = this.state.agent_ids.filter((id) => this.state.agents[id]?.status === "online")
         if (online_ids.length === 0) return
         await Promise.allSettled(online_ids.map((id) => this.refresh_agent_tasks(id)))
     }
@@ -767,56 +915,44 @@ export class SessionController extends BaseController<SessionState> {
         void this.refresh_agent_status(agent_id, { explicit: false, auto_fetch_details: false })
     }
 
-    public start_auto_refresh(health_interval_ms = 15000, detail_interval_ms = 5000): () => void {
-        const clear_timers = () => {
-            if (this.health_timer) {
-                clearInterval(this.health_timer)
-                this.health_timer = null
-            }
-            if (this.detail_timer) {
-                clearInterval(this.detail_timer)
-                this.detail_timer = null
-            }
-        }
-
-        const start_timers = (poll_now: boolean) => {
-            clear_timers()
-            if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-                return
-            }
-            if (poll_now) {
-                void this.refresh_all_agents(false)
-            }
-            this.health_timer = setInterval(() => {
-                void Promise.allSettled(
-                    this.state.agent_ids.map((id) =>
-                        this.refresh_agent_status(id, { explicit: false, auto_fetch_details: true })
-                    )
-                )
-            }, health_interval_ms)
-
-            this.detail_timer = setInterval(() => {
-                void this.refresh_all_details()
-            }, detail_interval_ms)
-        }
+    public start_auto_refresh(
+        health_interval_ms = HEALTH_POLL_INTERVAL_MS,
+        detail_interval_ms = DETAIL_POLL_INTERVAL_MS
+    ): () => void {
+        this.health_interval_ms = health_interval_ms
+        this.detail_interval_ms = detail_interval_ms
+        this.is_monitoring = true
 
         const handle_visibility_change = () => {
-            if (document.visibilityState === "hidden") {
-                clear_timers()
+            if (!this.is_page_visible()) {
+                this.pause_all_timers()
             } else {
-                start_timers(true)
+                this.resume_monitoring(true)
             }
         }
 
-        start_timers(true)
+        const handle_network_online = () => {
+            if (this.is_monitoring && this.is_page_visible()) {
+                this.resume_monitoring(true)
+            }
+        }
+
+        this.resume_monitoring(true)
         if (typeof document !== "undefined") {
             document.addEventListener("visibilitychange", handle_visibility_change)
         }
+        if (typeof window !== "undefined") {
+            window.addEventListener("online", handle_network_online)
+        }
 
         return () => {
-            clear_timers()
+            this.is_monitoring = false
+            this.pause_all_timers()
             if (typeof document !== "undefined") {
                 document.removeEventListener("visibilitychange", handle_visibility_change)
+            }
+            if (typeof window !== "undefined") {
+                window.removeEventListener("online", handle_network_online)
             }
         }
     }

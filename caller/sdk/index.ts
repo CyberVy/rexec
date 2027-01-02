@@ -146,10 +146,7 @@ export class RexecCaller {
             url.searchParams.set("token", this.token)
         }
 
-        const res = await fetch(url.toString(), {
-            headers: { Authorization: `Bearer ${this.token}` },
-            signal
-        })
+        const res = await fetch(url.toString(), { signal })
         if (!res.ok) {
             throw new Error(`HTTP ${res.status} ${res.statusText}`)
         }

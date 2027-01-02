@@ -19,7 +19,7 @@ export function ExecScreen() {
     })
 
     const target_agent = exec_state.target_node_id ? session_state.agents[exec_state.target_node_id] : null
-    const is_target_online = Boolean(target_agent?.is_online)
+    const is_target_online = target_agent?.status === "online"
     const running_tasks_count = get_total_running_tasks(session_state)
 
     const is_dark = useMediaQuery("(prefers-color-scheme: dark)")

@@ -223,7 +223,7 @@ export function TerminalSessionsSheet({ open, on_close }: TerminalSessionsSheetP
                         motion="glass"
                         click_effect={button_effects.bounce(1, 1.15)}
                         className="px-5 h-10"
-                        disabled={!selected_agent?.is_online}
+                        disabled={selected_agent?.status !== "online"}
                         onClick={() => {
                             void pty_controller.new_session()
                             on_close()

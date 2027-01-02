@@ -69,6 +69,8 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
     const [copied_env, set_copied_env] = useState(false)
 
     const agent = agent_id ? session.agents[agent_id] : null
+    const is_online = agent?.status === "online"
+    const is_refreshing = Boolean(agent && (agent.status === "checking" || agent.is_refreshing))
     const metrics = agent?.metrics ?? null
     const running_tasks = agent ? count_agent_running_tasks(agent) : 0
 
@@ -113,13 +115,21 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                         <div className="flex items-center gap-2 min-w-0">
                             <span
                                 className={`size-2.5 rounded-full shrink-0 ${
-                                    agent.is_online ? "bg-ui-success animate-pulse" : "bg-foreground/25"
+                                    is_online
+                                        ? "bg-ui-success animate-pulse"
+                                        : agent.status === "checking"
+                                          ? "bg-ui-warning animate-pulse"
+                                          : agent.status === "partial"
+                                            ? "bg-ui-warning"
+                                            : agent.status === "error"
+                                              ? "bg-ui-destructive"
+                                              : "bg-foreground/25"
                                 }`}
                             />
                             <Text variant="headline" mono truncate>
                                 {agent.name}
                             </Text>
-                            {agent.is_online && agent.latency_ms !== null && (
+                            {is_online && agent.latency_ms !== null && (
                                 <Badge tone="subtle" shape="pill" mono className="px-2 text-[11px] shrink-0">
                                     {agent.latency_ms}ms
                                 </Badge>
@@ -137,7 +147,7 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                                 aria-label="Refresh node"
                                 className="rounded-lg"
                             >
-                                <RefreshCw className={`size-4 ${agent.is_checking ? "animate-spin" : ""}`} />
+                                <RefreshCw className={`size-4 ${is_refreshing ? "animate-spin" : ""}`} />
                             </Button>
                             <Button
                                 variant="ghost"
@@ -164,7 +174,7 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                                     size="sm"
                                     shape="none"
                                     motion="rubber"
-                                    disabled={!agent.is_online}
+                                    disabled={!is_online}
                                     onClick={handle_open_terminal}
                                     className="rounded-lg font-mono"
                                 >
@@ -176,7 +186,7 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                                     size="sm"
                                     shape="none"
                                     motion="rubber"
-                                    disabled={!agent.is_online}
+                                    disabled={!is_online}
                                     onClick={handle_open_exec}
                                     className="rounded-lg bg-ui-fill-subtle hover:bg-ui-fill-hover font-mono"
                                 >
@@ -188,7 +198,7 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                                     size="sm"
                                     shape="none"
                                     motion="rubber"
-                                    disabled={!agent.is_online}
+                                    disabled={!is_online}
                                     onClick={handle_open_tasks}
                                     className="rounded-lg bg-ui-fill-subtle hover:bg-ui-fill-hover font-mono"
                                 >
@@ -217,9 +227,13 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                                     <Text variant="caption" mono>
                                         {metrics
                                             ? `${metrics.platform} · up ${format_duration(metrics.uptime_sec * 1000)}`
-                                            : agent.is_online
+                                            : is_online
                                               ? "Online"
-                                              : agent.error || "Offline"}
+                                              : agent.status === "checking"
+                                                ? "Checking"
+                                                : agent.status === "partial"
+                                                  ? "Partial"
+                                                  : agent.error || "Offline"}
                                     </Text>
                                 </div>
                                 {agent.node_id && (
@@ -272,8 +286,18 @@ export function NodeResourcesSheet({ agent_id, on_close }: NodeResourcesSheetPro
                             </div>
 
                             {/* Resources */}
-                            {!agent.is_online ? (
-                                <EmptyState title="Node is offline." className="min-h-40 font-mono" />
+                            {!is_online ? (
+                                <EmptyState
+                                    title={
+                                        agent.status === "checking"
+                                            ? "Checking node..."
+                                            : agent.status === "error"
+                                              ? agent.error || "Node unreachable."
+                                              : "Node is offline."
+                                    }
+                                    glow={agent.status === "checking"}
+                                    className="min-h-40 font-mono"
+                                />
                             ) : agent.metrics_error && !metrics ? (
                                 <EmptyState title={agent.metrics_error} className="min-h-40 font-mono" />
                             ) : !metrics ? (
