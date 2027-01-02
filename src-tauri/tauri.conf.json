@@ -5,7 +5,7 @@
   "identifier": "dev.workers.edgetool.rexec",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5000",
+    "devUrl": "http://localhost:4003",
     "beforeDevCommand": "npm run dev:frontend",
     "beforeBuildCommand": "npm run build:frontend"
   },

@@ -252,7 +252,7 @@ export default defineConfig({
         }
     },
     server: {
-        port: 5000,
+        port: 4003,
         strictPort: true,
         host: "0.0.0.0",
         fs: {
